@@ -11,3 +11,12 @@ Branch `develop/interaction-platform` from `a6bbb8d`. Use `git log -1 --oneline`
 * Environment: Debian 13, two CPU cores, 8 GiB memory, limited overlay storage. Local tool environment for this Cloud machine only: `source /workspace/scratch/env`. PHP CLI and .NET installed under scratch. Rootless Docker uses VFS. Pulling a separate Debian PHP image exhausted temporary layer storage. Prefer local PHP and containers for data services in this machine.
 * Unimplemented: service, clients, contracts, tests, CI and release verification. No known application defects yet. Security controls are design requirements pending implementation.
 * Next: establish locked dependency sets and development/CI infrastructure. Implement account and device authentication, live authorization, tray lifecycle and the guest vertical slice, then finish the wider feature set and verification. Update this document at each milestone.
+
+## 02 · Toolchains, dependencies and infrastructure
+
+Previous checkpoint `138d52e`.
+
+* Pushed the design checkpoint to the dedicated GitHub branch. Added locked PHP, .NET and Vue dependencies, CI restore jobs and Compose definitions. Added per-checkout secret generation. No production credentials.
+* Verified `composer validate --no-check-publish` (intentional missing-license warning), `composer update`, `npm install`, `npm audit` (0), `dotnet restore --locked-mode`, `dotnet package list --vulnerable --include-transitive` (none reported) and `docker compose config --quiet`. Standalone `composer audit` returned a registry HTTP 403. Do not treat this as a clean audit.
+* MySQL 8.4.13 responds to authenticated queries on port 33306 and Redis responds to Predis PING on port 36379. The VFS driver multiplies layer storage. On this host MySQL runs from the official image's extracted binaries (`/workspace/scratch/mysql/start`) and Redis via `docker compose up -d cache`. Source `/workspace/scratch/env` and use `run_dotnet` here for a writable user home. Load ignored dev configuration with `set -a; source .env; set +a`.
+* Not yet verified: complete image builds, application behavior, CI or Windows. Next implement schema, service, contracts and negative tests.

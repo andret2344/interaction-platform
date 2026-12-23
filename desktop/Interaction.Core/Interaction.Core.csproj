@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <EmbeddedResource Include="../../contracts/catalog.v1.json" Link="catalog.v1.json" />
+  </ItemGroup>
+</Project>

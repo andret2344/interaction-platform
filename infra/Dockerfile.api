@@ -1,0 +1,11 @@
+FROM composer:2 AS dependencies
+FROM php:8.4-cli-alpine
+RUN docker-php-ext-install -j2 pdo_mysql pcntl
+WORKDIR /app/backend
+COPY --from=dependencies /usr/bin/composer /usr/local/bin/composer
+COPY backend/composer.* ./
+RUN composer install --no-dev --no-plugins --no-scripts --no-interaction --prefer-dist
+COPY backend ./
+COPY contracts /app/contracts
+RUN mkdir -p var && chown www-data:www-data var && composer dump-autoload --no-dev --optimize
+USER www-data

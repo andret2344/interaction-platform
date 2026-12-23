@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="Interaction.Core/Interaction.Core.csproj" />
+  <Project Path="Interaction.Desktop/Interaction.Desktop.csproj" />
+  <Project Path="Interaction.Tests/Interaction.Tests.csproj" />
+</Solution>

@@ -1,0 +1,65 @@
+name: interaction-platform
+
+x-php: &php
+  build:
+    context: .
+    dockerfile: infra/Dockerfile.api
+  environment:
+    APP_ENV: dev
+    APP_ORIGIN: ${APP_ORIGIN:?run scripts/init-env}
+    MYSQL_USER: ${MYSQL_USER}
+    MYSQL_PASSWORD: ${MYSQL_PASSWORD:?run scripts/init-env}
+    MYSQL_DATABASE: ${MYSQL_DATABASE}
+    MYSQL_HOST: db
+    MYSQL_PORT: "3306"
+    REDIS_URL: redis://cache:6379/0
+    SOCKET_LISTEN: 0.0.0.0:8790
+
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?run scripts/init-env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?run scripts/init-env}
+    ports: ["127.0.0.1:${MYSQL_PORT:-33306}:3306"]
+    volumes: [mysql-data:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql -h127.0.0.1 -u$$MYSQL_USER -e 'SELECT 1' $$MYSQL_DATABASE"]
+      interval: 3s
+      timeout: 5s
+      retries: 45
+  cache:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports: ["127.0.0.1:36379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+  migrate:
+    <<: *php
+    command: ["php", "bin/migrate.php"]
+    depends_on:
+      db: { condition: service_healthy }
+  api:
+    <<: *php
+    command: ["php", "-d", "display_errors=0", "-S", "0.0.0.0:8789", "public/index.php"]
+    depends_on: &ready
+      migrate: { condition: service_completed_successfully }
+      cache: { condition: service_healthy }
+  realtime:
+    <<: *php
+    command: ["php", "bin/realtime.php", "start"]
+    depends_on: *ready
+    restart: on-failure
+  web:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.web
+    depends_on: [api, realtime]
+    ports: ["127.0.0.1:5173:80"]
+volumes:
+  mysql-data: {}
