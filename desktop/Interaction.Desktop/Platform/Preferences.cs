@@ -1,0 +1,145 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using Interaction.Core;
+#if WINDOWS
+using Microsoft.Win32;
+#endif
+
+namespace Interaction.Desktop.Platform;
+
+internal static class Brand
+{
+    public const string Name = "Interaction Platform";
+    public const string Key = "InteractionPlatform";
+    public const string DefaultOrigin = "http://127.0.0.1:5173";
+    public static Uri Asset(string file) => new($"avares://Interaction.Desktop/Assets/{file}");
+}
+
+internal sealed class Preferences
+{
+    public string Locale { get; set; } = "en";
+    public string Accent { get; set; } = "violet";
+    public bool Dark { get; set; }
+    public bool CloseToTray { get; set; } = true;
+    public bool StartMinimized { get; set; }
+    public bool Notifications { get; set; } = true;
+    public bool ReducedMotion { get; set; }
+    public bool Onboarded { get; set; }
+    public string Origin { get; set; } = Brand.DefaultOrigin;
+    public string? EncryptedDevice { get; set; }
+    public LocalSafety Safety { get; set; } = new();
+    public string[] Permissions { get; set; } = [];
+    public string L(string english, string polish) => Locale == "pl" ? polish : english;
+
+    private static string DirectoryPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Brand.Key);
+    private static string FilePath => Path.Combine(DirectoryPath, "preferences.json");
+
+    public static Preferences Load(out bool failed)
+    {
+        failed = false;
+        if (!File.Exists(FilePath)) return new Preferences();
+        try
+        {
+            var prefs = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(FilePath), Wire.Json)
+                ?? throw new JsonException();
+            _ = DeviceApi.Origin(prefs.Origin);
+            if (prefs.Locale is not ("en" or "pl") || prefs.Accent is not ("violet" or "ocean" or "forest"))
+                throw new JsonException();
+            return prefs;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
+        {
+            failed = true;
+            return new Preferences { Safety = new LocalSafety(true, true) };
+        }
+    }
+
+    public bool Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(DirectoryPath);
+            var temp = FilePath + ".new";
+            File.WriteAllText(temp, JsonSerializer.Serialize(this, Wire.Json));
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(temp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            File.Move(temp, FilePath, overwrite: true);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return false; }
+    }
+
+    // The origin is inside the DPAPI payload. Editing plain preferences can never redirect a stored secret.
+    private sealed record Stored(string Server, Enrollment Device);
+
+    public void Remember(Enrollment? device)
+    {
+        EncryptedDevice = null;
+#if WINDOWS
+        if (device != null)
+        {
+            var raw = JsonSerializer.SerializeToUtf8Bytes(new Stored(Origin, device), Wire.Json);
+            try
+            {
+                EncryptedDevice = Convert.ToBase64String(ProtectedData.Protect(raw, null, DataProtectionScope.CurrentUser));
+            }
+            finally { CryptographicOperations.ZeroMemory(raw); }
+        }
+#endif
+    }
+
+    public Enrollment? Restore()
+    {
+#if WINDOWS
+        if (EncryptedDevice == null) return null;
+        var raw = ProtectedData.Unprotect(Convert.FromBase64String(EncryptedDevice), null, DataProtectionScope.CurrentUser);
+        try
+        {
+            var stored = JsonSerializer.Deserialize<Stored>(raw, Wire.Json);
+            if (stored?.Server != Origin || stored.Device.Expires <= DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+                throw new InvalidDataException("Device no longer valid");
+            return stored.Device with { Permissions = Permissions };
+        }
+        finally { CryptographicOperations.ZeroMemory(raw); }
+#else
+        return null;
+#endif
+    }
+
+    public static bool SupportsStartup =>
+#if WINDOWS
+        true;
+#else
+        false;
+#endif
+
+#if WINDOWS
+    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+#endif
+
+    public static bool StartupEnabled()
+    {
+#if WINDOWS
+        using var run = Registry.CurrentUser.OpenSubKey(RunKey);
+        return run?.GetValue(Brand.Key) is string;
+#else
+        return false;
+#endif
+    }
+
+    public static void SetStartup(bool enabled)
+    {
+#if WINDOWS
+        using var run = Registry.CurrentUser.CreateSubKey(RunKey);
+        if (enabled)
+        {
+            var path = Environment.ProcessPath ?? throw new InvalidOperationException();
+            if (!string.Equals(Path.GetFileNameWithoutExtension(path), "Interaction.Desktop", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Run the packaged application");
+            run.SetValue(Brand.Key, $"\"{path}\"", RegistryValueKind.String);
+        }
+        else run.DeleteValue(Brand.Key, false);
+#else
+        throw new PlatformNotSupportedException();
+#endif
+    }
+}

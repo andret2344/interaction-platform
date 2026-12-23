@@ -1,0 +1,136 @@
+using System.Text.Json;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Interaction.Core;
+using static Interaction.Desktop.Views.Design;
+
+namespace Interaction.Desktop.Views;
+
+internal sealed class Playground(AppHost host)
+{
+    private readonly Design _ui = host.Ui;
+    private readonly ContentControl _editor = new();
+    private readonly Dictionary<string, Button> _choices = new();
+    private string Locale => host.Prefs.Locale;
+    private string L(string en, string pl) => host.Prefs.L(en, pl);
+
+    public Control Build()
+    {
+        var list = Stack(4);
+        foreach (var (kind, definition) in host.Catalog.Interactions)
+        {
+            var button = _ui.Button(definition.Title.In(Locale), () => Select(kind), "flat");
+            button.HorizontalAlignment = HorizontalAlignment.Stretch;
+            button.HorizontalContentAlignment = HorizontalAlignment.Left;
+            _choices[kind] = button;
+            list.Children.Add(button);
+        }
+        Select("message");
+        return Stack(13, _ui.Note(L("Private practice. Nothing here is sent to another person.",
+                "Prywatne próby. Niczego nie wysyłamy innym osobom.")),
+            Columns("205,*", 14, _ui.Card(list, 10), _editor));
+    }
+
+    private void Select(string kind)
+    {
+        foreach (var (id, button) in _choices)
+        {
+            button.Background = id == kind ? _ui.Tint : _ui.Surface;
+            button.Foreground = id == kind ? _ui.Accent : _ui.Ink;
+        }
+        var module = host.Catalog.Interactions[kind];
+        var example = module.Examples[Locale];
+        var controls = Stack(13, _ui.Title(module.Title.In(Locale)), _ui.Note(module.Description.In(Locale)));
+        var extract = new Dictionary<string, Func<object>>();
+        foreach (var (key, field) in module.Fields)
+        {
+            var label = field.Label.In(Locale);
+            var value = example.GetProperty(key);
+            Control input;
+            switch (field.Type)
+            {
+                case "number":
+                    var offset = key == "answer" ? 1 : 0;
+                    var number = Numeric(field.Min + offset, field.Max + offset, value.GetInt32() + offset);
+                    input = number;
+                    extract[key] = () => Read(number) - offset;
+                    break;
+                case "list":
+                    label += L(" (one per line)", " (każda w osobnym wierszu)");
+                    var lines = new TextBox { AcceptsReturn = true, MinHeight = 88, MaxLength = 310,
+                        Text = string.Join(Environment.NewLine, value.EnumerateArray().Select(e => e.GetString())) };
+                    input = lines;
+                    extract[key] = () => (lines.Text ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                    break;
+                case "pool":
+                    var pool = new Dictionary<string, CheckBox>();
+                    var options = Stack(3);
+                    foreach (var name in field.Options!)
+                    {
+                        pool[name] = _ui.Check(host.Catalog.Interactions[name].Title.In(Locale),
+                            value.EnumerateArray().Any(v => v.GetString() == name));
+                        options.Children.Add(pool[name]);
+                    }
+                    input = options;
+                    extract[key] = () => pool.Where(e => e.Value.IsChecked == true).Select(e => e.Key).ToArray();
+                    break;
+                case "select":
+                    var select = new ComboBox
+                    {
+                        ItemsSource = field.Options!.Select(Option).ToArray(),
+                        SelectedIndex = Array.IndexOf(field.Options!, value.GetString()),
+                    };
+                    input = select;
+                    extract[key] = () => field.Options![select.SelectedIndex];
+                    break;
+                default:
+                    var text = new TextBox { Text = value.GetString(), MaxLength = field.Max, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+                    input = text;
+                    extract[key] = () => text.Text?.Trim() ?? "";
+                    break;
+            }
+            controls.Children.Add(_ui.Field(label, input));
+        }
+        var duration = Numeric(module.Duration.Min, module.Duration.Max, module.Duration.Default);
+        if (module.Duration.Max > module.Duration.Min)
+            controls.Children.Add(_ui.Field(L("Duration in seconds", "Czas w sekundach"), duration));
+        var error = _ui.Text("", 13, _ui.Danger);
+        error.IsVisible = false;
+        controls.Children.Add(error);
+        controls.Children.Add(Row(8,
+            _ui.Button(L("Run preview", "Uruchom podgląd"), () =>
+            {
+                var config = JsonSerializer.SerializeToElement(extract.ToDictionary(e => e.Key, e => e.Value()));
+                var spec = new InteractionSpec(kind, config, Read(duration));
+                error.IsVisible = false;
+                if (host.Paused || !host.Catalog.Validate(spec))
+                {
+                    error.IsVisible = true;
+                    error.Text = host.Paused ? L("Resume interactions to preview.", "Wznów interakcje, aby uruchomić podgląd.")
+                        : L("Check the fields and use unique options.", "Sprawdź pola i użyj różnych opcji.");
+                    return;
+                }
+                host.Preview(spec);
+            }, "primary", "play"),
+            _ui.Button(L("Reset example", "Przywróć przykład"), () => Select(kind))));
+        controls.Children.Add(_ui.Note(L("Use Dismiss or Escape to cancel at any time.", "Anuluj w dowolnej chwili przyciskiem Zamknij lub Escape.")));
+        var card = _ui.Card(controls);
+        card.VerticalAlignment = VerticalAlignment.Top;
+        _editor.Content = card;
+    }
+
+    private static NumericUpDown Numeric(int min, int max, int value) =>
+        new() { Minimum = min, Maximum = max, Increment = 1, Value = value, FormatString = "0", ClipValueToMinMax = true };
+
+    private static int Read(NumericUpDown number) =>
+        number.Value is decimal v && v == decimal.Truncate(v) ? (int)v : -1;
+
+    private string Option(string option) => option switch
+    {
+        "chime" => L("Chime", "Dzwonki"), "bell" => L("Bell", "Dzwonek"), "pop" => L("Pop", "Pyknięcie"),
+        "sky" => L("Sky", "Niebo"), "mint" => L("Mint", "Mięta"), "sunset" => L("Sunset", "Zachód słońca"),
+        "heart" => L("Heart", "Serce"), "star" => L("Star", "Gwiazda"), "clap" => L("Applause", "Oklaski"),
+        "sparkles" => L("Sparkles", "Iskry"), _ => option
+    };
+}

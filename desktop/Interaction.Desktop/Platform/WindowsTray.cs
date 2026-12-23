@@ -1,0 +1,72 @@
+#if WINDOWS
+using Avalonia.Platform;
+using Avalonia.Threading;
+using Forms = System.Windows.Forms;
+using Icon = System.Drawing.Icon;
+
+namespace Interaction.Desktop.Platform;
+
+/// <summary>Windows shell balloons and a true double click share one notification-area icon.</summary>
+internal sealed class WindowsTray : IStatusTray
+{
+    private readonly Forms.ContextMenuStrip _menu = new();
+    private readonly Forms.NotifyIcon _icon = new();
+    private readonly Dictionary<string, Icon> _icons = new();
+    private readonly Dictionary<TrayAction, Forms.ToolStripMenuItem> _items = new();
+    private readonly Forms.ToolStripMenuItem _status = new() { Enabled = false };
+    private TrayState? _state;
+    public bool Available => _icon.Visible;
+
+    public WindowsTray(Action<TrayAction> dispatch)
+    {
+        void Dispatch(TrayAction action) => Dispatcher.UIThread.Post(() => dispatch(action));
+        foreach (var action in Enum.GetValues<TrayAction>())
+        {
+            var item = new Forms.ToolStripMenuItem();
+            item.Click += (_, _) => Dispatch(action);
+            _items[action] = item;
+            if (action is TrayAction.Pause or TrayAction.Settings) _menu.Items.Add(new Forms.ToolStripSeparator());
+            _menu.Items.Add(item);
+            if (action == TrayAction.Open) _menu.Items.Add(_status);
+        }
+        _icon.ContextMenuStrip = _menu;
+        _icon.DoubleClick += (_, _) => Dispatch(TrayAction.Open);
+        _icon.BalloonTipClicked += (_, _) => Dispatch(TrayAction.Open);
+        foreach (var name in new[] { "offline", "ready", "paused", "active" })
+        {
+            using var stream = AssetLoader.Open(Brand.Asset(name + ".ico"));
+            using var original = new Icon(stream, 32, 32);
+            _icons[name] = (Icon)original.Clone();
+        }
+        _icon.Icon = _icons["offline"];
+        _icon.Text = Brand.Name;
+        _icon.Visible = true;
+    }
+
+    public void Update(TrayState state)
+    {
+        if (_state == state) return;
+        _state = state;
+        _icon.Icon = _icons[state.Icon];
+        _icon.Text = Brand.Name + " · " + state.Status;
+        _status.Text = state.Status;
+        _items[TrayAction.Open].Text = state.Open;
+        _items[TrayAction.Pause].Text = state.Pause;
+        _items[TrayAction.Links].Text = state.Links;
+        _items[TrayAction.Links].Enabled = state.Connected;
+        _items[TrayAction.Stop].Text = state.Stop;
+        _items[TrayAction.Settings].Text = state.Settings;
+        _items[TrayAction.Exit].Text = state.Exit;
+    }
+
+    public void Notify(string title, string text) => _icon.ShowBalloonTip(4000, title, text, Forms.ToolTipIcon.Info);
+
+    public void Dispose()
+    {
+        _icon.Visible = false;
+        _icon.Dispose();
+        _menu.Dispose();
+        foreach (var icon in _icons.Values) icon.Dispose();
+    }
+}
+#endif

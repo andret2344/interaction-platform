@@ -1,0 +1,294 @@
+using System.Diagnostics;
+using System.Text.Json;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using Interaction.Core;
+using Interaction.Desktop.Platform;
+using static Interaction.Desktop.Views.Design;
+
+namespace Interaction.Desktop.Views;
+
+/// <summary>A regular, dismissible app window. No capture, global hooks or always-on-top behavior.</summary>
+internal sealed class InteractionWindow : Window
+{
+    private readonly AppHost _host;
+    private readonly Design _ui;
+    private readonly InteractionSpec _spec;
+    private readonly Invitation? _invitation;
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(100) };
+    private readonly CancellationTokenSource _stop = new();
+    private readonly Stopwatch _elapsed = new();
+    private readonly ContentControl _body = new();
+    private readonly TextBlock _time;
+    private readonly ProgressBar _progress;
+    private long _deadline;
+    private TextBlock? _counter;
+    private bool _executing;
+    private bool _closed;
+    private bool _accepting;
+    private bool _answered;
+    private bool _audioFailed;
+    private object _result = new { };
+    private string L(string en, string pl) => _host.Prefs.L(en, pl);
+    private string Field(string key) => _spec.Config.GetProperty(key).GetString()!;
+    private string ModuleName => _host.Catalog.Interactions[_spec.Kind].Title.In(_host.Prefs.Locale);
+    private static long Now => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+    public InteractionWindow(AppHost host, InteractionSpec spec, Invitation? invitation)
+    {
+        _host = host;
+        _ui = host.Ui;
+        _spec = spec;
+        _invitation = invitation;
+        _deadline = invitation?.Request.Deadline ?? long.MaxValue;
+        Title = (invitation == null ? L("Preview", "Podgląd") : L("Invitation", "Zaproszenie")) + " · " + Brand.Name;
+        Icon = StatusTray.Icon("app");
+        Width = 490;
+        Height = 308;
+        MinHeight = 260;
+        MinWidth = 390;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        ShowActivated = invitation == null;
+        Background = _ui.Surface;
+        Foreground = _ui.Ink;
+        _time = _ui.Note("");
+        _progress = new ProgressBar { Height = 4, Minimum = 0, Maximum = 1, Value = 1, Foreground = _ui.AccentFill };
+        var source = invitation == null ? L("Local preview", "Podgląd lokalny") :
+            (invitation.Grant.Source == "link" ? L("Guest via ", "Gość przez ") : "@") + invitation.Grant.Sender;
+        var heading = Columns("Auto,*,Auto", 10, Logo(26), _ui.Text(source, 13, _ui.Accent, FontWeight.SemiBold), _time);
+        var stop = _ui.Button(L("Emergency stop", "Zatrzymaj wszystko"), host.EmergencyStop, "stop", "stop");
+        var dismiss = _ui.Button(L("Dismiss", "Zamknij"), Cancel, "soft");
+        dismiss.IsCancel = false;
+        var layout = Rows("Auto,Auto,*,Auto", 12, heading, _progress, new ScrollViewer { Content = _body },
+            Columns("Auto,*,Auto", 0, dismiss, new Border(), stop));
+        layout.Margin = new Thickness(22);
+        Content = layout;
+        if (invitation != null)
+        {
+            var accept = _ui.Button(L("Accept", "Przyjmij"), () => _ = Accept(), "primary", "check");
+            var decline = _ui.Button(L("Decline", "Odrzuć"), Cancel);
+            var prompt = _ui.Title(ModuleName + $"  ·  {_spec.Duration} s", 21);
+            _body.Content = Stack(12, prompt, _ui.Note(L("Would you like to start this interaction?", "Czy chcesz rozpocząć tę interakcję?")),
+                Row(10, accept, decline));
+        }
+        KeyDown += (_, args) =>
+        {
+            if (args.Key == Key.Escape) { args.Handled = true; Cancel(); }
+        };
+        Closing += (_, args) =>
+        {
+            if (_closed) return;
+            args.Cancel = true;
+            Dispatcher.UIThread.Post(Cancel);
+        };
+        Opened += (_, _) =>
+        {
+            if (invitation == null) Begin();
+            _timer.Tick += (_, _) => Tick();
+            _timer.Start();
+            Tick();
+        };
+    }
+
+    public void Refresh(Invitation current)
+    {
+        if (!_executing || current.Request.Status == "executing")
+            _deadline = current.Request.Deadline;
+    }
+
+    private async Task Accept()
+    {
+        if (_closed || _accepting || _invitation == null || _host.Client == null || Now >= _deadline) return;
+        _accepting = true;
+        _body.Content = _ui.Note(L("Confirming permission…", "Sprawdzanie uprawnień…"));
+        var started = await _host.Client.AcceptAsync(_invitation.Request);
+        if (_closed) return;
+        if (started == null || started.Deadline <= Now) { Cancel(); return; }
+        _deadline = started.Deadline;
+        Begin();
+    }
+
+    private void Begin()
+    {
+        _executing = true;
+        _elapsed.Restart();
+        ShowActivated = true;
+        Height = _spec.Kind switch
+        {
+            "quiz" or "choice" => 540,
+            "typing" or "task" or "points" or "message" => 395,
+            "overlay" => 276,
+            _ => 365
+        };
+        if (_spec.Kind == "overlay") Width = 580;
+        var section = Stack(14, _ui.Title(ModuleName, 18));
+        switch (_spec.Kind)
+        {
+            case "message":
+                section.Children.Add(_ui.Text(Field("text"), 19));
+                section.Children.Add(Done());
+                break;
+            case "overlay":
+                var color = Field("tone") switch { "mint" => "#ccf7e3", "sunset" => "#ffe3cf", _ => "#d5edff" };
+                section.Children.Add(_ui.Card(_ui.Text(Field("text"), 20, Brush("#17233e"), FontWeight.SemiBold), 17, Brush(color)));
+                break;
+            case "sound":
+                var audio = _ui.Note(L("Playing a built-in sound…", "Odtwarzanie wbudowanego dźwięku…"));
+                section.Children.Add(audio);
+                _ = Play(audio);
+                break;
+            case "reaction":
+                section.Children.Add(new ReactionView(Field("symbol"), _host.Prefs.ReducedMotion));
+                break;
+            case "typing":
+                var phrase = Field("phrase");
+                section.Children.Add(_ui.Text(phrase, 19, _ui.Accent, FontWeight.SemiBold));
+                var input = new TextBox { PlaceholderText = L("Copy the phrase here", "Przepisz tekst tutaj"), MaxLength = 200 };
+                var done = Done();
+                done.IsEnabled = false;
+                input.TextChanged += (_, _) => done.IsEnabled = string.Equals(input.Text, phrase, StringComparison.Ordinal);
+                section.Children.Add(input);
+                section.Children.Add(_ui.Note(L("Only completion is shared.", "Udostępniamy tylko informację o ukończeniu.")));
+                section.Children.Add(done);
+                break;
+            case "focus":
+            case "countdown":
+                section.Children.Add(_ui.Text(Field("label"), 18));
+                _counter = _ui.Title("", 42);
+                section.Children.Add(_counter);
+                section.Children.Add(_ui.Note(L("You can leave at any time.", "Możesz zakończyć w dowolnej chwili.")));
+                break;
+            case "quiz":
+            case "choice":
+                Choices(section);
+                break;
+            case "click":
+                var target = _spec.Config.GetProperty("target").GetInt32();
+                var clicks = 0;
+                Button tap = null!;
+                string TapLabel() => L($"Tap  ·  {clicks} / {target}", $"Kliknij  ·  {clicks} / {target}");
+                tap = _ui.Button(TapLabel(), () =>
+                {
+                    clicks++;
+                    tap.Content = TapLabel();
+                    if (clicks == target) Finish(new { count = clicks });
+                }, "primary");
+                tap.Height = 88;
+                tap.HorizontalAlignment = HorizontalAlignment.Stretch;
+                section.Children.Add(tap);
+                break;
+            case "task":
+                section.Children.Add(_ui.Text(Field("text"), 19));
+                section.Children.Add(_ui.Button(L("Mark as done", "Oznacz jako wykonane"), () => Finish(new { }), "primary", "check"));
+                break;
+            case "points":
+                section.Children.Add(_ui.Title("+" + _spec.Config.GetProperty("amount").GetInt32(), 32));
+                section.Children.Add(_ui.Text(Field("label"), 16));
+                section.Children.Add(_ui.Button(_invitation == null ? L("Finish preview", "Zakończ podgląd") : L("Accept points", "Przyjmij punkty"),
+                    () => Finish(new { }), "primary", "check"));
+                break;
+            default:
+                Cancel();
+                return;
+        }
+        _body.Content = section;
+        Tick();
+    }
+
+    private async Task Play(TextBlock audio)
+    {
+        var success = await ApprovedAudio.Play(Field("clip"), _stop.Token);
+        if (_closed) return;
+        _audioFailed = !success;
+        audio.Text = success ? L("Sound played.", "Odtworzono dźwięk.") :
+            L("Audio is unavailable on this device.", "Dźwięk jest niedostępny na tym urządzeniu.");
+    }
+
+    private Button Done() => _ui.Button(L("Done", "Gotowe"), () => Finish(_result), "primary", "check");
+
+    private void Choices(StackPanel section)
+    {
+        section.Children.Add(_ui.Text(Field("question"), 17, _ui.Ink, FontWeight.SemiBold));
+        var index = 0;
+        var buttons = Stack(7);
+        foreach (var value in _spec.Config.GetProperty("options").EnumerateArray())
+        {
+            var choice = index++;
+            var option = _ui.Button(value.GetString()!, () =>
+            {
+                if (_answered) return;
+                _answered = true;
+                _result = new { index = choice };
+                if (_spec.Kind == "choice") { Finish(_result); return; }
+                var answer = _spec.Config.GetProperty("answer").GetInt32();
+                var correct = answer == choice;
+                buttons.Children.Clear();
+                buttons.Children.Add(_ui.Text(correct ? L("Correct!", "Brawo!") :
+                    L("The answer is ", "Odpowiedź to ") + _spec.Config.GetProperty("options")[answer].GetString(),
+                    17, correct ? _ui.Success : _ui.Ink));
+                buttons.Children.Add(Done());
+            }, "accent");
+            option.Content = _ui.Text(value.GetString()!, 14, _ui.Accent);
+            option.HorizontalAlignment = HorizontalAlignment.Stretch;
+            buttons.Children.Add(option);
+        }
+        section.Children.Add(buttons);
+        section.Children.Add(_ui.Note(L("Your selection is shared with the sender.", "Twój wybór zostanie przekazany nadawcy.")));
+    }
+
+    private void Tick()
+    {
+        if (_closed) return;
+        if ((_invitation != null && Now >= _deadline) || _host.Paused) { Cancel(); return; }
+        var remaining = _executing ? _spec.Duration - _elapsed.Elapsed.TotalSeconds : _deadline - Now;
+        if (_invitation != null) remaining = Math.Min(remaining, _deadline - Now);
+        _progress.Value = Math.Clamp(remaining / (_executing ? _spec.Duration : 30.0), 0, 1);
+        _time.Text = TimeSpan.FromSeconds(Math.Max(0, Math.Ceiling(remaining))).ToString(@"mm\:ss");
+        if (_counter != null) _counter.Text = _time.Text;
+        if (remaining > 0) return;
+        if (_executing && !_audioFailed && (_answered || _spec.Kind is "message" or "overlay" or "reaction" or "sound" or "countdown" or "focus"))
+            Finish(_result);
+        else Cancel();
+    }
+
+    private void Finish(object result)
+    {
+        if (_closed) return;
+        CloseWindow();
+        _ = Report(result);
+    }
+
+    private async Task Report(object result)
+    {
+        var completed = _invitation == null || (_host.Client != null && await _host.Client.CompleteAsync(_invitation.Request, result));
+        _host.Receipt(this, _spec.Kind, completed ? L("Completed", "Ukończono") : L("Unconfirmed", "Niepotwierdzone"));
+    }
+
+    private void Cancel()
+    {
+        if (_closed) return;
+        CloseWindow();
+        if (_invitation != null) _host.Client?.Dismiss(_invitation.Request, !_executing && !_accepting);
+        _host.Receipt(this, _spec.Kind, L("Dismissed", "Zamknięto"));
+    }
+
+    public void End()
+    {
+        if (_closed) return;
+        CloseWindow();
+        _host.Receipt(this, _spec.Kind, L("Stopped", "Zatrzymano"));
+    }
+
+    private void CloseWindow()
+    {
+        _closed = true;
+        _timer.Stop();
+        _stop.Cancel();
+        _stop.Dispose();
+        Close();
+    }
+}

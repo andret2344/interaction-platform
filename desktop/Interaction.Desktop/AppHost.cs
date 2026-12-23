@@ -1,0 +1,376 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using Interaction.Core;
+using Interaction.Desktop.Platform;
+using Interaction.Desktop.Views;
+using Design = Interaction.Desktop.Views.Design;
+
+namespace Interaction.Desktop;
+
+internal sealed class AppHost
+{
+    private readonly IClassicDesktopStyleApplicationLifetime _lifetime;
+    private readonly IStatusTray _tray;
+    private readonly Dictionary<string, InteractionWindow> _remote = new(StringComparer.Ordinal);
+    private readonly DispatcherTimer _visibilityCheck = new() { Interval = TimeSpan.FromSeconds(4) };
+    private InteractionWindow? _preview;
+    private DeviceApi? _api;
+    private bool _ready;
+    private bool _localPause;
+    private bool _busy;
+    private readonly bool _loadError;
+    public Preferences Prefs { get; }
+    public Design Ui { get; }
+    public ShellWindow Main { get; }
+    public Catalog Catalog { get; } = Catalog.Load();
+    public Enrollment? Device { get; private set; }
+    public Receiver? Client { get; private set; }
+    public List<Receipt> Receipts { get; } = [];
+    public bool Exiting { get; private set; }
+    public bool TrayAvailable => _tray.Available;
+    public bool Paused => Client?.Gate.Paused ?? _localPause;
+    public bool LinksOff => Client?.Gate.LinksOff ?? true;
+    public bool Connected => Client?.Status == ConnectionStatus.Online;
+    public int Active => _remote.Count + (_preview == null ? 0 : 1);
+    public string? Notice { get; private set; }
+
+    private string L(string en, string pl) => Prefs.L(en, pl);
+    public string Status => Client?.Status switch
+    {
+        ConnectionStatus.Connecting => L("Connecting", "Łączenie"),
+        ConnectionStatus.Retrying => L("Reconnecting", "Ponowne łączenie"),
+        ConnectionStatus.Revoked => L("Sign in again", "Zaloguj się ponownie"),
+        ConnectionStatus.InvalidState => L("Invalid connection", "Nieprawidłowe połączenie"),
+        ConnectionStatus.Online => Paused ? L("Paused", "Wstrzymano") :
+            Active > 0 ? L("Interaction active", "Aktywna interakcja") : L("Connected", "Połączono"),
+        _ => L("Offline", "Offline")
+    };
+
+    public AppHost(IClassicDesktopStyleApplicationLifetime lifetime)
+    {
+        _lifetime = lifetime;
+        Prefs = Preferences.Load(out _loadError);
+        _localPause = Prefs.Safety.Paused;
+        Ui = new Design(Prefs);
+        Theme();
+        _tray = StatusTray.Create(Dispatch);
+        Main = new ShellWindow(this);
+        Program.RestoreWindow = () => Show();
+    }
+
+    public void Start()
+    {
+        if (_loadError) Alert(L("Settings could not be read. Paused for safety.", "Nie można odczytać ustawień. Wstrzymano dla bezpieczeństwa."));
+        try
+        {
+            if (Prefs.Restore() is { } device)
+                Attach(new DeviceApi(Prefs.Origin), device);
+        }
+        catch (Exception)
+        {
+            Prefs.Remember(null);
+            Alert(L("Please reconnect this computer.", "Połącz ponownie ten komputer."));
+        }
+        _ready = true;
+        Main.Render();
+        Update();
+        if (!TrayAvailable || !Prefs.StartMinimized || !Prefs.Onboarded || Notice != null) Show();
+        _visibilityCheck.Tick += (_, _) =>
+        {
+            if (!Main.IsVisible && !Exiting && !TrayAvailable) Show();
+        };
+        _visibilityCheck.Start();
+        _lifetime.ShutdownRequested += (_, _) =>
+        {
+            if (!Exiting) CloseLocal();
+        };
+    }
+
+    public void Theme() => Application.Current!.RequestedThemeVariant = Prefs.Dark ? ThemeVariant.Dark : ThemeVariant.Light;
+
+    public void Save()
+    {
+        Prefs.Onboarded = true;
+        if (!Prefs.Save()) Alert(L("Settings could not be saved.", "Nie udało się zapisać ustawień."));
+    }
+
+    public void Show(string? page = null)
+    {
+        if (Exiting) return;
+        if (page != null) Main.Navigate(page);
+        Main.WindowState = WindowState.Normal;
+        Main.Show();
+        Main.Activate();
+        Main.Focus();
+    }
+
+    public void Alert(string? message)
+    {
+        Notice = message;
+        if (_ready) Main.ShowNotice();
+    }
+
+    public void Run(Func<Task> operation)
+    {
+        _ = ReportAsync(operation);
+    }
+
+    private async Task ReportAsync(Func<Task> operation)
+    {
+        try { await operation(); }
+        catch (Exception e) when (e is ServiceException or HttpRequestException or TaskCanceledException or InvalidOperationException or ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            if (!Exiting) Alert(Describe(e));
+        }
+    }
+
+    public string Describe(Exception error) => error switch
+    {
+        ServiceException { Code: "invalid_credentials" } => L("Check your handle and password.", "Sprawdź nazwę i hasło."),
+        ServiceException { Status: 429 } => L("Too many attempts. Try again later.", "Zbyt wiele prób. Spróbuj później."),
+        ServiceException { Status: 422 } => L("Check the fields and permissions.", "Sprawdź pola i uprawnienia."),
+        ServiceException { Status: 401 } => L("This device is no longer authorized.", "To urządzenie nie ma już dostępu."),
+        ArgumentException => L("Use an HTTPS server or a local development address.", "Użyj serwera HTTPS lub lokalnego adresu."),
+        _ => L("Couldn’t complete that action. Check the connection and try again.", "Nie udało się ukończyć operacji. Sprawdź połączenie i spróbuj ponownie.")
+    };
+
+    public async Task Enroll(string origin, string handle, string password, string label, string[] allowed, bool remember)
+    {
+        if (_busy || Device != null) return;
+        _busy = true;
+        DeviceApi? api = null;
+        try
+        {
+            api = new DeviceApi(origin);
+            var device = await api.EnrollAsync(handle, password, label, allowed);
+            if (Exiting) return;
+            Alert(null);
+            Prefs.Origin = origin;
+            Prefs.Permissions = allowed;
+            try { Prefs.Remember(remember ? device : null); }
+            catch (Exception)
+            {
+                Alert(L("Connected for this session only. Windows credential storage is unavailable.",
+                    "Połączono tylko na tę sesję. Magazyn poświadczeń Windows jest niedostępny."));
+            }
+            Save();
+            Attach(api, device with { Permissions = allowed });
+            api = null;
+            Main.Navigate("home");
+        }
+        finally
+        {
+            api?.Dispose();
+            _busy = false;
+        }
+    }
+
+    private void Attach(DeviceApi api, Enrollment device)
+    {
+        _api = api;
+        Device = device;
+        Client = new Receiver(api, device, Catalog, Prefs.Safety);
+        Client.Changed += Update;
+        Client.SafetyChanged += safety =>
+        {
+            Prefs.Safety = safety;
+            _localPause = safety.Paused;
+            Save();
+        };
+        Client.Problem += code => Alert(code == "sync_pending" ?
+            L("Stopped here. Server confirmation is pending.", "Zatrzymano lokalnie. Oczekiwanie na potwierdzenie serwera.") :
+            L("The result couldn’t be confirmed.", "Nie udało się potwierdzić wyniku."));
+        Client.Start();
+    }
+
+    public async Task ApplyPermissions(string[] selected)
+    {
+        if (_api == null || Device == null || Client == null) return;
+        var local = Prefs.Permissions.Intersect(selected).ToArray();
+        Client.ChangeLocalPermissions(local);
+        Prefs.Permissions = local;
+        Save();
+        await _api.UpdateAsync(Device, selected);
+        Prefs.Permissions = selected;
+        Client.ChangeLocalPermissions(selected);
+        Save();
+        Main.Render();
+        Alert(L("Permissions saved.", "Zapisano uprawnienia."));
+    }
+
+    public async Task Disconnect(bool revoke)
+    {
+        if (Client == null || Device == null || _api == null || _busy) return;
+        _busy = true;
+        var api = _api;
+        var device = Device;
+        try
+        {
+            await Client.DisposeAsync();
+            Client = null;
+            Device = null;
+            _api = null;
+            Prefs.Remember(null);
+            Prefs.Permissions = [];
+            Save();
+            Main.Navigate("home");
+            Update();
+            if (revoke)
+            {
+                try { await api.RevokeAsync(device); }
+                catch (ServiceException e) when (e.Status is 401 or 404) { }
+                catch (Exception)
+                {
+                    Alert(L("Disconnected locally. Remove this device in web Settings to finish revocation.",
+                        "Rozłączono lokalnie. Usuń urządzenie w ustawieniach przeglądarki, aby cofnąć dostęp."));
+                }
+            }
+        }
+        finally { api.Dispose(); _busy = false; }
+    }
+
+    public void Preview(InteractionSpec spec)
+    {
+        if (Paused || Exiting) return;
+        _preview?.End();
+        var resolved = Catalog.ResolveLocal(spec, Prefs.Locale);
+        _preview = new InteractionWindow(this, resolved, null);
+        _preview.Show();
+        Update();
+    }
+
+    public void Receipt(InteractionWindow window, string kind, string result)
+    {
+        if (_preview == window) _preview = null;
+        Receipts.Insert(0, new Receipt(kind, result, DateTimeOffset.Now));
+        if (Receipts.Count > 10) Receipts.RemoveAt(10);
+        if (!Exiting) Update();
+    }
+
+    private void Update()
+    {
+        if (Exiting) return;
+        if (Paused) _preview?.End();
+        var active = Client?.Gate.Active.ToArray() ?? [];
+        foreach (var (id, window) in _remote.ToArray())
+        {
+            var current = active.FirstOrDefault(x => x.Request.Id == id);
+            if (current == null)
+            {
+                _remote.Remove(id);
+                window.End();
+            }
+            else window.Refresh(current);
+        }
+        foreach (var invite in active)
+        {
+            if (_remote.ContainsKey(invite.Request.Id)) continue;
+            var window = new InteractionWindow(this, invite.Request.Spec, invite);
+            _remote[invite.Request.Id] = window;
+            window.Show();
+            if (Prefs.Notifications && !Main.IsVisible)
+                _tray.Notify(Brand.Name, L("New request. Choose Accept or Decline.", "Nowa prośba. Wybierz, czy ją przyjąć."));
+        }
+        var color = Paused ? "paused" : Active > 0 ? "active" : Connected ? "ready" : "offline";
+        _tray.Update(new TrayState(color, Status, L("Open application", "Otwórz aplikację"),
+            Paused ? L("Resume interactions", "Wznów interakcje") : L("Pause interactions", "Wstrzymaj interakcje"),
+            LinksOff ? L("Enable Open Links", "Włącz otwarte linki") : L("Disable Open Links", "Wyłącz otwarte linki"),
+            L("Emergency stop", "Zatrzymaj wszystko"), L("Settings", "Ustawienia"), L("Exit application", "Zakończ aplikację"), Client != null));
+        if (_ready) Main.Refresh();
+    }
+
+    public void EmergencyStop()
+    {
+        _localPause = true;
+        if (Client != null) Client.EmergencyStop();
+        else
+        {
+            Prefs.Safety = new LocalSafety(true, true);
+            Update();
+            Save();
+        }
+        Alert(L("Stopped. Interactions are paused and Open Links are off.", "Zatrzymano. Interakcje wstrzymane, otwarte linki wyłączone."));
+        if (!Main.IsVisible && Prefs.Notifications) _tray.Notify(Brand.Name, L("Emergency stop applied.", "Zatrzymano wszystko."));
+    }
+
+    public void TogglePause()
+    {
+        Alert(null);
+        if (Client == null || Client.Status == ConnectionStatus.Revoked)
+        {
+            _localPause = !_localPause;
+            Prefs.Safety = Prefs.Safety with { Paused = _localPause };
+            Save();
+            Update();
+        }
+        else if (Paused) Run(() => Client.ResumeAsync(false));
+        else Client.Pause();
+    }
+
+    public void ToggleLinks()
+    {
+        if (Client == null) return;
+        Alert(null);
+        if (LinksOff) Run(() => Client.ResumeAsync(true));
+        else Client.SuspendLinks();
+    }
+
+    public void RefreshAppearance()
+    {
+        Save();
+        Theme();
+        Main.Render();
+        Update();
+    }
+
+    public void BringForward()
+    {
+        foreach (var window in _remote.Values) window.Activate();
+        _preview?.Activate();
+    }
+
+    private void Dispatch(TrayAction action)
+    {
+        switch (action)
+        {
+            case TrayAction.Open: Show(); break;
+            case TrayAction.Pause: TogglePause(); break;
+            case TrayAction.Links: ToggleLinks(); break;
+            case TrayAction.Stop: EmergencyStop(); break;
+            case TrayAction.Settings: Show("settings"); break;
+            case TrayAction.Exit: _ = Exit(); break;
+        }
+    }
+
+    public void Quit() => _ = Exit();
+
+    private void CloseLocal()
+    {
+        Exiting = true;
+        _visibilityCheck.Stop();
+        Program.RestoreWindow = null;
+        _preview?.End();
+        foreach (var window in _remote.Values.ToArray()) window.End();
+        _remote.Clear();
+        _tray.Dispose();
+    }
+
+    private async Task Exit()
+    {
+        if (Exiting) return;
+        CloseLocal();
+        try
+        {
+            if (Client != null) await Client.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2));
+        }
+        catch (TimeoutException) { Console.Error.WriteLine("Closing after network shutdown timeout."); }
+        finally
+        {
+            _api?.Dispose();
+            _lifetime.Shutdown();
+        }
+    }
+}

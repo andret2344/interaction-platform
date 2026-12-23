@@ -1,0 +1,158 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Interaction.Desktop.Platform;
+using static Interaction.Desktop.Views.Design;
+
+namespace Interaction.Desktop.Views;
+
+internal sealed partial class ShellWindow
+{
+    private Control Permissions()
+    {
+        if (_host.Device == null)
+            return _ui.Card(Stack(14, _ui.Title(L("Connect a device first", "Najpierw połącz urządzenie")),
+                _ui.Note(L("Remote interactions are disabled. The offline Playground is always available.",
+                    "Interakcje zdalne są wyłączone. Plac zabaw działa bez internetu.")),
+                _ui.Button(L("Connect desktop", "Połącz komputer"), () => Navigate("home"), "primary")));
+
+        var checks = new Dictionary<string, CheckBox>();
+        var section = Stack(12, _ui.Title(L("What can people request?", "O co można poprosić?"), 20),
+            _ui.Note(L("These settings limit all Open Links and friends on this device. Every request still needs your approval.",
+                "Ustawienia ograniczają wszystkie linki i znajomych na tym urządzeniu. Nadal zatwierdzasz każdą prośbę.")));
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 18, RowSpacing = 4 };
+        foreach (var (kind, module) in _host.Catalog.Interactions)
+        {
+            var checkbox = _ui.Check(module.Title.In(_prefs.Locale), _prefs.Permissions.Contains(kind));
+            var index = checks.Count;
+            checks[kind] = checkbox;
+            if (index % 2 == 0) grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            Grid.SetRow(checkbox, index / 2);
+            Grid.SetColumn(checkbox, index % 2);
+            ToolTip.SetTip(checkbox, module.Description.In(_prefs.Locale));
+            grid.Children.Add(checkbox);
+        }
+        section.Children.Add(grid);
+        section.Children.Add(_ui.Note(L("Surprise needs at least two of Message, Overlay, Reaction and Sound. Points also require opt-in in the web app.",
+            "Niespodzianka wymaga dwóch opcji spośród wiadomości, nakładki, reakcji i dźwięku. Punkty wymagają też zgody w aplikacji internetowej.")));
+        var save = _ui.Button(L("Save permissions", "Zapisz uprawnienia"), () => _host.Run(async () =>
+        {
+            var selected = checks.Where(c => c.Value.IsChecked == true).Select(c => c.Key).ToArray();
+            if (selected.Contains("random") && selected.Intersect(["message", "overlay", "reaction", "sound"]).Count() < 2)
+            {
+                _host.Alert(L("Choose at least two options for Surprise.", "Wybierz przynajmniej dwie opcje dla niespodzianki."));
+                return;
+            }
+            await _host.ApplyPermissions(selected);
+        }), "primary", "check");
+        var none = _ui.Button(L("Clear selection", "Odznacz wszystko"), () =>
+        {
+            foreach (var box in checks.Values) box.IsChecked = false;
+        });
+        section.Children.Add(Row(10, save, none));
+        return _ui.Card(section);
+    }
+
+    private Control Safety()
+    {
+        var heading = _host.Paused ? L("Interactions are paused", "Interakcje wstrzymane") :
+            L("You’re in control", "Ty decydujesz");
+        var urgent = _ui.Card(Stack(12, _ui.Title(heading),
+            _ui.Text(L("Stop closes all requests on this computer immediately, even offline. It also asks the service to end active sessions and suspend links.",
+                "Zatrzymanie natychmiast zamyka wszystkie prośby na komputerze, także offline. Serwer zakończy aktywne sesje i zawiesi linki.")),
+            _ui.Button(L("Emergency stop", "Zatrzymaj wszystko"), _host.EmergencyStop, "danger", "stop")), 24, _ui.DangerSoft);
+        var links = _ui.Button(_host.LinksOff ? L("Enable links", "Włącz linki") : L("Disable links", "Wyłącz linki"), _host.ToggleLinks);
+        links.IsEnabled = _host.Device != null;
+        var list = Stack(19,
+            Columns("*,Auto", 10, _ui.Title(L("Open Links", "Otwarte linki"), 16), links),
+            _ui.Note(L("Pausing and suspending links ends existing guest sessions. Resuming never replays requests.",
+                "Wstrzymanie interakcji lub linków kończy sesje gości. Wznowienie nie odtwarza próśb.")),
+            Columns("*,Auto", 10, _ui.Title(L("Activity", "Aktywność"), 16),
+                _ui.Badge(L($"{_host.Active} active", $"Aktywne: {_host.Active}"))));
+        if (_host.Active != 0) list.Children.Add(_ui.Button(L("Show active windows", "Pokaż aktywne okna"), _host.BringForward));
+        list.Children.Add(_ui.Button(L("Manage sessions and blocks", "Zarządzaj sesjami i blokadami"), () => Web("/safety"), "accent", "arrow"));
+        return Stack(16, urgent, _ui.Card(list));
+    }
+
+    private CheckBox Setting(string name, bool enabled, Action<bool> set)
+    {
+        var toggle = _ui.Check(name, enabled);
+        toggle.IsCheckedChanged += (_, _) =>
+        {
+            set(toggle.IsChecked == true);
+            _host.Save();
+        };
+        return toggle;
+    }
+
+    private Control Settings()
+    {
+        var languages = new ComboBox { ItemsSource = new[] { "English", "Polski" }, SelectedIndex = _prefs.Locale == "pl" ? 1 : 0 };
+        languages.SelectionChanged += (_, _) =>
+        {
+            _prefs.Locale = languages.SelectedIndex == 1 ? "pl" : "en";
+            _host.RefreshAppearance();
+        };
+        var accents = new ComboBox
+        {
+            ItemsSource = new[] { L("Violet", "Fiolet"), L("Ocean", "Ocean"), L("Forest", "Las") },
+            SelectedIndex = _prefs.Accent switch { "ocean" => 1, "forest" => 2, _ => 0 },
+        };
+        accents.SelectionChanged += (_, _) =>
+        {
+            _prefs.Accent = accents.SelectedIndex switch { 1 => "ocean", 2 => "forest", _ => "violet" };
+            _host.RefreshAppearance();
+        };
+        var appearance = _ui.Card(Stack(10, _ui.Title(L("Appearance", "Wygląd"), 18),
+            Columns("*,*", 15, _ui.Field(L("Language", "Język"), languages), _ui.Field(L("Accent", "Kolor"), accents)),
+            Row(20, Setting(L("Dark theme", "Ciemny motyw"), _prefs.Dark, value =>
+            {
+                _prefs.Dark = value;
+                _host.RefreshAppearance();
+            }), Setting(L("Reduce motion", "Ogranicz ruch"), _prefs.ReducedMotion, value => _prefs.ReducedMotion = value))));
+        var system = Stack(5, _ui.Title(L("System tray", "Zasobnik systemowy"), 18));
+        if (_host.TrayAvailable)
+        {
+            system.Children.Add(Setting(L("Close to the tray instead of exiting", "Przy zamykaniu przenieś do zasobnika"), _prefs.CloseToTray, v => _prefs.CloseToTray = v));
+            system.Children.Add(Setting(L("Start minimized in the tray", "Uruchamiaj w zasobniku"), _prefs.StartMinimized, v => _prefs.StartMinimized = v));
+            system.Children.Add(_ui.Note(L("Minimizing always hides the window in the tray. Choose Exit to quit completely.",
+                "Minimalizacja chowa okno do zasobnika. Wybierz Zakończ, aby zamknąć aplikację.")));
+        }
+        else system.Children.Add(_ui.Note(L("No tray detected. Closing will exit the application.", "Nie wykryto zasobnika. Zamknięcie zakończy aplikację.")));
+        system.Children.Add(Setting(L("Desktop notifications", "Powiadomienia systemowe"), _prefs.Notifications, v => _prefs.Notifications = v));
+        if (Preferences.SupportsStartup)
+        {
+            try
+            {
+                var startup = _ui.Check(L("Launch when I sign in to Windows", "Uruchamiaj przy logowaniu do Windows"), Preferences.StartupEnabled());
+                startup.IsCheckedChanged += (_, _) =>
+                {
+                    try { Preferences.SetStartup(startup.IsChecked == true); }
+                    catch (Exception)
+                    {
+                        startup.IsEnabled = false;
+                        _host.Alert(L("Windows startup could not be changed.", "Nie udało się zmienić ustawień startowych Windows."));
+                    }
+                };
+                system.Children.Add(startup);
+            }
+            catch (Exception)
+            {
+                system.Children.Add(_ui.Note(L("Windows startup is unavailable.", "Uruchamianie z Windows jest niedostępne.")));
+            }
+        }
+        var result = Stack(16, appearance, _ui.Card(system));
+        if (_host.Device != null)
+        {
+            var confirm = new ContentControl();
+            var remove = _ui.Button(L("Disconnect device", "Rozłącz urządzenie"), () =>
+                confirm.Content = Stack(10,
+                    _ui.Note(L("This removes your desktop credentials, associated links and device history. Continue?",
+                        "Usuniemy dane połączenia, powiązane linki i historię urządzenia. Kontynuować?")),
+                    Row(8, _ui.Button(L("Remove", "Usuń"), () => _host.Run(() => _host.Disconnect(true)), "danger"),
+                        _ui.Button(L("Cancel", "Anuluj"), () => confirm.Content = null))), "stop");
+            result.Children.Add(_ui.Card(Stack(10, _ui.Title(_host.Device.Label, 17), _ui.Note(_prefs.Origin), remove, confirm)));
+        }
+        return result;
+    }
+}
