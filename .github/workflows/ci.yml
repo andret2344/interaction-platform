@@ -35,6 +35,11 @@ jobs:
         with:
           node-version: '24'
       - run: |
+          cd web
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run build
+      - run: |
           set -a
           source .env
           export APP_ENV=test
@@ -42,6 +47,10 @@ jobs:
           php backend/bin/realtime.php start &
           curl --retry 8 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8789/api/v1/health
           node --test tests/realtime.mjs
+          cd web
+          npm run preview &
+          curl --retry 8 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:5173/api/v1/health
+          IP_TEST_PWA=1 npm run test:e2e
   web:
     runs-on: ubuntu-latest
     defaults:
@@ -56,6 +65,8 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm audit --audit-level=high
+      - run: npm run typecheck
+      - run: npm test
   desktop:
     strategy:
       matrix:

@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "vue-tsc --noEmit",
-    "build": "npm run typecheck && vite build",
+    "build": "npm run typecheck && vite build && node scripts/offline.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "preview": "vite preview",
@@ -20,7 +20,8 @@
     "@lucide/vue": "^1.96",
     "@vue/reactivity": "^3.5.48",
     "@xyflow/vue": "^2.1.0",
-    "vue": "^3.5.48"
+    "vue": "^3.5.48",
+    "vue-router": "^5.7.6"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

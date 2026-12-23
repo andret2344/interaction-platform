@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""Run the browser + real Avalonia test inside a disposable X11 session."""
+from pathlib import Path
+import os
+import shutil
+import subprocess
+import tempfile
+
+root = Path(__file__).resolve().parents[1]
+for command in ['xvfb-run', 'Xvfb', 'xauth', 'xdotool', 'xfwm4', 'xfce4-panel', 'dbus-run-session',
+                'gdbus', 'magick', 'tesseract', 'node']:
+    if not shutil.which(command):
+        raise SystemExit(f'Missing {command}. See docs/TESTING.md.')
+exe = root / 'desktop/Interaction.Desktop/bin/Debug/net10.0/Interaction.Desktop'
+if not exe.is_file():
+    raise SystemExit('Build the Linux desktop in Debug first.')
+with tempfile.TemporaryDirectory(prefix='ip-tray-') as name:
+    base = Path(name)
+    for folder in ['config', 'runtime', 'data', 'cache', 'tmp']:
+        (base / folder).mkdir(mode=0o700)
+    panel = base / 'config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml'
+    panel.parent.mkdir(parents=True)
+    shutil.copyfile(root / 'tests/xfce4-panel.xml', panel)
+    env = os.environ.copy()
+    env.update(HOME=name, XDG_CONFIG_HOME=str(base/'config'), XDG_RUNTIME_DIR=str(base/'runtime'),
+               XDG_CACHE_HOME=str(base/'cache'), XDG_DATA_HOME=str(base/'data'), XDG_CURRENT_DESKTOP='XFCE',
+               TMPDIR=str(base/'tmp'), IP_ISOLATED_TRAY='1', IP_NATIVE=str(exe),
+               PLAYWRIGHT_BROWSERS_PATH=os.getenv('PLAYWRIGHT_BROWSERS_PATH', str(Path.home()/'.cache/ms-playwright')))
+    env.pop('DBUS_SESSION_BUS_ADDRESS', None)
+    env.pop('WAYLAND_DISPLAY', None)
+    test = subprocess.run([
+        'xvfb-run', '-a', '-s', '-screen 0 1366x850x24 -nolisten tcp -noreset', 'dbus-run-session',
+        '--', 'bash', '-ec', '''
+            xfwm4 --compositor=off > "$HOME/wm.log" 2>&1 &
+            xfce4-panel --disable-wm-check > "$HOME/panel.log" 2>&1 &
+            gdbus wait --session -t 10 org.kde.StatusNotifierWatcher
+            node node_modules/@playwright/test/cli.js test e2e/native.spec.ts
+        '''], env=env, cwd=root/'web')
+    raise SystemExit(test.returncode)

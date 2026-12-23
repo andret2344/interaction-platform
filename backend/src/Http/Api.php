@@ -33,6 +33,14 @@ final readonly class Api
             Fault::require($s->db->value('SELECT 1') === 1 && (string) $s->redis->ping() === 'PONG', 'unavailable', 503);
             return ['version' => 1, 'status' => 'ready'];
         });
+        $this->route('GET', '/auth/session', '', function ($a, $b, $id, $ip, Request $request) use ($account) {
+            try {
+                return ['member' => $account->profile($this->actor($request)->require('member'))];
+            } catch (Fault $error) {
+                if ($error->status !== 401) throw $error;
+                return ['member' => null];
+            }
+        });
         $this->route('POST', '/auth/register', '', fn ($a, $b, $id, $ip) => $this->session($account->register($b, $ip), 201));
         $this->route('POST', '/auth/login', '', fn ($a, $b, $id, $ip) => $this->session($account->login($b, $ip)));
         $this->route('POST', '/auth/logout', 'member', fn ($a) => $this->forget($account->revokeSession($a, $a->id)));
@@ -94,7 +102,7 @@ final readonly class Api
             $actor = $roles === '' ? null : $this->actor($request)->require(...explode(' ', $roles));
             $body = $request->isMethodSafe() ? [] : Json::object($request->getContent());
             $ip = $request->getClientIp() ?? 'local';
-            $result = $handler($actor, new Input($body), $request->attributes->get('id'), $ip);
+            $result = $handler($actor, new Input($body), $request->attributes->get('id'), $ip, $request);
             return $result instanceof JsonResponse ? $result : new JsonResponse($result, $status);
         };
         $this->routes->add($method.$path, new Route('/api/v1'.$path, ['_controller' => $action],

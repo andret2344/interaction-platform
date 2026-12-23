@@ -1,0 +1,100 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { Activity, CirclePause, CirclePlay, House, Link2, LogOut, Menu, OctagonAlert, Settings2, ShieldCheck, X, Monitor } from '@lucide/vue'
+import { api, useTask } from '../api'
+import { member, onlineDevices, refresh, reset, safety, startLive, stopLive } from '../state'
+import { t } from '../localization'
+import Brand from './Brand.vue'
+
+const menu = ref(false)
+const route = useRoute()
+const router = useRouter()
+const items = computed(() => [
+  { to: '/', title: t('Dashboard', 'Pulpit'), icon: House },
+  { to: '/links', title: t('Open Links', 'Otwarte linki'), icon: Link2 },
+  { to: '/activity', title: t('Activity', 'Aktywność'), icon: Activity },
+  { to: '/safety', title: t('Safety Center', 'Bezpieczeństwo'), icon: ShieldCheck },
+  { to: '/settings', title: t('Settings', 'Ustawienia'), icon: Settings2 },
+])
+const title = computed(() => items.value.find(i => route.path === i.to)?.title)
+const { busy, error, run } = useTask()
+const connected = startLive()
+let timer: number
+const mobileMenu = ref<HTMLDialogElement>()
+watch(menu, value => value ? mobileMenu.value?.showModal() : mobileMenu.value?.close())
+watch(() => route.path, () => { menu.value = false })
+function update() {
+  if (document.visibilityState === 'visible' && member.value) void refresh().catch(() => undefined)
+}
+onMounted(() => {
+  timer = window.setInterval(update, 15000)
+  document.addEventListener('visibilitychange', update)
+})
+onUnmounted(() => {
+  stopLive()
+  window.clearInterval(timer)
+  document.removeEventListener('visibilitychange', update)
+})
+function logout() {
+  void run(async () => {
+    await api('/auth/logout', 'POST')
+    reset()
+    await router.replace('/login')
+  })
+}
+</script>
+
+<template>
+  <div v-if="member" class="workspace">
+    <a class="skip" href="#content">{{ t('Skip to content', 'Przejdź do treści') }}</a>
+    <aside class="sidebar">
+      <Brand />
+      <nav :aria-label="t('Main navigation', 'Nawigacja główna')">
+        <RouterLink v-for="item in items" :key="item.to" :to="item.to" class="nav-item">
+          <component :is="item.icon" />{{ item.title }}
+        </RouterLink>
+      </nav>
+      <div class="account">
+        <div class="avatar">{{ member.displayName.slice(0,1).toUpperCase() }}</div>
+        <div><strong>{{ member.displayName }}</strong><small>@{{ member.handle }}</small></div>
+        <button class="icon" :title="t('Sign out', 'Wyloguj się')" :aria-label="t('Sign out', 'Wyloguj się')" :disabled="busy" @click="logout"><LogOut /></button>
+      </div>
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
+    </aside>
+    <dialog ref="mobileMenu" class="mobile-menu" :aria-label="t('Menu', 'Menu')" @cancel="menu = false">
+      <div class="split"><Brand /><button class="icon" :aria-label="t('Close menu','Zamknij menu')" @click="menu = false"><X /></button></div>
+      <nav>
+        <RouterLink v-for="item in items" :key="item.to" :to="item.to" class="nav-item" @click="menu = false">
+          <component :is="item.icon" />{{ item.title }}
+        </RouterLink>
+      </nav>
+      <button class="outline" :disabled="busy" @click="logout"><LogOut />{{ t('Sign out', 'Wyloguj się') }}</button>
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
+    </dialog>
+    <div class="work-area">
+      <header class="topbar">
+        <button class="icon menu-toggle" :aria-label="t('Open menu', 'Otwórz menu')" @click="menu = true"><Menu /></button>
+        <strong class="page-title">{{ title }}</strong>
+        <RouterLink to="/settings" class="presence" :class="{ 'is-connected': connected && onlineDevices.length }">
+          <Monitor />
+          <span>{{ !connected ? t('Reconnecting…','Ponowne łączenie…') : onlineDevices.length
+            ? onlineDevices.length + ' ' + t('online','online') : t('No desktop online', 'Brak komputera online') }}</span>
+        </RouterLink>
+        <button class="outline pause-button" :aria-label="member.paused ? t('Resume','Wznów') : t('Pause','Wstrzymaj')" @click="safety(member.paused ? 'resume' : 'pause')">
+          <CirclePlay v-if="member.paused" /><CirclePause v-else /><span>{{ member.paused ? t('Resume','Wznów') : t('Pause','Wstrzymaj') }}</span>
+        </button>
+        <button class="danger stop-button" @click="safety('emergency_stop')">
+          <OctagonAlert /><span class="stop-long">{{ t('Emergency stop','Zatrzymaj wszystko') }}</span><span class="stop-short">{{ t('Stop','Stop') }}</span>
+        </button>
+      </header>
+      <main id="content" class="content" tabindex="-1">
+        <div v-if="member.paused || member.linksSuspended" class="warning split safety-banner">
+          {{ member.paused ? t('Interactions are paused.', 'Interakcje wstrzymane.') : t('Open Links are suspended.', 'Otwarte linki są wstrzymane.') }}
+          <RouterLink to="/safety">{{ t('Review safety', 'Bezpieczeństwo') }}</RouterLink>
+        </div>
+        <slot />
+      </main>
+    </div>
+  </div>
+</template>
