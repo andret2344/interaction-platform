@@ -12,7 +12,8 @@
     "build": "npm run typecheck && vite build",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "icons": "node scripts/icons.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.2.0",
@@ -24,6 +25,7 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.66.1",
+    "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^24.0.0",
     "@vitejs/plugin-vue": "^6.1.2",
     "typescript": "~6.0.3",

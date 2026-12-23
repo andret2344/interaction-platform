@@ -1,0 +1,156 @@
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using Interaction.Core;
+using Xunit;
+
+namespace Interaction.Tests;
+
+public sealed class ReceiverTests
+{
+    private static readonly Catalog Catalog = Catalog.Load();
+    private const string Device = "1234567890abcdef1234567890abcdef";
+    private const string GrantId = "22222222222222222222222222222222";
+    private const string Generation = "33333333333333333333333333333333";
+    private const string RequestId = "44444444444444444444444444444444";
+    private static readonly long Now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+    private static readonly Delivery Request = new(RequestId, "message", JsonSerializer.SerializeToElement(new { text = "Hi" }),
+        10, false, GrantId, Generation, "link", "requested", Now, Now + 30, Now + 100);
+    private static readonly DeviceSnapshot State = new("device", Device, Generation, Now + 500, false, false,
+        ["message"], [new Grant(GrantId, "link", "Label", Now + 200, ["message"])], [Request]);
+
+    private static StateFrame Frame(DeviceSnapshot state, long seq = 1) => new(1, "state", seq, Now, state);
+
+    [Fact]
+    public void EveryCatalogExampleIsValidAndBounded()
+    {
+        Assert.Equal(13, Catalog.Interactions.Count);
+        foreach (var (kind, module) in Catalog.Interactions)
+        foreach (var locale in new[] { "en", "pl" })
+        {
+            var spec = new InteractionSpec(kind, module.Examples[locale], module.Duration.Default);
+            Assert.True(Catalog.Validate(spec), kind);
+            Assert.True(Catalog.Validate(Catalog.ResolveLocal(spec, locale)));
+            Assert.False(Catalog.Validate(spec with { Duration = module.Duration.Max + 1 }));
+            Assert.False(Catalog.Validate(spec with { Duration = module.Duration.Min - 1 }));
+        }
+    }
+
+    [Fact]
+    public void RequiresDeviceAndLocalAndScopedConsent()
+    {
+        var gate = new ConsentGate(Catalog, Device, []);
+        gate.Apply(Frame(State), Now);
+        Assert.Empty(gate.Active);
+        gate.SetPermissions(["message"]);
+        gate.Apply(Frame(State, 2), Now);
+        Assert.Empty(gate.Active);
+
+        foreach (var denied in new[]
+        {
+            State with { Paused = true }, State with { LinksSuspended = true },
+            State with { Permissions = [] }, State with { Grants = [] },
+            State with { Grants = [State.Grants[0] with { Permissions = ["quiz"] }] },
+            State with { Grants = [State.Grants[0] with { ExpiresAt = Now }] },
+            State with { Grants = [State.Grants[0] with { Source = "member" }] },
+            State with { Requests = [Request with { Status = "executing" }] },
+            State with { Requests = [Request with { Randomized = true }] },
+            State with { Requests = [Request with { Duration = 3600 }] },
+            State with { Requests = [Request with { Generation = Device }] },
+            State with { Requests = [Request with { Deadline = Now }] },
+            State with { Requests = [Request with { AuthorizedUntil = Now + 250 }] },
+            State with { Requests = [Request with { Config = JsonSerializer.SerializeToElement(new { text = "Hi", url = "x" }) }] },
+        })
+        {
+            gate = new ConsentGate(Catalog, Device, ["message"]);
+            gate.Apply(Frame(denied), Now);
+            Assert.Empty(gate.Active);
+        }
+    }
+
+    [Fact]
+    public void StopAndWithdrawalNeverRestorePendingWork()
+    {
+        var gate = new ConsentGate(Catalog, Device, ["message"]);
+        gate.Apply(Frame(State), Now);
+        Assert.Single(gate.Active);
+        gate.SetLocal(true, true);
+        Assert.Empty(gate.Active);
+        gate.SetLocal(false, false);
+        gate.Apply(Frame(State, 2), Now);
+        Assert.Empty(gate.Active);
+        gate.Disconnect();
+        gate.Apply(Frame(State), Now);
+        Assert.Empty(gate.Active);
+    }
+
+    [Fact]
+    public void ChangedContentsOrStaleFramesFailClosed()
+    {
+        var gate = new ConsentGate(Catalog, Device, ["message"]);
+        gate.Apply(Frame(State), Now);
+        var changed = Request with { Config = JsonSerializer.SerializeToElement(new { text = "Different" }) };
+        gate.Apply(Frame(State with { Requests = [changed] }, 2), Now);
+        Assert.Empty(gate.Active);
+        foreach (var invalid in new[]
+        {
+            Frame(State with { DeviceId = GrantId }), Frame(State with { Requests = [Request, Request] }),
+            Frame(State, 2), Frame(State) with { V = 2 }, Frame(State) with { ServerTime = Now - 90 },
+        })
+        {
+            var fresh = new ConsentGate(Catalog, Device, ["message"]);
+            Assert.Throws<InvalidDataException>(() => fresh.Apply(invalid, Now));
+            Assert.Empty(fresh.Active);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task StopOrDismissBeforeDelayedAcceptanceCannotStart(bool emergency)
+    {
+        var transport = new DelayedTransport();
+        var enrollment = new Enrollment(Device, "Mine", "test", Now + 500, ["message"]);
+        await using var receiver = new Receiver(transport, enrollment, Catalog, new LocalSafety());
+        receiver.Start();
+        Assert.Single(receiver.Gate.Active);
+        var accepting = receiver.AcceptAsync(Request);
+        if (emergency) receiver.EmergencyStop();
+        else receiver.Dismiss(Request);
+        Assert.Empty(receiver.Gate.Active);
+        transport.Accepted.SetResult(new Decision(RequestId, "accepted", Now + 6));
+        Assert.Null(await accepting.WaitAsync(TimeSpan.FromSeconds(2)));
+        Assert.DoesNotContain("start", transport.Actions);
+        if (emergency) Assert.True(receiver.Safety.PendingStop);
+    }
+
+    [Theory]
+    [InlineData("http://server.invalid")]
+    [InlineData("https://foo:bar@server.invalid/")]
+    [InlineData("https://example.org/?key=x")]
+    [InlineData("file:///C:/")]
+    public void DisallowUntrustedServerUris(string uri) => Assert.Throws<ArgumentException>(() => DeviceApi.Origin(uri));
+
+    private sealed class DelayedTransport : IDeviceTransport
+    {
+        public readonly TaskCompletionSource<Decision> Accepted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly List<string> Actions = [];
+
+        public async IAsyncEnumerable<StateFrame> ReceiveAsync(Enrollment device, [EnumeratorCancellation] CancellationToken ct)
+        {
+            yield return Frame(State);
+            await Task.Delay(Timeout.Infinite, ct);
+        }
+
+        public Task<SafetyState> SafetyAsync(Enrollment device, string action, CancellationToken ct = default)
+            => Task.FromException<SafetyState>(new HttpRequestException("offline"));
+
+        public Task<Decision> DecideAsync(Enrollment device, Delivery request, string action, object? result = null,
+            CancellationToken ct = default)
+        {
+            Actions.Add(action);
+            return action == "accept"
+                ? Accepted.Task
+                : Task.FromResult(new Decision(request.Id, "cancelled", Now));
+        }
+    }
+}

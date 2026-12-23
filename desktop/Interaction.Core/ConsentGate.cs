@@ -1,0 +1,137 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Interaction.Core;
+
+/// <summary>Single-threaded receiver policy. A grant permits presenting an invitation, never starting it.</summary>
+public sealed partial class ConsentGate(Catalog catalog, string deviceId, IEnumerable<string> allowed)
+{
+    private readonly HashSet<string> _allowed = new(allowed, StringComparer.Ordinal);
+    private readonly Dictionary<string, Invitation> _active = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
+    private long _sequence;
+    private string? _generation;
+    private long _serverClock;
+    public bool LocalPause { get; private set; }
+    public bool LocalLinksOff { get; private set; }
+    public bool ServerPaused { get; private set; }
+    public bool ServerLinksOff { get; private set; }
+    public bool Paused => LocalPause || ServerPaused;
+    public bool LinksOff => LocalLinksOff || ServerLinksOff;
+    public IReadOnlyCollection<Invitation> Active => _active.Values;
+    public IReadOnlySet<string> Allowed => _allowed;
+    public string? Generation => _generation;
+
+    [GeneratedRegex("^[a-f0-9]{32}$", RegexOptions.CultureInvariant)]
+    private static partial Regex Identifier();
+
+    public void SetLocal(bool paused, bool linksOff)
+    {
+        LocalPause = paused;
+        LocalLinksOff = linksOff;
+        foreach (var invitation in Active.ToArray())
+            if (Paused || (LinksOff && invitation.Request.Source == "link"))
+                Dismiss(invitation.Request.Id);
+    }
+
+    public void SetPermissions(IEnumerable<string> allowed)
+    {
+        _allowed.Clear();
+        _allowed.UnionWith(allowed);
+        foreach (var invitation in Active.ToArray())
+            if (!Permits(_allowed, invitation.Request))
+                Dismiss(invitation.Request.Id);
+    }
+
+    public void Disconnect()
+    {
+        _sequence = 0;
+        _generation = null;
+        _serverClock = 0;
+        _active.Clear();
+        // Keep the replay set across network failures. The same delivery may never reopen.
+    }
+
+    public void Dismiss(string id) => _active.Remove(id);
+
+    public bool IsCurrent(string id, string generation) =>
+        _generation == generation && !Paused && _active.ContainsKey(id);
+
+    public void Apply(StateFrame frame, long now)
+    {
+        try
+        {
+            ApplyVerified(frame, now);
+        }
+        catch
+        {
+            Disconnect();
+            throw;
+        }
+    }
+
+    private void ApplyVerified(StateFrame frame, long now)
+    {
+        var data = frame.Data;
+        if (frame.V != 1 || frame.Type != "state" || frame.Seq != _sequence + 1 ||
+            frame.ServerTime < now - 30 || frame.ServerTime > now + 30 || frame.ServerTime < _serverClock ||
+            data.Role != "device" || data.DeviceId != deviceId || data.ExpiresAt <= frame.ServerTime ||
+            !Identifier().IsMatch(data.Generation) || (_generation != null && data.Generation != _generation) ||
+            data.Grants.Length > 256 || data.Requests.Length > 3 || data.Permissions.Length > 64 ||
+            data.Grants.Any(g => g is null) || data.Requests.Any(r => r is null) ||
+            data.Requests.Select(r => r.Id).Distinct().Count() != data.Requests.Length)
+            throw new InvalidDataException("Invalid live policy");
+
+        _sequence = frame.Seq;
+        _generation = data.Generation;
+        _serverClock = frame.ServerTime;
+        ServerPaused = data.Paused;
+        ServerLinksOff = data.LinksSuspended;
+        var grants = data.Grants.ToDictionary(g => g.Id, StringComparer.Ordinal);
+        var retained = new HashSet<string>();
+        foreach (var request in data.Requests)
+        {
+            var first = _seen.Add(request.Id);
+            if (!first && !_active.ContainsKey(request.Id)) continue;
+            if (Paused || (LinksOff && request.Source == "link") ||
+                !grants.TryGetValue(request.GrantId, out var grant) || !Permitted(request, grant, data, frame.ServerTime))
+                continue;
+            if (first)
+            {
+                if (request.Status != "requested" || request.CreatedAt < frame.ServerTime - 30) continue;
+            }
+            else
+            {
+                var old = _active[request.Id];
+                if (!Unchanged(old, request, grant)) continue;
+            }
+            retained.Add(request.Id);
+            _active[request.Id] = new Invitation(request, grant);
+        }
+        foreach (var id in _active.Keys.Except(retained).ToArray()) Dismiss(id);
+        // Keep memory bounded, and fail closed instead of recycling replay identifiers.
+        if (_seen.Count > 65536) throw new InvalidDataException("Receiver session limit reached");
+    }
+
+    private bool Permitted(Delivery request, Grant grant, DeviceSnapshot device, long now) =>
+        request.Source is "link" or "member" && request.Source == grant.Source &&
+        request.Status is "requested" or "accepted" or "executing" &&
+        Identifier().IsMatch(request.Id) && Identifier().IsMatch(grant.Id) && request.Generation == device.Generation &&
+        Catalog.SafeText(grant.Sender, 60) && request.CreatedAt <= now + 1 &&
+        request.Deadline > now && request.Deadline <= request.AuthorizedUntil &&
+        request.AuthorizedUntil <= grant.ExpiresAt && grant.ExpiresAt <= device.ExpiresAt &&
+        request.Deadline <= now + (request.Status == "executing" ? request.Duration + 3 : 30) &&
+        request.Kind != "random" && Permits(_allowed, request) && Permits(device.Permissions, request) &&
+        Permits(grant.Permissions, request) && catalog.Validate(request.Spec) &&
+        (!request.Randomized || catalog.Interactions["random"].Fields["pool"].Options!.Contains(request.Kind));
+
+    private static bool Permits(IEnumerable<string> permissions, Delivery request) =>
+        permissions.Contains(request.Kind) && (!request.Randomized || permissions.Contains("random"));
+
+    private static bool Unchanged(Invitation old, Delivery current, Grant grant) =>
+        old.Grant.Sender == grant.Sender && old.Grant.Source == grant.Source &&
+        old.Request.GrantId == current.GrantId && old.Request.Kind == current.Kind &&
+        old.Request.Randomized == current.Randomized && old.Request.Duration == current.Duration &&
+        old.Request.CreatedAt == current.CreatedAt && old.Request.AuthorizedUntil == current.AuthorizedUntil &&
+        JsonElement.DeepEquals(old.Request.Config, current.Config);
+}

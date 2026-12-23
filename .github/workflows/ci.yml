@@ -70,3 +70,4 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - run: dotnet restore --locked-mode
+      - run: dotnet test Interaction.Tests --no-restore -c Release
