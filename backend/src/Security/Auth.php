@@ -1,0 +1,74 @@
+<?php
+declare(strict_types=1);
+
+namespace Interaction\Security;
+
+use Interaction\Support\{Database, Fault, Json, Secrets};
+use Predis\Client;
+
+final readonly class Auth
+{
+    public const COOKIE = 'ip_session';
+
+    public function __construct(private Database $db, private Client $redis) {}
+
+    public function identify(#[\SensitiveParameter] string $credential, bool $cookie = false): Principal
+    {
+        Fault::require((bool) preg_match('/^[wdg]_[A-Za-z0-9_-]{43}$/D', $credential), 'unauthorized', 401);
+        $kind = match ($credential[0]) {
+            'w' => 'member',
+            'd' => 'device',
+            'g' => 'guest',
+            default => throw new Fault('unauthorized', 401),
+        };
+        Fault::require($cookie === ($kind === 'member'), 'unauthorized', 401);
+        return $this->lookup($kind, Secrets::digest($credential), true);
+    }
+
+    /** Recheck after acquiring the recipient lock, on ticket consumption and each live snapshot. */
+    public function current(Principal $actor): Principal
+    {
+        return $this->lookup($actor->kind, $actor->id, false);
+    }
+
+    private function lookup(string $kind, string $value, bool $byDigest): Principal
+    {
+        $key = $byDigest ? 'digest' : 'id';
+        $query = match ($kind) {
+            'member' => "SELECT id, user_id owner_id, expires_at FROM sessions WHERE $key = ?",
+            'device' => "SELECT id, owner_id, expires_at FROM devices WHERE $key = ?",
+            'guest' => "SELECT g.id, l.owner_id, g.link_id, LEAST(g.expires_at,l.expires_at) expires_at,
+                        g.revoked_at, l.revoked_at link_revoked, l.enabled, u.paused, u.links_suspended
+                        FROM guests g JOIN open_links l ON g.link_id = l.id JOIN users u ON l.owner_id = u.id
+                        WHERE g.$key = ?",
+            default => throw new Fault('unauthorized', 401),
+        };
+        $row = $this->db->one($query, [$value]);
+        if (!$row) {
+            throw new Fault('unauthorized', 401);
+        }
+        if ($kind === 'guest') {
+            Fault::require(!$row['revoked_at'] && !$row['link_revoked'], 'link_revoked', 410);
+            Fault::require(!$row['paused'] && !$row['links_suspended'] && $row['enabled'], 'link_suspended', 403);
+            Fault::require($row['expires_at'] > time(), 'link_expired', 410);
+        }
+        Fault::require($row['expires_at'] > time(), 'unauthorized', 401);
+        return new Principal($kind, $row['id'], $row['owner_id'], $row['expires_at'], $row['link_id'] ?? null);
+    }
+
+    public function ticket(Principal $actor): array
+    {
+        $ticket = Secrets::token('t');
+        $this->redis->setex('socket:'.Secrets::digest($ticket), 15, Json::encode([$actor->kind, $actor->id]));
+        return ['ticket' => $ticket, 'expiresIn' => 15, 'version' => 1];
+    }
+
+    public function redeem(#[\SensitiveParameter] string $ticket): Principal
+    {
+        Fault::require((bool) preg_match('/^t_[a-zA-Z0-9_-]{43}$/D', $ticket), 'bad_ticket', 401);
+        $stored = $this->redis->eval("return redis.call('GETDEL',KEYS[1])", 1, 'socket:'.Secrets::digest($ticket));
+        Fault::require(is_string($stored), 'bad_ticket', 401);
+        [$kind, $id] = Json::decode($stored);
+        return $this->lookup($kind, $id, false);
+    }
+}

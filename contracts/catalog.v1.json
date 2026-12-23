@@ -1,0 +1,580 @@
+{
+  "version": 1,
+  "desktop": "1",
+  "interactions": {
+    "message": {
+      "title": {
+        "en": "Message",
+        "pl": "Wiadomość"
+      },
+      "description": {
+        "en": "Send a short note.",
+        "pl": "Wyślij krótką wiadomość."
+      },
+      "category": "express",
+      "duration": {
+        "min": 5,
+        "max": 120,
+        "default": 25
+      },
+      "fields": {
+        "text": {
+          "type": "text",
+          "label": {
+            "en": "Your message",
+            "pl": "Wiadomość"
+          },
+          "min": 1,
+          "max": 280
+        }
+      },
+      "examples": {
+        "en": {
+          "text": "Thinking of you. Take a little break!"
+        },
+        "pl": {
+          "text": "Myślę o Tobie. Czas na małą przerwę!"
+        }
+      },
+      "result": {}
+    },
+    "overlay": {
+      "title": {
+        "en": "Overlay",
+        "pl": "Nakładka"
+      },
+      "description": {
+        "en": "Show a dismissible banner.",
+        "pl": "Wyświetl baner, który można zamknąć."
+      },
+      "category": "express",
+      "duration": {
+        "min": 3,
+        "max": 30,
+        "default": 10
+      },
+      "fields": {
+        "text": {
+          "type": "text",
+          "label": {
+            "en": "Banner text",
+            "pl": "Treść banera"
+          },
+          "min": 1,
+          "max": 100
+        },
+        "tone": {
+          "type": "select",
+          "label": {
+            "en": "Style",
+            "pl": "Styl"
+          },
+          "options": [
+            "sky",
+            "mint",
+            "sunset"
+          ]
+        }
+      },
+      "examples": {
+        "en": {
+          "text": "You’ve got this!",
+          "tone": "mint"
+        },
+        "pl": {
+          "text": "Dasz radę!",
+          "tone": "mint"
+        }
+      },
+      "result": {}
+    },
+    "sound": {
+      "title": {
+        "en": "Sound",
+        "pl": "Dźwięk"
+      },
+      "description": {
+        "en": "Play a gentle built-in sound.",
+        "pl": "Odtwórz krótki wbudowany dźwięk."
+      },
+      "category": "express",
+      "duration": {
+        "min": 2,
+        "max": 10,
+        "default": 5
+      },
+      "fields": {
+        "clip": {
+          "type": "select",
+          "label": {
+            "en": "Sound effect",
+            "pl": "Efekt dźwiękowy"
+          },
+          "options": [
+            "chime",
+            "bell",
+            "pop"
+          ]
+        }
+      },
+      "examples": {
+        "en": {
+          "clip": "chime"
+        },
+        "pl": {
+          "clip": "chime"
+        }
+      },
+      "result": {}
+    },
+    "reaction": {
+      "title": {
+        "en": "Reaction",
+        "pl": "Reakcja"
+      },
+      "description": {
+        "en": "Send a little animation.",
+        "pl": "Wyślij małą animację."
+      },
+      "category": "express",
+      "duration": {
+        "min": 3,
+        "max": 15,
+        "default": 6
+      },
+      "fields": {
+        "symbol": {
+          "type": "select",
+          "label": {
+            "en": "Animation",
+            "pl": "Animacja"
+          },
+          "options": [
+            "heart",
+            "star",
+            "clap",
+            "sparkles"
+          ]
+        }
+      },
+      "examples": {
+        "en": {
+          "symbol": "heart"
+        },
+        "pl": {
+          "symbol": "heart"
+        }
+      },
+      "result": {}
+    },
+    "typing": {
+      "title": {
+        "en": "Typing challenge",
+        "pl": "Przepisywanie"
+      },
+      "description": {
+        "en": "Copy a phrase inside the app.",
+        "pl": "Przepisz tekst w aplikacji."
+      },
+      "category": "play",
+      "duration": {
+        "min": 10,
+        "max": 180,
+        "default": 60
+      },
+      "fields": {
+        "phrase": {
+          "type": "text",
+          "label": {
+            "en": "Phrase to copy",
+            "pl": "Tekst do przepisania"
+          },
+          "min": 1,
+          "max": 100
+        }
+      },
+      "examples": {
+        "en": {
+          "phrase": "A little progress every day"
+        },
+        "pl": {
+          "phrase": "Codziennie mały krok"
+        }
+      },
+      "result": {}
+    },
+    "countdown": {
+      "title": {
+        "en": "Countdown",
+        "pl": "Odliczanie"
+      },
+      "description": {
+        "en": "Count down to a moment.",
+        "pl": "Odliczaj czas do wybranej chwili."
+      },
+      "category": "plan",
+      "duration": {
+        "min": 5,
+        "max": 600,
+        "default": 30
+      },
+      "fields": {
+        "label": {
+          "type": "text",
+          "label": {
+            "en": "Label",
+            "pl": "Opis"
+          },
+          "min": 1,
+          "max": 80
+        }
+      },
+      "examples": {
+        "en": {
+          "label": "Stretch break"
+        },
+        "pl": {
+          "label": "Przerwa na rozciąganie"
+        }
+      },
+      "result": {}
+    },
+    "quiz": {
+      "title": {
+        "en": "Quiz",
+        "pl": "Quiz"
+      },
+      "description": {
+        "en": "Ask a question with one correct answer.",
+        "pl": "Zadaj pytanie z jedną poprawną odpowiedzią."
+      },
+      "category": "play",
+      "duration": {
+        "min": 10,
+        "max": 180,
+        "default": 45
+      },
+      "fields": {
+        "question": {
+          "type": "text",
+          "label": {
+            "en": "Question",
+            "pl": "Pytanie"
+          },
+          "min": 1,
+          "max": 180
+        },
+        "options": {
+          "type": "list",
+          "label": {
+            "en": "Options",
+            "pl": "Opcje"
+          },
+          "min": 2,
+          "max": 5,
+          "maxLength": 60
+        },
+        "answer": {
+          "type": "number",
+          "label": {
+            "en": "Correct option",
+            "pl": "Poprawna opcja"
+          },
+          "min": 0,
+          "max": 4
+        }
+      },
+      "examples": {
+        "en": {
+          "question": "Which planet is closest to the Sun?",
+          "options": [
+            "Venus",
+            "Mercury",
+            "Mars"
+          ],
+          "answer": 1
+        },
+        "pl": {
+          "question": "Która planeta jest najbliżej Słońca?",
+          "options": [
+            "Wenus",
+            "Merkury",
+            "Mars"
+          ],
+          "answer": 1
+        }
+      },
+      "result": {
+        "index": "option",
+        "correct": "computed"
+      }
+    },
+    "click": {
+      "title": {
+        "en": "Click challenge",
+        "pl": "Wyzwanie klikania"
+      },
+      "description": {
+        "en": "Reach a tap target at your pace.",
+        "pl": "Kliknij przycisk określoną liczbę razy."
+      },
+      "category": "play",
+      "duration": {
+        "min": 5,
+        "max": 120,
+        "default": 30
+      },
+      "fields": {
+        "target": {
+          "type": "number",
+          "label": {
+            "en": "Number of taps",
+            "pl": "Liczba kliknięć"
+          },
+          "min": 2,
+          "max": 50
+        }
+      },
+      "examples": {
+        "en": {
+          "target": 10
+        },
+        "pl": {
+          "target": 10
+        }
+      },
+      "result": {
+        "count": "target"
+      }
+    },
+    "choice": {
+      "title": {
+        "en": "Decision",
+        "pl": "Wybór"
+      },
+      "description": {
+        "en": "Choose from a short list.",
+        "pl": "Wybierz z krótkiej listy."
+      },
+      "category": "play",
+      "duration": {
+        "min": 10,
+        "max": 300,
+        "default": 90
+      },
+      "fields": {
+        "question": {
+          "type": "text",
+          "label": {
+            "en": "Question",
+            "pl": "Pytanie"
+          },
+          "min": 1,
+          "max": 180
+        },
+        "options": {
+          "type": "list",
+          "label": {
+            "en": "Options",
+            "pl": "Opcje"
+          },
+          "min": 2,
+          "max": 5,
+          "maxLength": 60
+        }
+      },
+      "examples": {
+        "en": {
+          "question": "What should we do next?",
+          "options": [
+            "Take a walk",
+            "Play a game",
+            "Watch a movie"
+          ]
+        },
+        "pl": {
+          "question": "Co teraz robimy?",
+          "options": [
+            "Idziemy na spacer",
+            "Gramy",
+            "Oglądamy film"
+          ]
+        }
+      },
+      "result": {
+        "index": "option"
+      }
+    },
+    "task": {
+      "title": {
+        "en": "Task",
+        "pl": "Zadanie"
+      },
+      "description": {
+        "en": "Offer a small, voluntary task.",
+        "pl": "Zaproponuj drobne, dobrowolne zadanie."
+      },
+      "category": "plan",
+      "duration": {
+        "min": 15,
+        "max": 1800,
+        "default": 300
+      },
+      "fields": {
+        "text": {
+          "type": "text",
+          "label": {
+            "en": "Task",
+            "pl": "Zadanie"
+          },
+          "min": 1,
+          "max": 200
+        }
+      },
+      "examples": {
+        "en": {
+          "text": "Drink a glass of water"
+        },
+        "pl": {
+          "text": "Wypij szklankę wody"
+        }
+      },
+      "result": {}
+    },
+    "points": {
+      "title": {
+        "en": "Points",
+        "pl": "Punkty"
+      },
+      "description": {
+        "en": "Offer positive points with a note.",
+        "pl": "Zaproponuj punkty z krótką pochwałą."
+      },
+      "category": "plan",
+      "duration": {
+        "min": 5,
+        "max": 120,
+        "default": 30
+      },
+      "fields": {
+        "amount": {
+          "type": "number",
+          "label": {
+            "en": "Points",
+            "pl": "Punkty"
+          },
+          "min": 1,
+          "max": 100
+        },
+        "label": {
+          "type": "text",
+          "label": {
+            "en": "Label",
+            "pl": "Opis"
+          },
+          "min": 1,
+          "max": 80
+        }
+      },
+      "examples": {
+        "en": {
+          "amount": 5,
+          "label": "Great teamwork!"
+        },
+        "pl": {
+          "amount": 5,
+          "label": "Świetna współpraca!"
+        }
+      },
+      "result": {
+        "awarded": "computed"
+      }
+    },
+    "random": {
+      "title": {
+        "en": "Surprise",
+        "pl": "Niespodzianka"
+      },
+      "description": {
+        "en": "Pick one of the approved examples at random.",
+        "pl": "Wylosuj jeden z dozwolonych przykładów."
+      },
+      "category": "play",
+      "duration": {
+        "min": 5,
+        "max": 5,
+        "default": 5
+      },
+      "fields": {
+        "pool": {
+          "type": "pool",
+          "label": {
+            "en": "Approved options",
+            "pl": "Dozwolone opcje"
+          },
+          "min": 2,
+          "max": 4,
+          "options": [
+            "reaction",
+            "overlay",
+            "message",
+            "sound"
+          ]
+        }
+      },
+      "examples": {
+        "en": {
+          "pool": [
+            "reaction",
+            "overlay"
+          ]
+        },
+        "pl": {
+          "pool": [
+            "reaction",
+            "overlay"
+          ]
+        }
+      },
+      "result": {
+        "selected": "resolved-kind"
+      }
+    },
+    "focus": {
+      "title": {
+        "en": "Focus session",
+        "pl": "Sesja skupienia"
+      },
+      "description": {
+        "en": "Set aside some voluntary focus time.",
+        "pl": "Zaplanuj chwilę skupienia."
+      },
+      "category": "plan",
+      "duration": {
+        "min": 30,
+        "max": 3600,
+        "default": 1500
+      },
+      "fields": {
+        "label": {
+          "type": "text",
+          "label": {
+            "en": "Label",
+            "pl": "Opis"
+          },
+          "min": 1,
+          "max": 80
+        }
+      },
+      "examples": {
+        "en": {
+          "label": "One thing at a time"
+        },
+        "pl": {
+          "label": "Jedna rzecz naraz"
+        }
+      },
+      "result": {}
+    }
+  }
+}

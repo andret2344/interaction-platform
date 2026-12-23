@@ -1,0 +1,224 @@
+<?php
+declare(strict_types=1);
+
+namespace Interaction\Security;
+
+use Interaction\Delivery\{Catalog, Lifecycle};
+use Interaction\Support\{Database, Fault, Input, Json, Secrets};
+
+final readonly class Accounts
+{
+    public function __construct(
+        private Database $db,
+        private Auth $auth,
+        private Limiter $limiter,
+        private Catalog $catalog,
+        private Lifecycle $life
+    ) {}
+
+    private function handle(Input $input): string
+    {
+        return strtolower($input->pattern('handle', '/^[a-zA-Z0-9_]{3,32}$/D'));
+    }
+
+    public function register(Input $input, string $ip): array
+    {
+        $this->limiter->take('register', $ip, 8, 600);
+        $input->only('handle', 'displayName', 'locale', 'password');
+        $handle = $this->handle($input);
+        $display = $input->string('displayName', 1, 60);
+        $locale = $input->enum('locale', ['en', 'pl'], 'en');
+        $password = Secrets::password($input->string('password', 12, 128, false));
+        $owner = Secrets::id();
+        return $this->db->transaction(function () use ($owner, $handle, $display, $locale, $password) {
+            $this->db->execute(
+                'INSERT INTO users (id, handle, display_name, locale, password_hash, created_at) VALUES (?,?,?,?,?,?)',
+                [$owner, $handle, $display, $locale, $password, time()]
+            );
+            $this->db->audit($owner, 'registered');
+            return $this->session($owner, 'Browser');
+        });
+    }
+
+    private function verify(Input $input, string $ip): string
+    {
+        $handle = $this->handle($input);
+        $password = $input->string('password', 1, 128, false);
+        $this->limiter->take('login-ip', $ip, 30, 300);
+        $this->limiter->take('login-handle', $handle, 10, 300);
+        $user = $this->db->one('SELECT id, password_hash FROM users WHERE handle = ?', [$handle]);
+        // Do equivalent password work on a miss to avoid a fast username oracle.
+        $valid = $user ? password_verify($password, $user['password_hash']) : (bool) Secrets::password($password);
+        Fault::require($user && $valid, 'invalid_credentials', 401);
+        return $user['id'];
+    }
+
+    public function login(Input $input, string $ip): array
+    {
+        $input->only('handle', 'password', 'label');
+        $owner = $this->verify($input, $ip);
+        $label = isset($input->data['label']) ? $input->string('label', 1, 60) : 'Browser';
+        return $this->db->transaction(function () use ($owner, $label) {
+            $this->db->lockUsers($owner);
+            return $this->session($owner, $label);
+        });
+    }
+
+    /** Returned secret goes only to the HttpOnly Set-Cookie header. */
+    private function session(string $owner, string $label): array
+    {
+        $id = Secrets::id();
+        $token = Secrets::token('w');
+        $expires = time() + 7 * 86400;
+        $this->db->execute(
+            'INSERT INTO sessions (id, user_id, digest, label, expires_at, created_at) VALUES (?,?,?,?,?,?)',
+            [$id, $owner, Secrets::digest($token), $label, $expires, time()]
+        );
+        $this->db->audit($owner, 'signed_in', $id);
+        return compact('token', 'expires');
+    }
+
+    public function enroll(Input $input, string $ip): array
+    {
+        $input->only('handle', 'password', 'label', 'permissions');
+        $owner = $this->verify($input, $ip);
+        $label = $input->string('label', 1, 60);
+        $permissions = $this->catalog->permissions($input, true);
+        return $this->db->transaction(function () use ($owner, $label, $permissions) {
+            $this->db->lockUsers($owner);
+            $count = $this->db->value('SELECT COUNT(*) FROM devices WHERE owner_id = ? AND expires_at > ?', [$owner, time()]);
+            Fault::require($count < 20, 'device_limit', 409);
+            $id = Secrets::id();
+            $token = Secrets::token('d');
+            $expires = time() + 90 * 86400;
+            $this->db->execute(
+                'INSERT INTO devices (id, owner_id, label, digest, permissions, created_at, expires_at) VALUES (?,?,?,?,?,?,?)',
+                [$id, $owner, $label, Secrets::digest($token), Json::encode($permissions), time(), $expires]
+            );
+            $this->db->audit($owner, 'device_enrolled', $id);
+            return compact('id', 'label', 'token', 'expires', 'permissions');
+        });
+    }
+
+    public function profile(Principal $actor): array
+    {
+        $user = $this->db->one(
+            'SELECT id, handle, display_name displayName, locale, paused, links_suspended, rewards_enabled FROM users WHERE id = ?',
+            [$actor->owner]
+        ) ?? throw new Fault('unauthorized', 401);
+        $devices = $this->db->all(
+            'SELECT id, label, permissions, created_at createdAt, last_seen lastSeen, expires_at expiresAt, live_until
+             FROM devices WHERE owner_id = ? ORDER BY created_at DESC, id', [$actor->owner]
+        );
+        foreach ($devices as &$device) {
+            $device['permissions'] = Json::decode($device['permissions']);
+            $device['online'] = $device['live_until'] > time() && $device['expiresAt'] > time();
+            unset($device['live_until']);
+        }
+        $sessions = $this->db->all(
+            'SELECT id, label, created_at createdAt, expires_at expiresAt FROM sessions
+             WHERE user_id = ? AND expires_at > ? ORDER BY created_at DESC, id', [$actor->owner, time()]
+        );
+        return [
+            'id' => $user['id'], 'handle' => $user['handle'], 'displayName' => $user['displayName'],
+            'locale' => $user['locale'], 'paused' => (bool) $user['paused'], 'linksSuspended' => (bool) $user['links_suspended'],
+            'rewardsEnabled' => (bool) $user['rewards_enabled'], 'devices' => $devices, 'sessions' => $sessions, 'sessionId' => $actor->id,
+        ];
+    }
+
+    public function update(Principal $actor, Input $input): array
+    {
+        $input->only('displayName', 'locale', 'rewardsEnabled');
+        $name = $input->string('displayName', 1, 60);
+        $locale = $input->enum('locale', ['en', 'pl']);
+        $rewards = $input->flag('rewardsEnabled');
+        return $this->db->transaction(function () use ($actor, $name, $locale, $rewards) {
+            $this->db->lockUsers($actor->owner);
+            $this->auth->current($actor);
+            $this->db->execute('UPDATE users SET display_name = ?, locale = ?, rewards_enabled = ? WHERE id = ?',
+                [$name, $locale, $rewards, $actor->owner]);
+            if (!$rewards) {
+                $this->life->stop("owner_id = ? AND kind = 'points'", [$actor->owner], 'rewards_disabled', false);
+            }
+            $this->db->audit($actor->owner, 'profile_updated');
+            return $this->profile($actor);
+        });
+    }
+
+    public function revokeSession(Principal $actor, string $id): array
+    {
+        return $this->db->transaction(function () use ($actor, $id) {
+            $this->db->lockUsers($actor->owner);
+            $this->auth->current($actor);
+            $count = $this->db->execute('DELETE FROM sessions WHERE id = ? AND user_id = ?', [$id, $actor->owner]);
+            Fault::require($count === 1, 'not_found', 404);
+            $this->db->audit($actor->owner, 'session_revoked', $id);
+            return ['id' => $id];
+        });
+    }
+
+    public function device(Principal $actor, string $id, ?Input $settings): array
+    {
+        return $this->db->transaction(function () use ($actor, $id, $settings) {
+            $this->db->lockUsers($actor->owner);
+            $this->auth->current($actor);
+            Fault::require($actor->kind === 'member' || $actor->id === $id, 'forbidden', 403);
+            $device = $this->db->one('SELECT id FROM devices WHERE id = ? AND owner_id = ?', [$id, $actor->owner]);
+            Fault::require((bool) $device, 'not_found', 404);
+            $event = $settings ? 'device_updated' : 'device_revoked';
+            $this->life->stop('device_id = ?', [$id], $event);
+            if ($settings) {
+                $settings->only('label', 'permissions');
+                $label = $settings->string('label', 1, 60);
+                $permissions = $this->catalog->permissions($settings, true);
+                $this->db->execute('UPDATE devices SET label = ?, permissions = ? WHERE id = ?', [$label, Json::encode($permissions), $id]);
+            } else {
+                $this->db->execute('DELETE FROM devices WHERE id = ?', [$id]);
+            }
+            $this->db->audit($actor->owner, $event, $id);
+            return ['id' => $id];
+        });
+    }
+
+    public function safety(Principal $actor, Input $input): array
+    {
+        $action = $input->only('action')->enum('action', ['pause', 'resume', 'suspend_links', 'enable_links', 'emergency_stop']);
+        return $this->db->transaction(function () use ($actor, $action) {
+            $owner = $actor->owner;
+            $this->db->lockUsers($owner);
+            $this->auth->current($actor);
+            $pause = in_array($action, ['pause', 'emergency_stop'], true);
+            $suspend = in_array($action, ['suspend_links', 'emergency_stop'], true);
+            if ($pause || $action === 'resume') {
+                $this->db->execute('UPDATE users SET paused = ? WHERE id = ?', [$pause, $owner]);
+            }
+            if ($suspend || $action === 'enable_links') {
+                $this->db->execute('UPDATE users SET links_suspended = ? WHERE id = ?', [$suspend, $owner]);
+            }
+            if ($pause) {
+                $this->life->stop('owner_id = ? OR sender_id = ?', [$owner, $owner], $action);
+            }
+            if ($pause || $suspend) {
+                $this->life->endLinks($owner, $action);
+            }
+            $this->db->audit($owner, $action, $actor->id);
+            $row = $this->db->one('SELECT paused, links_suspended FROM users WHERE id = ?', [$owner]);
+            return ['paused' => (bool) $row['paused'], 'linksSuspended' => (bool) $row['links_suspended']];
+        });
+    }
+
+    public function delete(Principal $actor, Input $input): array
+    {
+        $password = $input->only('password')->string('password', 1, 128, false);
+        $this->limiter->take('delete', $actor->owner, 5, 600);
+        $hash = $this->db->value('SELECT password_hash FROM users WHERE id = ?', [$actor->owner]);
+        Fault::require($hash && password_verify($password, $hash), 'invalid_credentials', 403);
+        return $this->db->transaction(function () use ($actor) {
+            $this->db->lockUsers($actor->owner);
+            $this->auth->current($actor);
+            $this->life->stop('owner_id = ? OR sender_id = ?', [$actor->owner, $actor->owner], 'account_deleted');
+            $this->db->execute('DELETE FROM users WHERE id = ?', [$actor->owner]);
+            return ['deleted' => true];
+        });
+    }
+}

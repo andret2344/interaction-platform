@@ -22,6 +22,15 @@ jobs:
           composer validate --no-check-publish
           composer install --prefer-dist --no-interaction
           composer audit
+          composer analyse -- --no-progress
+      - run: |
+          docker compose up -d --wait db cache
+          set -a
+          source .env
+          export APP_ENV=test
+          cd backend
+          php bin/migrate.php
+          composer test
   web:
     runs-on: ubuntu-latest
     defaults:

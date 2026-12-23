@@ -1,0 +1,139 @@
+<?php
+declare(strict_types=1);
+
+namespace Interaction\Http;
+
+use Interaction\Security\{Auth, Principal};
+use Interaction\Services;
+use Interaction\Support\{Fault, Input, Json};
+use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Component\HttpFoundation\{Cookie, JsonResponse, Request, RequestStack, Response};
+use Symfony\Component\HttpKernel\Controller\ControllerResolver;
+use Symfony\Component\HttpKernel\EventListener\RouterListener;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Symfony\Component\HttpKernel\HttpKernel;
+use Symfony\Component\Routing\Matcher\UrlMatcher;
+use Symfony\Component\Routing\{RequestContext, Route, RouteCollection};
+
+final readonly class Api
+{
+    private RouteCollection $routes;
+
+    public function __construct(private Services $app)
+    {
+        $this->routes = new RouteCollection();
+        $this->register();
+    }
+
+    private function register(): void
+    {
+        $s = $this->app;
+        $account = $s->accounts;
+        $this->route('GET', '/health', '', function () use ($s) {
+            Fault::require($s->db->value('SELECT 1') === 1 && (string) $s->redis->ping() === 'PONG', 'unavailable', 503);
+            return ['version' => 1, 'status' => 'ready'];
+        });
+        $this->route('POST', '/auth/register', '', fn ($a, $b, $id, $ip) => $this->session($account->register($b, $ip), 201));
+        $this->route('POST', '/auth/login', '', fn ($a, $b, $id, $ip) => $this->session($account->login($b, $ip)));
+        $this->route('POST', '/auth/logout', 'member', fn ($a) => $this->forget($account->revokeSession($a, $a->id)));
+        $this->route('GET', '/me', 'member', fn ($a) => $account->profile($a));
+        $this->route('PATCH', '/me', 'member', fn ($a, $b) => $account->update($a, $b));
+        $this->route('DELETE', '/me', 'member', fn ($a, $b) => $this->forget($account->delete($a, $b)));
+        $this->route('DELETE', '/sessions/{id}', 'member', fn ($a, $b, $id) => $account->revokeSession($a, $id));
+        $this->route('POST', '/devices/enroll', '', fn ($a, $b, $id, $ip) => $account->enroll($b, $ip), 201);
+        $this->route('PATCH', '/devices/{id}', 'member device', fn ($a, $b, $id) => $account->device($a, $id, $b));
+        $this->route('DELETE', '/devices/{id}', 'member device', fn ($a, $b, $id) => $account->device($a, $id, null));
+        $this->route('POST', '/safety', 'member device', fn ($a, $b) => $account->safety($a, $b));
+        $this->route('POST', '/socket/ticket', 'member device guest', function (Principal $a) use ($s) {
+            $s->limits->take('socket', $a->id, 30);
+            return $s->auth->ticket($a);
+        });
+    }
+
+    private function session(array $session, int $status = 200): JsonResponse
+    {
+        $response = new JsonResponse(['expiresAt' => $session['expires']], $status);
+        $response->headers->setCookie(Cookie::create(Auth::COOKIE)
+            ->withValue($session['token'])->withExpires($session['expires'])->withPath('/api/v1')
+            ->withSecure(str_starts_with($this->app->config->origin, 'https://'))->withHttpOnly()->withSameSite('strict'));
+        return $response;
+    }
+
+    private function forget(array $body): JsonResponse
+    {
+        $response = new JsonResponse($body);
+        $response->headers->clearCookie(Auth::COOKIE, '/api/v1', secure: str_starts_with($this->app->config->origin, 'https://'), sameSite: 'strict');
+        return $response;
+    }
+
+    private function actor(Request $request): Principal
+    {
+        if ($request->headers->has('Authorization')) {
+            $authorization = (string) $request->headers->get('Authorization');
+            Fault::require(str_starts_with($authorization, 'Bearer '), 'unauthorized', 401);
+            return $this->app->auth->identify(substr($authorization, 7));
+        }
+        return $this->app->auth->identify((string) $request->cookies->get(Auth::COOKIE, ''), true);
+    }
+
+    private function route(string $method, string $path, string $roles, callable $handler, int $status = 200): void
+    {
+        $action = function (Request $request) use ($roles, $handler, $status): JsonResponse {
+            $actor = $roles === '' ? null : $this->actor($request)->require(...explode(' ', $roles));
+            $body = $request->isMethodSafe() ? [] : Json::object($request->getContent());
+            $ip = $request->getClientIp() ?? 'local';
+            $result = $handler($actor, new Input($body), $request->attributes->get('id'), $ip);
+            return $result instanceof JsonResponse ? $result : new JsonResponse($result, $status);
+        };
+        $this->routes->add($method.$path, new Route('/api/v1'.$path, ['_controller' => $action],
+            ['id' => '[a-f0-9]{32}'], methods: [$method]));
+    }
+
+    public function handle(Request $request): Response
+    {
+        try {
+            $origin = $request->headers->get('Origin');
+            Fault::require($origin === null || $origin === $this->app->config->origin, 'origin_denied', 403);
+            if (!$request->isMethodSafe()) {
+                Fault::require($request->headers->get('X-Interaction-Client') === '1', 'client_required', 403);
+                Fault::require($request->getContentTypeFormat() === 'json', 'json_required', 415);
+                Fault::require((int) $request->headers->get('Content-Length') <= 65536 && strlen($request->getContent()) <= 65536, 'too_large', 413);
+            }
+            $stack = new RequestStack();
+            $events = new EventDispatcher();
+            $matcher = new UrlMatcher($this->routes, new RequestContext());
+            $events->addSubscriber(new RouterListener($matcher, $stack, debug: false));
+            $kernel = new HttpKernel($events, new ControllerResolver(), $stack);
+            $response = $kernel->handle($request, catch: false);
+        } catch (Fault $error) {
+            $response = self::problem($error);
+        } catch (HttpExceptionInterface $error) {
+            $response = self::problem(new Fault('route_unavailable', $error->getStatusCode()));
+        } catch (\Throwable $error) {
+            return self::unexpected($error);
+        }
+        return self::protect($response);
+    }
+
+    private static function problem(Fault $error): JsonResponse
+    {
+        $headers = $error->retryAfter === null ? [] : ['Retry-After' => (string) $error->retryAfter];
+        return new JsonResponse(['error' => $error->error, 'field' => $error->field], $error->status, $headers);
+    }
+
+    public static function unexpected(\Throwable $error): Response
+    {
+        // Do not log request data, SQL, stack arguments or exception messages.
+        error_log('Service failure '.get_class($error).' in '.basename($error->getFile()).' line '.$error->getLine());
+        return self::protect(self::problem(new Fault('unavailable', 503)));
+    }
+
+    private static function protect(Response $response): Response
+    {
+        $response->headers->set('Cache-Control', 'no-store, private');
+        $response->headers->set('X-Content-Type-Options', 'nosniff');
+        $response->headers->set('Referrer-Policy', 'no-referrer');
+        $response->headers->set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+        return $response;
+    }
+}

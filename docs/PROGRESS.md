@@ -20,3 +20,12 @@ Previous checkpoint `138d52e`.
 * Verified `composer validate --no-check-publish` (intentional missing-license warning), `composer update`, `npm install`, `npm audit` (0), `dotnet restore --locked-mode`, `dotnet package list --vulnerable --include-transitive` (none reported) and `docker compose config --quiet`. Standalone `composer audit` returned a registry HTTP 403. Do not treat this as a clean audit.
 * MySQL 8.4.13 responds to authenticated queries on port 33306 and Redis responds to Predis PING on port 36379. The VFS driver multiplies layer storage. On this host MySQL runs from the official image's extracted binaries (`/workspace/scratch/mysql/start`) and Redis via `docker compose up -d cache`. Source `/workspace/scratch/env` and use `run_dotnet` here for a writable user home. Load ignored dev configuration with `set -a; source .env; set +a`.
 * Not yet verified: complete image builds, application behavior, CI or Windows. Next implement schema, service, contracts and negative tests.
+
+## 03 · Accounts, consent state and service foundation
+
+Previous checkpoint `9857b85`.
+
+* Added MySQL migrations with checksums and a migration lock, Symfony HTTP kernel, public and authenticated endpoints, account/profile/deletion, sessions, named devices, scoped credentials, Argon2id, Redis limits, one-use socket tickets and safety cancellation primitives. Added the bilingual v1 catalog and strict server validator for 13 interaction types.
+* Ran `php backend/bin/migrate.php` twice on development DB, then independently on interactions_test. A live PHP HTTP smoke test registered and removed a synthetic account, enrolled a desktop, checked member denial for device credentials, issued a ticket, stopped and checked old-session rejection. The service is running locally on 127.0.0.1:8789. No application deployment.
+* `source /workspace/scratch/env; source /workspace/scratch/testenv; cd backend; composer test`: 6 tests, 192 assertions passed. `composer analyse -- --no-progress`: clean. Initial test discovery included an abstract helper and failed on warning. Renamed it and reran successfully. CI now runs the same service checks.
+* Still missing live authorization, socket worker, clients, links, flows, friends, rewards, deployment documentation and platform checks. Safety methods are implemented, pending end-to-end testing during active work. Next implement link exchange, recipient policy, interaction state transitions, socket heartbeats and delivery.
