@@ -3,7 +3,9 @@ declare(strict_types=1);
 
 namespace Interaction;
 
-use Interaction\Delivery\{Catalog, Lifecycle};
+use Interaction\Delivery\{Access, Catalog, History, Lifecycle, Requests};
+use Interaction\Sharing\OpenLinks;
+use Interaction\Realtime\State;
 use Interaction\Security\{Accounts, Auth, Limiter};
 use Interaction\Support\{Config, Database};
 use Predis\Client;
@@ -18,6 +20,11 @@ final readonly class Services
     public Accounts $accounts;
     public Catalog $catalog;
     public Lifecycle $life;
+    public OpenLinks $links;
+    public Access $access;
+    public Requests $requests;
+    public History $history;
+    public State $state;
 
     public function __construct(public Config $config)
     {
@@ -30,6 +37,11 @@ final readonly class Services
         $this->limits = new Limiter($this->redis);
         $this->catalog = new Catalog();
         $this->life = new Lifecycle($this->db);
+        $this->links = new OpenLinks($this->db, $this->auth, $this->catalog, $this->life, $this->limits, $config->origin);
+        $this->access = new Access($this->db, $this->catalog);
+        $this->requests = new Requests($this->db, $this->auth, $this->catalog, $this->life, $this->access, $this->limits);
+        $this->history = new History($this->db);
+        $this->state = new State($this->db, $this->auth, $this->access, $this->history, $this->life);
         $this->accounts = new Accounts($this->db, $this->auth, $this->limits, $this->catalog, $this->life);
     }
 }

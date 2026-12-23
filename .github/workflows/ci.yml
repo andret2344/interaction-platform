@@ -31,6 +31,17 @@ jobs:
           cd backend
           php bin/migrate.php
           composer test
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          set -a
+          source .env
+          export APP_ENV=test
+          PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8789 backend/public/index.php > /dev/null 2>&1 &
+          php backend/bin/realtime.php start &
+          curl --retry 8 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8789/api/v1/health
+          node --test tests/realtime.mjs
   web:
     runs-on: ubuntu-latest
     defaults:

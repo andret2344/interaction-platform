@@ -44,6 +44,18 @@ final readonly class Api
         $this->route('PATCH', '/devices/{id}', 'member device', fn ($a, $b, $id) => $account->device($a, $id, $b));
         $this->route('DELETE', '/devices/{id}', 'member device', fn ($a, $b, $id) => $account->device($a, $id, null));
         $this->route('POST', '/safety', 'member device', fn ($a, $b) => $account->safety($a, $b));
+        $this->route('GET', '/links', 'member', fn ($a) => $s->links->list($a));
+        $this->route('POST', '/links', 'member', fn ($a, $b) => $s->links->create($a, $b), 201);
+        $this->route('PATCH', '/links/{id}', 'member', fn ($a, $b, $id) => $s->links->change($a, $id, $b));
+        $this->route('DELETE', '/links/{id}', 'member', fn ($a, $b, $id) => $s->links->change($a, $id, null));
+        $this->route('GET', '/links/{id}/visits', 'member', fn ($a, $b, $id) => $s->links->visits($a, $id));
+        $this->route('POST', '/guest/access', '', fn ($a, $b, $id, $ip) => $s->links->exchange($b, $ip), 201);
+        $this->route('GET', '/guest/session', 'guest', fn ($a) => $s->access->guestInfo($a) + ['requests' => $s->history->guest($a)]);
+        $this->route('DELETE', '/guest/session', 'guest', fn ($a) => $s->links->leave($a));
+        $this->route('POST', '/requests', 'member guest', fn ($a, $b) => $s->requests->send($a, $b), 201);
+        $this->route('POST', '/requests/{id}/cancel', 'member device guest', fn ($a, $b, $id) => $s->requests->cancel($a, $id));
+        $this->route('POST', '/requests/{id}/decision', 'device', fn ($a, $b, $id) => $s->requests->decision($a, $id, $b));
+        $this->route('GET', '/activity', 'member', fn ($a) => $s->history->activity($a));
         $this->route('POST', '/socket/ticket', 'member device guest', function (Principal $a) use ($s) {
             $s->limits->take('socket', $a->id, 30);
             return $s->auth->ticket($a);

@@ -29,3 +29,11 @@ Previous checkpoint `9857b85`.
 * Ran `php backend/bin/migrate.php` twice on development DB, then independently on interactions_test. A live PHP HTTP smoke test registered and removed a synthetic account, enrolled a desktop, checked member denial for device credentials, issued a ticket, stopped and checked old-session rejection. The service is running locally on 127.0.0.1:8789. No application deployment.
 * `source /workspace/scratch/env; source /workspace/scratch/testenv; cd backend; composer test`: 6 tests, 192 assertions passed. `composer analyse -- --no-progress`: clean. Initial test discovery included an abstract helper and failed on warning. Renamed it and reran successfully. CI now runs the same service checks.
 * Still missing live authorization, socket worker, clients, links, flows, friends, rewards, deployment documentation and platform checks. Safety methods are implemented, pending end-to-end testing during active work. Next implement link exchange, recipient policy, interaction state transitions, socket heartbeats and delivery.
+
+## 04 · Open Links and live service
+
+Previous checkpoint `c076e98`.
+
+* Implemented scoped single-use and reusable links, PINs, guest session exchange, visits, expiry, suspension and revocation. Added request validation, per-recipient concurrency, locked usage accounting, server state transitions, scrubbed history and a Workerman socket gateway with one-use tickets, acks, generation leases and fail-closed disconnects. `GET /api/v1/health` returned HTTP 200.
+* `composer test` on isolated services: 11 tests / 412 assertions. `composer analyse -- --no-progress` clean. `node --test tests/realtime.mjs` passed against real PHP, MySQL and Redis on ports 8789/8790, then repeated using `TEST_API=http://127.0.0.1:8793/api/v1` with four PHP HTTP workers. Verified anonymous access, member and desktop sockets, ticket replay, revocation mid-execution, one success in three concurrent submissions, disconnect, new generation and emergency stop without replay.
+* Remaining: actual C# receiver/tray and Vue UI, friends and groups, rewards management, flows, retention, docs and release verification. Socket test clients are protocol drivers. They do not prove native window behavior. Next implement a separately validated .NET receiver and Windows-first Avalonia lifecycle, then the guest and member browser experience.

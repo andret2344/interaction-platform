@@ -75,6 +75,28 @@ abstract class ApiCase extends TestCase
         return $creds + ['token' => $token, 'id' => $user['id'], 'session' => $user['sessionId']];
     }
 
+    protected function online(array $device): string
+    {
+        $actor = $this->s->auth->identify($device['token']);
+        $generation = $this->s->state->connect($actor);
+        $this->s->state->acknowledge($actor, $generation);
+        return $generation;
+    }
+
+    protected function command(string $id, array $device, string $generation, string $action, ?array $result = null, int $status = 200): array
+    {
+        $payload = compact('generation', 'action');
+        if ($result !== null) {
+            $payload['result'] = $result;
+        }
+        return $this->send('POST', "/requests/$id/decision", $payload, $device['token'], $status);
+    }
+
+    protected function message(array $overrides = []): array
+    {
+        return $overrides + ['requestId' => Secrets::id(), 'kind' => 'message', 'duration' => 15, 'config' => ['text' => 'Hi!']];
+    }
+
     protected function enroll(array $owner, array $permissions = ['message']): array
     {
         return $this->send('POST', '/devices/enroll', [

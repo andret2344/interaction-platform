@@ -1,0 +1,176 @@
+<?php
+declare(strict_types=1);
+
+namespace Interaction\Delivery;
+
+use Interaction\Security\{Auth, Limiter, Principal};
+use Interaction\Support\{Database, Fault, Input, Json, Secrets};
+
+final readonly class Requests
+{
+    public function __construct(
+        private Database $db,
+        private Auth $auth,
+        private Catalog $catalog,
+        private Lifecycle $life,
+        private Access $access,
+        private Limiter $limits
+    ) {}
+
+    public function send(Principal $actor, Input $input): array
+    {
+        $isGuest = $actor->kind === 'guest';
+        if ($isGuest) {
+            $input->only('requestId', 'kind', 'config', 'duration');
+        } else {
+            $input->only('requestId', 'kind', 'config', 'duration', 'grantId');
+        }
+        $this->limits->take('submit', $actor->id, 30);
+        $grantId = $isGuest ? $actor->link : $input->id('grantId');
+        $requestId = $input->id('requestId');
+        $message = $this->catalog->validate($input);
+        $target = $this->access->target($grantId, $isGuest);
+        return $this->db->transaction(function () use ($actor, $isGuest, $grantId, $requestId, $target, $message) {
+            $this->db->lockUsers($actor->owner, $target['owner_id']);
+            $this->auth->current($actor);
+            return $this->submit(
+                $grantId, $isGuest ? $actor->id : null, $isGuest ? null : $actor->owner,
+                $message, $requestId
+            );
+        });
+    }
+
+    /** Caller holds all participant locks. All senders, including automation, go through this path. */
+    public function submit(string $grantId, ?string $guestId, ?string $senderId, array $message, string $requestId,
+                           ?string $runId = null, ?string $generation = null): array
+    {
+        $scope = $this->access->scope($grantId, $guestId, $senderId);
+        $owner = $scope['owner_id'];
+        $device = $scope['device_id'];
+        $now = time();
+        $requestKey = Secrets::digest(($guestId ?? $senderId).':'.$requestId);
+        Fault::require(!$this->db->value('SELECT 1 FROM interactions WHERE request_key = ?', [$requestKey]), 'duplicate_request', 409);
+        Fault::require(!($scope['used_at'] ?? false), 'link_used', 410);
+        Fault::require($scope['online'] && (!$generation || $generation === $scope['generation']), 'device_unavailable', 409);
+        $resolved = $this->catalog->resolve($message, $scope['allowed'], $scope['locale']);
+        $this->life->expireFor($owner, $now);
+        $this->checkLimits($scope, $guestId, $grantId, $senderId, $now);
+        if ($guestId && $scope['single_use']) {
+            $updated = $this->db->execute('UPDATE open_links SET used_at = ? WHERE id = ? AND used_at IS NULL', [$now, $grantId]);
+            Fault::require($updated === 1, 'link_used', 410);
+        }
+        $id = Secrets::id();
+        $kind = $resolved['kind'];
+        $deadline = min($scope['expires_at'], $now + 30);
+        $this->db->execute(
+            "INSERT INTO interactions (id, owner_id, device_id, generation, sender_id, guest_id, link_id, grant_id, run_id,
+             request_key, kind, randomized, config, duration, status, deadline, authorized_until, created_at, updated_at)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'requested',?,?,?,?)",
+            [$id, $owner, $device, $scope['generation'], $senderId, $guestId, $guestId ? $grantId : null, $grantId, $runId,
+             $requestKey, $kind, $resolved['randomized'], Json::encode($resolved['config']), $resolved['duration'],
+             $deadline, $scope['expires_at'], $now, $now]
+        );
+        $this->life->record($id, 'requested');
+        return History::summary($this->row($id));
+    }
+
+    private function checkLimits(array $scope, ?string $guestId, string $grantId, ?string $sender, int $now): void
+    {
+        $active = Lifecycle::ACTIVE;
+        $owner = $scope['owner_id'];
+        $count = $this->db->value("SELECT COUNT(*) FROM interactions WHERE owner_id = ? AND $active", [$owner]);
+        Fault::require($count < 3, 'busy', 409);
+        $recent = $this->db->value('SELECT COUNT(*) FROM interactions WHERE owner_id = ? AND created_at > ?', [$owner, $now - 60]);
+        Fault::require($recent < 30, 'rate_limited', 429);
+        if ($guestId) {
+            $count = $this->db->value("SELECT COUNT(*) FROM interactions WHERE link_id = ? AND $active", [$grantId]);
+            Fault::require($count < $scope['max_concurrent'], 'busy', 409);
+            $requests = $this->db->value('SELECT COUNT(*) FROM interactions WHERE link_id = ? AND created_at > ?', [$grantId, $now - 60]);
+            Fault::require($requests < $scope['max_requests'], 'rate_limited', 429);
+        } else {
+            $requests = $this->db->value('SELECT COUNT(*) FROM interactions WHERE sender_id = ? AND created_at > ?', [$sender, $now - 60]);
+            Fault::require($requests < 20, 'rate_limited', 429);
+        }
+    }
+
+    private function row(string $id): array
+    {
+        return $this->db->one('SELECT * FROM interactions WHERE id = ?', [$id]) ?? throw new Fault('not_found', 404);
+    }
+
+    private function lock(array $row): void
+    {
+        $this->db->lockUsers($row['owner_id'], $row['sender_id'] ?? $row['owner_id']);
+    }
+
+    public function cancel(Principal $actor, string $id): array
+    {
+        $candidate = $this->row($id);
+        $canCancel = match ($actor->kind) {
+            'guest' => $candidate['guest_id'] === $actor->id,
+            'device' => $candidate['device_id'] === $actor->id,
+            'member' => in_array($actor->owner, [$candidate['owner_id'], $candidate['sender_id']], true),
+            default => false,
+        };
+        Fault::require($canCancel, 'not_found', 404);
+        return $this->db->transaction(function () use ($actor, $candidate, $id) {
+            $this->lock($candidate);
+            $this->auth->current($actor);
+            $row = $this->row($id);
+            if (in_array($row['status'], ['requested', 'accepted', 'executing'], true)) {
+                $this->life->transition($row, 'cancelled', 'withdrawn');
+                if ($row['run_id']) {
+                    $this->life->stopRun($row['run_id'], 'withdrawn');
+                }
+            }
+            return History::summary($this->row($id));
+        });
+    }
+
+    public function decision(Principal $device, string $id, Input $input): array
+    {
+        $action = $input->enum('action', ['accept', 'start', 'complete', 'decline', 'cancel']);
+        $input->only('action', 'generation', ...($action === 'complete' ? ['result'] : []));
+        $generation = $input->id('generation');
+        $candidate = $this->row($id);
+        Fault::require($candidate['device_id'] === $device->id, 'not_found', 404);
+        return $this->db->transaction(function () use ($device, $candidate, $input, $action, $id, $generation) {
+            $this->lock($candidate);
+            $this->auth->current($device);
+            $row = $this->row($id);
+            Fault::require($row['generation'] === $generation, 'stale_connection', 409);
+            $expected = match ($action) {
+                'accept', 'decline' => ['requested'],
+                'start' => ['accepted'],
+                'complete' => ['executing'],
+                'cancel' => ['requested', 'accepted', 'executing'],
+                default => throw new Fault('invalid_input'),
+            };
+            Fault::require(in_array($row['status'], $expected, true), 'state_changed', 409);
+            $this->access->validateRow($row);
+            $until = $row['authorized_until'];
+            match ($action) {
+                'accept' => $this->life->transition($row, 'accepted', deadline: min($until, time() + 6)),
+                // Three seconds of result-transport grace. The client stops at the actual duration.
+                'start' => $this->life->transition($row, 'executing', deadline: min($until, time() + $row['duration'] + 3)),
+                'decline' => $this->life->transition($row, 'rejected', 'declined'),
+                'cancel' => $this->life->transition($row, 'cancelled', 'dismissed'),
+                'complete' => $this->complete($row, $input->object('result')),
+            };
+            return History::summary($this->row($id));
+        });
+    }
+
+    private function complete(array $row, Input $result): void
+    {
+        $config = Json::decode($row['config']);
+        $validated = $this->catalog->result($row['kind'], $config, $result);
+        if ($row['kind'] === 'points') {
+            $this->db->execute(
+                'INSERT INTO ledger (owner_id, source, source_id, points, label, created_at) VALUES (?,?,?,?,?,?)',
+                [$row['owner_id'], $row['run_id'] ? 'flow' : 'interaction', $row['id'], $validated['awarded'], $config['label'], time()]
+            );
+        }
+        $this->life->transition($row, 'completed', result: $validated);
+    }
+}

@@ -46,6 +46,15 @@ final readonly class Lifecycle
         }
     }
 
+    public function stopRun(string $id, string $reason): void
+    {
+        $this->stop('run_id = ?', [$id], $reason, false);
+        $this->db->execute(
+            "UPDATE flow_runs SET status = 'cancelled', reason = ?, updated_at = ? WHERE id = ? AND status = 'running'",
+            [$reason, time(), $id]
+        );
+    }
+
     public function endLink(string $linkId, string $reason): void
     {
         $this->db->execute('UPDATE guests SET revoked_at = ? WHERE link_id = ? AND revoked_at IS NULL', [time(), $linkId]);
@@ -92,7 +101,7 @@ final readonly class Lifecycle
     public function sweep(): void
     {
         $now = time();
-        $stale = $this->db->all('SELECT id, generation FROM devices WHERE generation IS NOT NULL AND live_until <= ? LIMIT 100', [$now]);
+        $stale = $this->db->all('SELECT id, generation FROM devices WHERE generation IS NOT NULL AND live_until > 0 AND live_until <= ? LIMIT 100', [$now]);
         foreach ($stale as $row) {
             $this->disconnect($row['id'], $row['generation']);
         }

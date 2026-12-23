@@ -1,0 +1,185 @@
+<?php
+declare(strict_types=1);
+
+namespace Interaction\Sharing;
+
+use Interaction\Delivery\{Catalog, Lifecycle};
+use Interaction\Security\{Auth, Limiter, Principal};
+use Interaction\Support\{Database, Fault, Input, Json, Secrets};
+
+final readonly class OpenLinks
+{
+    public function __construct(
+        private Database $db,
+        private Auth $auth,
+        private Catalog $catalog,
+        private Lifecycle $life,
+        private Limiter $limits,
+        private string $origin
+    ) {}
+
+    private function present(array $row): array
+    {
+        $state = match (true) {
+            (bool) $row['revoked_at'] => 'revoked',
+            $row['expires_at'] <= time() => 'expired',
+            (bool) $row['used_at'] => 'used',
+            !$row['enabled'] => 'disabled',
+            default => 'active',
+        };
+        return [
+            'id' => $row['id'], 'deviceId' => $row['device_id'], 'label' => $row['label'],
+            'permissions' => Json::decode($row['permissions']), 'singleUse' => (bool) $row['single_use'],
+            'pinProtected' => $row['pin_hash'] !== null, 'state' => $state,
+            'createdAt' => $row['created_at'], 'expiresAt' => $row['expires_at'],
+            'maxRequests' => $row['max_requests'], 'maxConcurrent' => $row['max_concurrent'],
+            'maxGuests' => $row['max_guests'], 'activeGuests' => $row['active_guests'] ?? 0,
+        ];
+    }
+
+    public function list(Principal $actor): array
+    {
+        $rows = $this->db->all(
+            'SELECT l.*, (SELECT COUNT(*) FROM guests g WHERE g.link_id = l.id AND g.revoked_at IS NULL AND g.expires_at > ?) active_guests
+             FROM open_links l WHERE owner_id = ? ORDER BY created_at DESC, id LIMIT 200',
+            [time(), $actor->owner]
+        );
+        return ['links' => array_map($this->present(...), $rows)];
+    }
+
+    public function visits(Principal $actor, string $id): array
+    {
+        $this->owned($actor, $id);
+        $visits = $this->db->all(
+            'SELECT g.id, g.created_at createdAt, g.expires_at expiresAt, g.revoked_at revokedAt,
+             (SELECT COUNT(*) FROM interactions i WHERE i.guest_id = g.id) requestCount
+             FROM guests g WHERE g.link_id = ? ORDER BY g.created_at DESC LIMIT 100', [$id]
+        );
+        return ['visits' => $visits];
+    }
+
+    private function owned(Principal $actor, string $id): array
+    {
+        return $this->db->one('SELECT * FROM open_links WHERE id = ? AND owner_id = ?', [$id, $actor->owner])
+            ?? throw new Fault('not_found', 404);
+    }
+
+    public function create(Principal $actor, Input $input): array
+    {
+        $this->limits->take('link-create', $actor->owner, 20, 600);
+        $input->only('label', 'deviceId', 'permissions', 'expiresIn', 'singleUse', 'pin', 'maxGuests', 'maxRequests', 'maxConcurrent');
+        $label = $input->string('label', 1, 60);
+        $deviceId = $input->id('deviceId');
+        $permissions = $this->catalog->permissions($input);
+        $expires = time() + $input->integer('expiresIn', 60, 30 * 86400);
+        $single = $input->flag('singleUse', true);
+        $requests = $input->integer('maxRequests', 1, 20, 5);
+        $concurrent = $input->integer('maxConcurrent', 1, 3, 1);
+        $guests = $input->integer('maxGuests', 1, 30, 5);
+        $pinHash = isset($input->data['pin']) ? Secrets::password($input->pattern('pin', '/^[0-9]{4,10}$/D')) : null;
+        return $this->db->transaction(function () use ($actor, $label, $deviceId, $permissions, $expires, $single, $requests, $concurrent, $guests, $pinHash) {
+            $this->db->lockUsers($actor->owner);
+            $this->auth->current($actor);
+            $device = $this->db->one(
+                'SELECT d.permissions, u.rewards_enabled FROM devices d JOIN users u ON u.id = d.owner_id
+                 WHERE d.id = ? AND d.owner_id = ? AND d.expires_at > ?', [$deviceId, $actor->owner, time()]
+            ) ?? throw new Fault('not_found', 404);
+            $effective = $this->catalog->effective(Json::decode($device['permissions']), $permissions, (bool) $device['rewards_enabled']);
+            Fault::require(!array_diff($permissions, $effective), 'permission_denied', 403);
+            $count = $this->db->value(
+                'SELECT COUNT(*) FROM open_links WHERE owner_id = ? AND expires_at > ? AND revoked_at IS NULL AND used_at IS NULL',
+                [$actor->owner, time()]
+            );
+            Fault::require($count < 50, 'link_limit', 409);
+            $id = Secrets::id();
+            $token = Secrets::token('l');
+            $this->db->execute(
+                'INSERT INTO open_links (id, owner_id, device_id, label, digest, pin_hash, permissions,
+                 single_use, max_requests, max_concurrent, max_guests, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                [$id, $actor->owner, $deviceId, $label, Secrets::digest($token), $pinHash, Json::encode($permissions),
+                 $single, $single ? 1 : $requests, $single ? 1 : $concurrent, $single ? 1 : $guests, time(), $expires]
+            );
+            $this->db->audit($actor->owner, 'link_created', $id);
+            return ['link' => $this->present($this->owned($actor, $id)), 'url' => $this->origin.'/guest#'.$token];
+        });
+    }
+
+    public function change(Principal $actor, string $id, ?Input $settings): array
+    {
+        return $this->db->transaction(function () use ($actor, $id, $settings) {
+            $this->db->lockUsers($actor->owner);
+            $this->auth->current($actor);
+            $link = $this->owned($actor, $id);
+            Fault::require(!$link['revoked_at'], 'link_revoked', 410);
+            if ($settings) {
+                $enabled = $settings->only('enabled')->flag('enabled');
+                Fault::require($link['expires_at'] > time() && !$link['used_at'], 'link_expired', 410);
+                $this->db->execute('UPDATE open_links SET enabled = ? WHERE id = ?', [$enabled, $id]);
+                $event = $enabled ? 'link_enabled' : 'link_disabled';
+                if (!$enabled) {
+                    $this->life->endLink($id, $event);
+                }
+            } else {
+                $event = 'link_revoked';
+                $this->db->execute('UPDATE open_links SET revoked_at = ?, enabled = 0 WHERE id = ?', [time(), $id]);
+                $this->life->endLink($id, $event);
+            }
+            $this->db->audit($actor->owner, $event, $id);
+            return $this->present($this->owned($actor, $id));
+        });
+    }
+
+    private function checkAvailable(array $link): void
+    {
+        Fault::require(!$link['revoked_at'], 'link_revoked', 410);
+        Fault::require($link['expires_at'] > time(), 'link_expired', 410);
+        Fault::require(!$link['used_at'], 'link_used', 410);
+        Fault::require($link['enabled'] && !$link['paused'] && !$link['links_suspended'], 'link_suspended', 403);
+    }
+
+    public function exchange(Input $input, string $ip): array
+    {
+        $this->limits->take('exchange', $ip, 40);
+        $input->only('token', 'pin');
+        $token = $input->pattern('token', '/^l_[A-Za-z0-9_-]{43}$/D');
+        $query = 'SELECT l.*, u.paused, u.links_suspended FROM open_links l
+                  JOIN users u ON l.owner_id = u.id WHERE l.digest = ?';
+        $args = [Secrets::digest($token)];
+        $link = $this->db->one($query, $args) ?? throw new Fault('invalid_link', 404);
+        $this->checkAvailable($link);
+        if ($link['pin_hash'] !== null) {
+            Fault::require(isset($input->data['pin']), 'pin_required', 401);
+            $this->limits->take('pin-ip', $link['id'].$ip, 5, 300);
+            $this->limits->take('pin-link', $link['id'], 30, 300);
+            $pin = $input->pattern('pin', '/^[0-9]{4,10}$/D');
+            Fault::require(password_verify($pin, $link['pin_hash']), 'invalid_pin', 401);
+        }
+        // Verify costly secrets before locking, then re-read the capability in the transaction.
+        return $this->db->transaction(function () use ($link, $query, $args) {
+            $this->db->lockUsers($link['owner_id']);
+            $fresh = $this->db->one($query, $args) ?? throw new Fault('invalid_link', 404);
+            $this->checkAvailable($fresh);
+            $count = $this->db->value(
+                'SELECT COUNT(*) FROM guests WHERE link_id = ? AND expires_at > ? AND revoked_at IS NULL', [$link['id'], time()]
+            );
+            Fault::require($count < $fresh['max_guests'], 'guest_limit', 409);
+            $id = Secrets::id();
+            $credential = Secrets::token('g');
+            $expires = min(time() + 1800, $fresh['expires_at']);
+            $this->db->execute('INSERT INTO guests (id, link_id, digest, created_at, expires_at) VALUES (?,?,?,?,?)',
+                [$id, $link['id'], Secrets::digest($credential), time(), $expires]);
+            $this->db->audit($link['owner_id'], 'guest_joined', $link['id'], ['session' => $id]);
+            return ['token' => $credential, 'sessionId' => $id, 'expiresAt' => $expires];
+        });
+    }
+
+    public function leave(Principal $actor): array
+    {
+        return $this->db->transaction(function () use ($actor) {
+            $this->db->lockUsers($actor->owner);
+            $this->db->execute('UPDATE guests SET revoked_at = ? WHERE id = ?', [time(), $actor->id]);
+            $this->life->stop('guest_id = ?', [$actor->id], 'guest_left', false);
+            return ['id' => $actor->id];
+        });
+    }
+}
