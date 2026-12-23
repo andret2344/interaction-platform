@@ -9,6 +9,8 @@ const routes = [
   { path: '/register', component: AuthView },
   { path: '/guest', component: () => import('./views/GuestView.vue') },
   { path: '/', component: () => import('./views/HomeView.vue') },
+  { path: '/connections', component: () => import('./views/ConnectionsView.vue') },
+  { path: '/interactions', component: () => import('./views/InteractionsView.vue') },
   { path: '/links', component: () => import('./views/LinksView.vue') },
   { path: '/activity', component: () => import('./views/ActivityView.vue') },
   { path: '/safety', component: () => import('./views/SafetyView.vue') },

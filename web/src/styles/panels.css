@@ -1,3 +1,17 @@
+.page-stack > .toolbar { margin-bottom:0 }
+.field-action { align-items:flex-end; max-width:540px }
+.field-action .field { flex:1 }
+.field-action button { min-height:45px }
+.person-card .avatar { flex:none; width:45px; height:45px }
+.person-card h2 { font-size:19px }
+.person-card footer { margin-top:auto; padding-top:16px; border-top:1px solid var(--line) }
+.person-card footer .danger { margin-left:auto }
+.scope-detail { background:var(--bg); padding:15px; border-radius:14px; gap:11px }
+.scope-detail .actions { justify-content:space-between }
+.scope-detail .small { font-size:13px }
+.scope-detail .actions button:last-child { color:var(--danger) }
+.scope-detail svg { width:16px; height:16px }
+.scope-detail .split { flex-wrap:wrap; gap:5px }
 .page-stack,.guest-content { display:flex; flex-direction:column; gap:24px; min-width:0 }
 .panel { padding:clamp(20px,2vw,30px); border:1px solid var(--line); background:var(--surface);
   min-width:0; border-radius:var(--radius); box-shadow:var(--shadow) }
@@ -157,6 +171,9 @@ html[data-theme=dark] :is(.mi-click,.mi-quiz,.mi-typing,.mi-choice) { background
   .guest-content .section-top button { padding:9px 11px; gap:6px; font-size:13px }
   .guest-status { font-size:12px }
   .guest-content .guest-status { padding:13px; gap:12px }
+  .person-card footer .danger { margin-left:0 }
+  .field-action { flex-wrap:wrap }
+  .field-action label { min-width:138px }
   .card-grid { gap:16px }
   .scope-grid { grid-template-columns:repeat(auto-fit,minmax(min(134px,100%),1fr)) }
   .scope { gap:5px; padding:7px 8px 7px 4px; font-size:12px }

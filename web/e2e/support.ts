@@ -13,6 +13,29 @@ export const api = async (page: Page, path: string, data?: unknown, method = dat
   if (!response.ok()) throw new Error(method + ' ' + path + ' failed with ' + response.status() + ' ' + json.error)
   return json
 }
+export async function liveDevice(page: Page, user: {handle: string, password: string}, permissions = ['message']) {
+  const desktop = await api(page, '/devices/enroll', { handle: user.handle, password: user.password, label: 'Workstation', permissions })
+  const { ticket } = await api(page, '/socket/ticket', {}, 'POST', desktop.token)
+  const socket = new WebSocket(origin.replace('http:', 'ws:') + '/ws')
+  let generation = ''
+  let requests: {id:string, kind:string, status:string}[] = []
+  socket.onopen = () => socket.send(JSON.stringify({ v: 1, type: 'auth', ticket }))
+  socket.onmessage = event => {
+    const frame = JSON.parse(event.data)
+    if (frame.type !== 'state') return
+    generation = frame.data.generation
+    requests = frame.data.requests
+    if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ v: 1, type: 'ack', seq: frame.seq }))
+  }
+  await expect.poll(() => !!generation).toBe(true)
+  await expect.poll(async () => (await api(page, '/me')).devices[0].online).toBe(true)
+  return {
+    id: desktop.id as string, close: () => socket.close(), requests: () => requests,
+    decide: (id: string, action: string, result = {}) => api(page, '/requests/' + id + '/decision',
+      { generation, action, ...(action === 'complete' && { result }) }, 'POST', desktop.token),
+  }
+}
+
 export async function register(page: Page) {
   const handle = 'browser_' + id().slice(0, 10)
   const password = id()

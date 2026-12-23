@@ -71,3 +71,11 @@ Previous checkpoint `33823ee`.
 * Implemented member invitations and responses, block and unblock, per-device permission expiry, replacement and withdrawal, presence for accepted friends, private groups and atomic sends to up to five recipients. Rechecked membership after locking participants in order. Grants never follow reconnection to a removed friend. Limited private group submissions to three batches per minute in addition to the shared recipient and sender limits.
 * In backend on the isolated MySQL/Redis configuration, `composer test -- --filter ConnectionTest` passed 3 tests with 267 assertions. Full `composer test` passed 14 tests / 679 assertions and `composer analyse -- --no-progress` was clean. Restarted Workerman. Current Open Links now sort ahead of historical links so a high-volume owner can still revoke them.
 * Next implement the Vue connections and interaction views, including per-person devices in group sends and blocking from Safety Center. Then complete rewards, flows, docs, deployment and security and platform validation. No Windows shell acceptance has been run.
+
+## 09 · Connections and sending in the web app
+
+Previous checkpoint `e034c27`.
+
+* Added responsive people, private groups and incoming/outgoing permission controls, blocking in Safety Center, a single and group request composer with device selection, shared available types and cancellation. Device names are disclosed only on explicit grant. Group members cannot see the list.
+* `cd web && npm run build` and `npm run typecheck` passed. `npm run test:e2e -- e2e/friends.spec.ts` passed in Chromium with two accounts, a real WebSocket device driver, one phone-sized context and one desktop. Covered invite, accept, grant, presence, private group selection, request delivery, block mid-request, unblock without restoring access, and axe checks. Corrected the test's secondary context and ambiguous recipient locator before the successful run.
+* Next implement private opt-in rewards and auditable claims, then the versioned flow editor and runner, broader hardening, CI and release docs. Native Linux scenario passed in step 07. Windows and conventional deployment remain unverified.

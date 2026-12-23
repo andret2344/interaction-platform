@@ -5,11 +5,14 @@ import { member, safety, safetyBusy } from '../state'
 import { t } from '../localization'
 import { isLive, type History, type OpenLink } from '../models'
 import { useResource } from '../resources'
+import BlockList from '../components/BlockList.vue'
+import type { Contacts } from '../connections'
 import RequestList from '../components/RequestList.vue'
 import LoadState from '../components/LoadState.vue'
 
 const { data, failure, reload } = useResource<History>('/activity')
 const links = useResource<{ links: OpenLink[] }>('/links')
+const contacts = useResource<Contacts>('/connections')
 const active = computed(() => data.value?.interactions.filter(isLive) ?? [])
 const guests = computed(() => links.data.value?.links.filter(l => l.activeGuests))
 </script>
@@ -64,5 +67,7 @@ const guests = computed(() => links.data.value?.links.filter(l => l.activeGuests
         <RouterLink class="inline" to="/links">{{ t('Review Open Links', 'Zarządzaj linkami') }}<ArrowUpRight /></RouterLink>
       </div>
     </section>
+    <LoadState :loaded="!!contacts.data.value" :failure="contacts.failure.value" @retry="contacts.reload" />
+    <BlockList v-if="contacts.data.value" :blocked="contacts.data.value.blocked" @changed="contacts.reload" />
   </div>
 </template>

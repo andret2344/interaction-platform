@@ -24,6 +24,12 @@ const events = computed<Record<string,string>>(() => ({
   pause: t('Interactions paused', 'Wstrzymano interakcje'), resume: t('Interactions resumed', 'Wznowiono interakcje'),
   emergency_stop: t('Emergency stop', 'Zatrzymano wszystko'), suspend_links: t('Open Links suspended', 'Wstrzymano linki'),
   enable_links: t('Open Links enabled', 'Włączono linki'),
+  invitation_sent: t('Invitation sent', 'Wysłano zaproszenie'), invitation_received: t('Invitation received', 'Otrzymano zaproszenie'),
+  invitation_accepted: t('Invitation accepted', 'Przyjęto zaproszenie'), connection_ended: t('Connection ended', 'Zakończono znajomość'),
+  permission_received: t('Permission received', 'Otrzymano uprawnienia'), permission_given: t('Permission given', 'Udzielono uprawnień'),
+  permission_revoked: t('Permission revoked', 'Cofnięto uprawnienia'), blocked: t('User blocked', 'Zablokowano użytkownika'),
+  unblocked: t('User unblocked', 'Odblokowano użytkownika'), group_saved: t('Group saved', 'Zapisano grupę'),
+  group_deleted: t('Group deleted', 'Usunięto grupę'), group_sent: t('Group requests sent', 'Wysłano prośby do grupy'),
 }))
 </script>
 <template>
