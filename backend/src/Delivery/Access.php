@@ -80,7 +80,10 @@ final readonly class Access
         $rules = $this->db->all(
             "SELECT p.id, p.permissions, p.expires_at, 'member' source, s.handle sender
              FROM permissions p JOIN connections c ON p.connection_id = c.id JOIN users s ON p.sender_id = s.id
-             WHERE p.device_id = ? AND p.owner_id = ? AND p.expires_at > ? AND c.accepted_at IS NOT NULL AND s.paused = 0",
+             WHERE p.device_id = ? AND p.owner_id = ? AND p.expires_at > ? AND c.accepted_at IS NOT NULL AND s.paused = 0
+             AND ((c.low_id = s.id AND c.high_id = p.owner_id) OR (c.high_id = s.id AND c.low_id = p.owner_id))
+             AND NOT EXISTS (SELECT 1 FROM blocks WHERE (owner_id = s.id AND blocked_id = p.owner_id)
+                 OR (owner_id = p.owner_id AND blocked_id = s.id))",
             [$device['id'], $device['owner_id'], $now]
         );
         if (!$device['links_suspended']) {

@@ -75,6 +75,20 @@ abstract class ApiCase extends TestCase
         return $creds + ['token' => $token, 'id' => $user['id'], 'session' => $user['sessionId']];
     }
 
+    protected function friends(array $a, array $b): string
+    {
+        $id = $this->send('POST', '/connections', ['handle' => $b['handle']], $a['token'], 201)['id'];
+        $this->send('PATCH', "/connections/$id", ['accept' => true], $b['token']);
+        return $id;
+    }
+
+    protected function grant(string $connection, array $owner, array $device, array $permissions = ['message']): string
+    {
+        return $this->send('PUT', "/connections/$connection/permission", [
+            'deviceId' => $device['id'], 'permissions' => $permissions, 'expiresIn' => 3600,
+        ], $owner['token'])['id'];
+    }
+
     protected function online(array $device): string
     {
         $actor = $this->s->auth->identify($device['token']);

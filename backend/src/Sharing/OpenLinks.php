@@ -41,8 +41,8 @@ final readonly class OpenLinks
     {
         $rows = $this->db->all(
             'SELECT l.*, (SELECT COUNT(*) FROM guests g WHERE g.link_id = l.id AND g.revoked_at IS NULL AND g.expires_at > ?) active_guests
-             FROM open_links l WHERE owner_id = ? ORDER BY created_at DESC, id LIMIT 200',
-            [time(), $actor->owner]
+             FROM open_links l WHERE owner_id = ? ORDER BY (l.revoked_at IS NULL AND l.expires_at > ? AND (l.used_at IS NULL OR active_guests > 0)) DESC, created_at DESC, id LIMIT 200',
+            [time(), $actor->owner, time()]
         );
         return ['links' => array_map($this->present(...), $rows)];
     }

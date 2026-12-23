@@ -107,6 +107,17 @@ final readonly class State
         $devices = $this->db->all(
             'SELECT id, live_until > ? AS online FROM devices WHERE owner_id = ? ORDER BY id', [$now, $id]
         );
+        // Only accepted friends affect this opaque change signal. No device metadata leaves the service.
+        $friends = $this->db->all(
+            'SELECT c.id, u.display_name, u.paused, u.rewards_enabled, d.id device, d.live_until > ? online,
+                p.id permission_id, IF(p.id IS NULL, NULL, d.permissions) allowed,
+                IF(p.id IS NULL, NULL, d.label) label
+             FROM connections c JOIN users u ON u.id = IF(c.low_id = ?, c.high_id, c.low_id)
+             LEFT JOIN devices d ON d.owner_id = u.id AND d.expires_at > ?
+             LEFT JOIN permissions p ON p.connection_id = c.id AND p.device_id = d.id AND p.expires_at > ?
+             WHERE c.accepted_at IS NOT NULL AND (c.low_id = ? OR c.high_id = ?) ORDER BY c.id, d.id',
+            [$now, $id, $now, $now, $id, $id]
+        );
         $revision = $this->db->one(
             'SELECT (SELECT MAX(id) FROM audit WHERE owner_id = ?) AS audit_id,
              (SELECT MAX(t.id) FROM transitions t JOIN interactions i ON i.id = t.interaction_id
@@ -117,7 +128,7 @@ final readonly class State
         );
         return [
             'paused' => (bool) $user['paused'], 'linksSuspended' => (bool) $user['links_suspended'],
-            'revision' => Secrets::digest(Json::encode([$user, $devices, $revision])),
+            'revision' => Secrets::digest(Json::encode([$user, $devices, $friends, $revision])),
         ];
     }
 }

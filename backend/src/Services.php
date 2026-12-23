@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Interaction;
 
 use Interaction\Delivery\{Access, Catalog, History, Lifecycle, Requests};
-use Interaction\Sharing\OpenLinks;
+use Interaction\Sharing\{Connections, Groups, OpenLinks};
 use Interaction\Realtime\State;
 use Interaction\Security\{Accounts, Auth, Limiter};
 use Interaction\Support\{Config, Database};
@@ -21,6 +21,8 @@ final readonly class Services
     public Catalog $catalog;
     public Lifecycle $life;
     public OpenLinks $links;
+    public Connections $connections;
+    public Groups $groups;
     public Access $access;
     public Requests $requests;
     public History $history;
@@ -40,6 +42,8 @@ final readonly class Services
         $this->links = new OpenLinks($this->db, $this->auth, $this->catalog, $this->life, $this->limits, $config->origin);
         $this->access = new Access($this->db, $this->catalog);
         $this->requests = new Requests($this->db, $this->auth, $this->catalog, $this->life, $this->access, $this->limits);
+        $this->connections = new Connections($this->db, $this->auth, $this->catalog, $this->life, $this->limits);
+        $this->groups = new Groups($this->db, $this->auth, $this->catalog, $this->requests, $this->limits);
         $this->history = new History($this->db);
         $this->state = new State($this->db, $this->auth, $this->access, $this->history, $this->life);
         $this->accounts = new Accounts($this->db, $this->auth, $this->limits, $this->catalog, $this->life);
