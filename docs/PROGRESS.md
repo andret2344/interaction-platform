@@ -79,3 +79,11 @@ Previous checkpoint `e034c27`.
 * Added responsive people, private groups and incoming/outgoing permission controls, blocking in Safety Center, a single and group request composer with device selection, shared available types and cancellation. Device names are disclosed only on explicit grant. Group members cannot see the list.
 * `cd web && npm run build` and `npm run typecheck` passed. `npm run test:e2e -- e2e/friends.spec.ts` passed in Chromium with two accounts, a real WebSocket device driver, one phone-sized context and one desktop. Covered invite, accept, grant, presence, private group selection, request delivery, block mid-request, unblock without restoring access, and axe checks. Corrected the test's secondary context and ambiguous recipient locator before the successful run.
 * Next implement private opt-in rewards and auditable claims, then the versioned flow editor and runner, broader hardening, CI and release docs. Native Linux scenario passed in step 07. Windows and conventional deployment remain unverified.
+
+## 10 · Voluntary rewards
+
+Previous checkpoint `fb46869`.
+
+* Implemented configurable rewards, achievements based on lifetime earnings, positive manual entries, point interaction completion and shared future flow postings, version checks, redemption and a paged ledger. Added the phone and desktop UI in both languages.
+* In backend, `composer analyse -- --no-progress` was clean, `composer test` passed 17 tests / 827 assertions including 148 new reward assertions. Covered duplicate claims, opt-out during execution, foreign claims, forged amounts, changed costs, cursors and account deletion. In web, `npm run build`, `npm run typecheck` and `npm run test:e2e -- e2e/rewards.spec.ts` passed. Exercised opt-in, two redemptions, a non-spending achievement and accessibility on a 360px viewport.
+* No flow execution claim yet. Next build the v1 graph contract and bounded worker with recipient and sender cancellation, then visual editing, import, export and live history. Still due broader security review, hardening, release artifacts, Windows CI and manual checklist, deployment, setup and reference documentation.

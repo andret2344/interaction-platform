@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Interaction\Delivery;
 
+use Interaction\Rewards\Rewards;
 use Interaction\Security\{Auth, Limiter, Principal};
 use Interaction\Support\{Database, Fault, Input, Json, Secrets};
 
@@ -14,7 +15,8 @@ final readonly class Requests
         private Catalog $catalog,
         private Lifecycle $life,
         private Access $access,
-        private Limiter $limits
+        private Limiter $limits,
+        private Rewards $rewards,
     ) {}
 
     public function send(Principal $actor, Input $input): array
@@ -166,10 +168,7 @@ final readonly class Requests
         $config = Json::decode($row['config']);
         $validated = $this->catalog->result($row['kind'], $config, $result);
         if ($row['kind'] === 'points') {
-            $this->db->execute(
-                'INSERT INTO ledger (owner_id, source, source_id, points, label, created_at) VALUES (?,?,?,?,?,?)',
-                [$row['owner_id'], $row['run_id'] ? 'flow' : 'interaction', $row['id'], $validated['awarded'], $config['label'], time()]
-            );
+            $this->rewards->interaction($row['owner_id'], $row['id'], $row['run_id'] !== null, $validated['awarded'], $config['label']);
         }
         $this->life->transition($row, 'completed', result: $validated);
     }

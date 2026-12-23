@@ -75,6 +75,14 @@ final readonly class Api
         $this->route('POST', '/requests', 'member guest', fn ($a, $b) => $s->requests->send($a, $b), 201);
         $this->route('POST', '/requests/{id}/cancel', 'member device guest', fn ($a, $b, $id) => $s->requests->cancel($a, $id));
         $this->route('POST', '/requests/{id}/decision', 'device', fn ($a, $b, $id) => $s->requests->decision($a, $id, $b));
+        $this->route('GET', '/rewards', 'member', fn ($a) => $s->rewards->summary($a));
+        $this->route('GET', '/rewards/transactions', 'member', fn ($a, $b, $id, $ip, Request $r) =>
+            $s->rewards->history($a, new Input($r->query->all())));
+        $this->route('POST', '/rewards', 'member', fn ($a, $b) => $s->rewards->save($a, $b), 201);
+        $this->route('PUT', '/rewards/{id}', 'member', fn ($a, $b, $id) => $s->rewards->save($a, $b, $id));
+        $this->route('DELETE', '/rewards/{id}', 'member', fn ($a, $b, $id) => $s->rewards->delete($a, $id));
+        $this->route('POST', '/rewards/{id}/claim', 'member', fn ($a, $b, $id) => $s->rewards->claim($a, $id, $b));
+        $this->route('POST', '/rewards/points', 'member', fn ($a, $b) => $s->rewards->manual($a, $b), 201);
         $this->route('GET', '/activity', 'member', fn ($a) => $s->history->activity($a));
         $this->route('POST', '/socket/ticket', 'member device guest', function (Principal $a) use ($s) {
             $s->limits->take('socket', $a->id, 30);
