@@ -67,7 +67,8 @@ final readonly class Connections
             [$now, $now, $me, $me, $me]
         );
         $scopes = $this->db->all(
-            'SELECT p.*, d.permissions available, d.label, d.live_until, d.expires_at device_expires,
+            'SELECT p.*, EXISTS(SELECT 1 FROM flow_permissions WHERE grant_id = p.id) allow_flows,
+                d.permissions available, d.label, d.live_until, d.expires_at device_expires,
                 u.paused, u.rewards_enabled
              FROM permissions p JOIN devices d ON p.device_id = d.id AND p.owner_id = d.owner_id
              JOIN users u ON p.owner_id = u.id WHERE (p.owner_id = ? OR p.sender_id = ?) AND p.expires_at > ?
@@ -83,6 +84,7 @@ final readonly class Connections
                 'id' => $scope['id'], 'deviceId' => $scope['device_id'], 'label' => $scope['label'],
                 'direction' => $scope['owner_id'] === $me ? 'receive' : 'send',
                 'permissions' => Json::decode($scope['permissions']), 'allowed' => $allowed,
+                'allowFlows' => (bool) $scope['allow_flows'],
                 'available' => !$scope['paused'] && $scope['live_until'] > $now,
                 'expiresAt' => $expires,
             ];
@@ -201,11 +203,12 @@ final readonly class Connections
         $owner = $actor->owner;
         $this->limits->take('grant', $owner, 40);
         $peer = $this->connection($connectionId, $owner)['peer'];
-        $input->only('deviceId', 'permissions', 'expiresIn');
+        $input->only('deviceId', 'permissions', 'expiresIn', 'allowFlows');
+        $flows = $input->flag('allowFlows', false);
         $deviceId = $input->id('deviceId');
         $permissions = $this->catalog->permissions($input);
         $duration = $input->integer('expiresIn', 60, 30 * 86400);
-        return $this->db->transaction(function () use ($actor, $connectionId, $owner, $peer, $deviceId, $permissions, $duration) {
+        return $this->db->transaction(function () use ($actor, $connectionId, $owner, $peer, $deviceId, $permissions, $duration, $flows) {
             $this->lock($actor, $peer);
             Fault::require($this->connection($connectionId, $owner)['accepted_at'] && !$this->blockExists($owner, $peer),
                 'permission_denied', 403);
@@ -223,6 +226,7 @@ final readonly class Connections
                 'INSERT INTO permissions (id, connection_id, owner_id, sender_id, device_id, permissions, expires_at) VALUES (?,?,?,?,?,?,?)',
                 [$id, $connectionId, $owner, $peer, $deviceId, Json::encode($permissions), $expiresAt]
             );
+            if ($flows) $this->db->execute('INSERT INTO flow_permissions (grant_id) VALUES (?)', [$id]);
             $this->db->audit($owner, 'permission_given', $id);
             $this->db->audit($peer, 'permission_received', $id);
             return compact('id', 'expiresAt');

@@ -138,7 +138,7 @@ final readonly class Accounts
             $this->db->execute('UPDATE users SET display_name = ?, locale = ?, rewards_enabled = ? WHERE id = ?',
                 [$name, $locale, $rewards, $actor->owner]);
             if (!$rewards) {
-                $this->life->stop("owner_id = ? AND kind = 'points'", [$actor->owner], 'rewards_disabled', false);
+                $this->life->disableRewards($actor->owner);
             }
             $this->db->audit($actor->owner, 'profile_updated');
             return $this->profile($actor);

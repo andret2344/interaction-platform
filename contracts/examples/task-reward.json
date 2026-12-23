@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "start",
+      "type": "trigger",
+      "x": 10,
+      "y": 100,
+      "event": "task_completed",
+      "next": "wait"
+    },
+    {
+      "id": "wait",
+      "type": "random_delay",
+      "x": 250,
+      "y": 100,
+      "min": 2,
+      "max": 6,
+      "next": "bonus"
+    },
+    {
+      "id": "bonus",
+      "type": "action",
+      "x": 490,
+      "y": 100,
+      "interaction": {
+        "kind": "points",
+        "duration": 30,
+        "config": {
+          "label": "Nice work!",
+          "amount": 5
+        }
+      },
+      "next": "finish"
+    },
+    {
+      "id": "finish",
+      "type": "end",
+      "x": 730,
+      "y": 100
+    }
+  ]
+}

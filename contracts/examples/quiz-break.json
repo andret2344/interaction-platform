@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "start",
+      "type": "trigger",
+      "x": 10,
+      "y": 148,
+      "event": "manual",
+      "next": "question"
+    },
+    {
+      "id": "question",
+      "type": "action",
+      "x": 245,
+      "y": 148,
+      "interaction": {
+        "kind": "quiz",
+        "duration": 60,
+        "config": {
+          "question": "Which planet is closest to the Sun?",
+          "options": [
+            "Venus",
+            "Mercury",
+            "Mars"
+          ],
+          "answer": 1
+        }
+      },
+      "next": "answer"
+    },
+    {
+      "id": "answer",
+      "type": "condition",
+      "x": 480,
+      "y": 148,
+      "test": "quiz_correct",
+      "yes": "celebrate",
+      "no": "hint"
+    },
+    {
+      "id": "celebrate",
+      "type": "action",
+      "x": 720,
+      "y": 38,
+      "interaction": {
+        "kind": "reaction",
+        "duration": 5,
+        "config": {
+          "symbol": "star"
+        }
+      },
+      "next": "finish"
+    },
+    {
+      "id": "hint",
+      "type": "action",
+      "x": 720,
+      "y": 250,
+      "interaction": {
+        "kind": "message",
+        "duration": 15,
+        "config": {
+          "text": "Mercury is closest. Thanks for playing!"
+        }
+      },
+      "next": "finish"
+    },
+    {
+      "id": "finish",
+      "type": "end",
+      "x": 980,
+      "y": 148
+    }
+  ]
+}

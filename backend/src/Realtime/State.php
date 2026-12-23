@@ -83,7 +83,7 @@ final readonly class State
                     continue;
                 }
                 $requests[] = History::summary($row) + [
-                    'grantId' => $row['grant_id'], 'generation' => $row['generation'],
+                    'grantId' => $row['grant_id'], 'runId' => $row['run_id'], 'generation' => $row['generation'],
                     'source' => $row['guest_id'] ? 'link' : 'member', 'config' => Json::decode($row['config']),
                     'duration' => $row['duration'], 'authorizedUntil' => $row['authorized_until'],
                 ];
@@ -123,8 +123,10 @@ final readonly class State
              (SELECT MAX(t.id) FROM transitions t JOIN interactions i ON i.id = t.interaction_id
               WHERE i.owner_id = ? OR i.sender_id = ?) AS transition_id,
              (SELECT MAX(id) FROM ledger WHERE owner_id = ?) AS ledger_id,
-             (SELECT COUNT(*) FROM flow_runs WHERE (sender_id = ? OR owner_id = ?) AND status = "running") AS runs',
-            [$id, $id, $id, $id, $id, $id]
+             (SELECT COUNT(*) FROM flow_runs WHERE (sender_id = ? OR owner_id = ?) AND status = "running") AS runs,
+             (SELECT MAX(e.id) FROM flow_events e JOIN flow_runs r ON r.id = e.run_id
+                WHERE r.sender_id = ? OR r.owner_id = ?) AS event_id',
+            [$id, $id, $id, $id, $id, $id, $id, $id]
         );
         return [
             'paused' => (bool) $user['paused'], 'linksSuspended' => (bool) $user['links_suspended'],

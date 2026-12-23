@@ -18,11 +18,11 @@ public sealed record Enrollment(string Id, string Label, string Token, long Expi
     public override string ToString() => $"Device {Id}";
 }
 
-public sealed record Grant(string Id, string Source, string Sender, long ExpiresAt, string[] Permissions);
+public sealed record Grant(string Id, string Source, string Sender, long ExpiresAt, string[] Permissions, bool AllowFlows = false);
 
 public sealed record Delivery(string Id, string Kind, JsonElement Config, int Duration,
     bool Randomized, string GrantId, string Generation, string Source, string Status, long CreatedAt,
-    long Deadline, long AuthorizedUntil)
+    long Deadline, long AuthorizedUntil, string? RunId = null)
 {
     public InteractionSpec Spec => new(Kind, Config, Duration);
 }

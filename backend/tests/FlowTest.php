@@ -1,0 +1,210 @@
+<?php
+declare(strict_types=1);
+
+namespace Interaction\Tests;
+
+use Interaction\Support\{Json, Secrets};
+
+final class FlowTest extends ApiCase
+{
+    private array $sender;
+    private array $receiver;
+    private array $device;
+    private string $generation;
+    private string $connection;
+    private string $grantId;
+    private array $all = ['points','message','task','reaction','quiz','random','choice'];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->sender = $this->member();
+        $this->receiver = $this->member();
+        $this->send('PATCH', '/me', ['displayName' => 'Alex', 'locale' => 'en', 'rewardsEnabled' => true], $this->receiver['token']);
+        $this->device = $this->enroll($this->receiver, $this->all);
+        $this->connection = $this->friends($this->sender, $this->receiver);
+        $this->generation = $this->online($this->device);
+        $this->permit();
+    }
+
+    private function permit(bool $flows = true, ?array $permissions = null): void
+    {
+        $this->grantId = $this->send('PUT', "/connections/$this->connection/permission", [
+            'deviceId' => $this->device['id'], 'permissions' => $permissions ?? $this->all, 'expiresIn' => 3600,
+            'allowFlows' => $flows,
+        ], $this->receiver['token'])['id'];
+    }
+
+    private function save(string $name = 'water-break', ?array $definition = null): array
+    {
+        $definition ??= Json::decode(file_get_contents(dirname(__DIR__, 2).'/contracts/examples/'.$name.'.json'));
+        return $this->send('POST', '/flows', ['label' => 'Test scenario', 'definition' => $definition], $this->sender['token'], 201);
+    }
+
+    private function start(array $flow, int $status = 201, ?string $requestId = null, ?string $token = null): array
+    {
+        return $this->send('POST', '/flows/'.$flow['id'].'/run', [
+            'grantId' => $this->grantId, 'requestId' => $requestId ?? Secrets::id(), 'revision' => $flow['revision'],
+        ], $token ?? $this->sender['token'], $status);
+    }
+
+    private function read(string $id, ?string $token = null): array
+    {
+        return $this->send('GET', '/flow-runs/'.$id, [], $token ?? $this->sender['token']);
+    }
+
+    /** Move only the scheduler deadline forward. All grant, device and request checks still execute. */
+    private function tick(string $id): array
+    {
+        $this->s->db->execute('UPDATE flow_runs SET wake_at = ? WHERE id = ?', [time(), $id]);
+        $this->s->runner->tick();
+        return $this->read($id);
+    }
+
+    private function outstanding(): array
+    {
+        return $this->s->state->snapshot($this->s->auth->identify($this->device['token']), $this->generation)['requests'];
+    }
+
+    private function complete(string $id, array $result = []): void
+    {
+        foreach (['accept','start','complete'] as $action) {
+            $this->command($id, $this->device, $this->generation, $action, $action === 'complete' ? $result : null);
+        }
+    }
+
+    public function testIsolationExplicitFlowOptInReplayAndLiveEditSnapshot(): void
+    {
+        $stranger = $this->member()['token'];
+        $flow = $this->save();
+        $url = '/flows/'.$flow['id'];
+        $this->send('GET', $url, [], $stranger, 404);
+        $this->send('DELETE', $url, [], $stranger, 404);
+        $this->start($flow, 404, token: $stranger);
+        $this->permit(false);
+        $this->start($flow, 403);
+        $this->permit(true, ['message']);
+        $this->start($flow, 403);
+        $this->permit();
+        $key = Secrets::id();
+        $id = $this->start($flow, requestId: $key)['id'];
+        self::assertSame('duplicate_request', $this->start($flow, 409, $key)['error']);
+        self::assertSame('busy', $this->start($flow, 409)['error']);
+        $this->send('GET', "/flow-runs/$id", [], $stranger, 404);
+        $this->send('POST', "/flow-runs/$id/stop", [], $stranger, 404);
+        $this->send('DELETE', $url, [], $this->sender['token'], 409);
+        $other = $this->read($id, $this->receiver['token']);
+        self::assertNull($other['label']);
+        self::assertNull($other['events'][0]['nodeId']);
+        $body = ['label' => 'Edited scenario', 'definition' => $flow['definition'], 'revision' => $flow['revision']];
+        $body['definition']['nodes'][1]['interaction']['config']['text'] = 'Different task';
+        $this->send('PUT', $url, $body, $stranger, 404);
+        $this->send('PUT', $url, $body, $this->sender['token']);
+        $this->send('PUT', $url, $body, $this->sender['token'], 409);
+        self::assertSame('flow_changed', $this->start($flow, 409)['error']);
+        self::assertTrue($this->tick($id)['waiting']);
+        $item = $this->outstanding()[0];
+        self::assertSame($id, $item['runId']);
+        self::assertSame($flow['definition']['nodes'][1]['interaction']['config'], $item['config']);
+        $this->command($item['id'], $this->device, $this->generation, 'decline');
+        self::assertSame('cancelled', $this->tick($id)['status']);
+        self::assertSame([], $this->outstanding());
+        self::assertArrayNotHasKey('graph', Json::decode($this->s->db->value('SELECT definition FROM flow_runs WHERE id = ?', [$id])));
+        $this->send('DELETE', $url, [], $this->sender['token']);
+        $this->send('GET', "/flow-runs/$id", [], $this->sender['token'], 404);
+    }
+
+    public function testBothQuizBranchesAndWaitForApproval(): void
+    {
+        $flow = $this->save('quiz-break');
+        foreach ([1 => 'reaction', 0 => 'message'] as $answer => $kind) {
+            $id = $this->start($flow)['id'];
+            self::assertSame('question', $this->tick($id)['nodeId']);
+            $quiz = $this->outstanding()[0];
+            $this->tick($id);
+            self::assertCount(1, $this->outstanding());
+            $this->complete($quiz['id'], ['index' => $answer]);
+            $state = $this->tick($id);
+            self::assertContains($answer ? 'yes' : 'no', array_column($state['events'], 'event'));
+            $next = $this->outstanding()[0];
+            self::assertSame($kind, $next['kind']);
+            $this->complete($next['id']);
+            self::assertSame('completed', $this->tick($id)['status']);
+            self::assertSame('completed', $this->tick($id)['status']);
+            self::assertSame([], $this->outstanding());
+        }
+    }
+
+    public function testArmedTaskOnlySeesFutureManualCompletionAndCreditsOnce(): void
+    {
+        $task = fn () => $this->send('POST', '/requests', $this->message([
+            'grantId' => $this->grantId, 'kind' => 'task', 'config' => ['text' => 'Stretch'],
+        ]), $this->sender['token'], 201);
+        $before = $task();
+        $id = $this->start($this->save('task-reward'))['id'];
+        $this->complete($before['id']);
+        self::assertSame(0, $this->tick($id)['steps']);
+        self::assertSame([], $this->outstanding());
+        $after = $task();
+        self::assertSame(0, $this->tick($id)['steps']);
+        $this->complete($after['id']);
+        $events = $this->tick($id)['events'];
+        self::assertSame(['armed','task_completed','random_delay'], array_column($events, 'event'));
+        self::assertGreaterThanOrEqual(2, $events[2]['seconds']);
+        self::assertLessThanOrEqual(6, $events[2]['seconds']);
+        self::assertSame([], $this->outstanding());
+        $this->tick($id);
+        $award = $this->outstanding()[0];
+        self::assertSame('points', $award['kind']);
+        $this->complete($award['id']);
+        self::assertSame('completed', $this->tick($id)['status']);
+        $this->tick($id);
+        $summary = $this->send('GET', '/rewards', [], $this->receiver['token']);
+        self::assertSame(5, $summary['balance']);
+        self::assertSame('flow', $summary['entries'][0]['source']);
+    }
+
+    public function testStopDelayDisconnectRevokeEmergencyAndNoReplay(): void
+    {
+        $flow = $this->save();
+        $id = $this->start($flow)['id'];
+        $this->tick($id);
+        $this->complete($this->outstanding()[0]['id']);
+        $delayed = $this->tick($id);
+        self::assertSame(['started','requested','task_completed','delay'], array_column($delayed['events'], 'event'));
+        $this->send('POST', "/flow-runs/$id/stop", [], $this->receiver['token']);
+        self::assertSame('cancelled', $this->tick($id)['status']);
+        self::assertSame([], $this->outstanding());
+        $id = $this->start($flow)['id'];
+        $this->tick($id);
+        $this->send('POST', "/flow-runs/$id/stop", [], $this->sender['token']);
+        self::assertSame([], $this->outstanding());
+        $id = $this->start($flow)['id'];
+        $this->s->life->disconnect($this->device['id'], $this->generation);
+        $this->generation = $this->online($this->device);
+        self::assertSame('cancelled', $this->tick($id)['status']);
+        self::assertSame([], $this->outstanding());
+        $id = $this->start($flow)['id'];
+        $this->send('DELETE', '/permissions/'.$this->grantId, [], $this->receiver['token']);
+        self::assertSame('permission_revoked', $this->tick($id)['reason']);
+        $this->permit();
+        $id = $this->start($flow)['id'];
+        $this->tick($id);
+        $this->send('POST', '/safety', ['action' => 'emergency_stop'], $this->receiver['token']);
+        $this->send('POST', '/safety', ['action' => 'resume'], $this->receiver['token']);
+        self::assertSame('emergency_stop', $this->tick($id)['reason']);
+        self::assertSame([], $this->outstanding());
+    }
+
+    public function testExpiryAndRewardWithdrawalBeforeTaskEvent(): void
+    {
+        $flow = $this->save('task-reward');
+        $id = $this->start($flow)['id'];
+        $this->s->db->execute('UPDATE flow_runs SET created_at = ? WHERE id = ?', [time()-601, $id]);
+        self::assertSame('expired', $this->tick($id)['status']);
+        $second = $this->start($flow)['id'];
+        $this->send('PATCH', '/me', ['displayName' => 'Alex', 'locale' => 'en', 'rewardsEnabled' => false], $this->receiver['token']);
+        self::assertSame('rewards_disabled', $this->tick($second)['reason']);
+        self::assertSame([], $this->outstanding());
+    }
+}

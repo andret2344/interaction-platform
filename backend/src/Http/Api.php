@@ -75,6 +75,16 @@ final readonly class Api
         $this->route('POST', '/requests', 'member guest', fn ($a, $b) => $s->requests->send($a, $b), 201);
         $this->route('POST', '/requests/{id}/cancel', 'member device guest', fn ($a, $b, $id) => $s->requests->cancel($a, $id));
         $this->route('POST', '/requests/{id}/decision', 'device', fn ($a, $b, $id) => $s->requests->decision($a, $id, $b));
+        $this->route('GET', '/flows', 'member', fn ($a) => $s->flows->list($a));
+        $this->route('POST', '/flows', 'member', fn ($a, $b) => $s->flows->save($a, $b), 201);
+        $this->route('POST', '/flows/validate', 'member', fn ($a, $b) => $s->flows->validate($a, $b));
+        $this->route('GET', '/flows/{id}', 'member', fn ($a, $b, $id) => $s->flows->get($a, $id));
+        $this->route('PUT', '/flows/{id}', 'member', fn ($a, $b, $id) => $s->flows->save($a, $b, $id));
+        $this->route('DELETE', '/flows/{id}', 'member', fn ($a, $b, $id) => $s->flows->delete($a, $id));
+        $this->route('POST', '/flows/{id}/run', 'member', fn ($a, $b, $id) => $s->flows->start($a, $id, $b), 201);
+        $this->route('GET', '/flow-runs', 'member', fn ($a) => $s->flows->history($a));
+        $this->route('GET', '/flow-runs/{id}', 'member', fn ($a, $b, $id) => $s->flows->details($a, $id));
+        $this->route('POST', '/flow-runs/{id}/stop', 'member', fn ($a, $b, $id) => $s->flows->stop($a, $id));
         $this->route('GET', '/rewards', 'member', fn ($a) => $s->rewards->summary($a));
         $this->route('GET', '/rewards/transactions', 'member', fn ($a, $b, $id, $ip, Request $r) =>
             $s->rewards->history($a, new Input($r->query->all())));

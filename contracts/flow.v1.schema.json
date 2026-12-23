@@ -1,0 +1,804 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Interaction Platform flow v1",
+  "description": "A directed acyclic graph. The service additionally verifies reachability, one trigger, result compatibility, text safety, time and action budgets and current grants.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "nodes"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 24,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "x",
+              "y",
+              "type",
+              "event",
+              "next"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+              },
+              "x": {
+                "type": "integer",
+                "minimum": -10000,
+                "maximum": 10000
+              },
+              "y": {
+                "type": "integer",
+                "minimum": -10000,
+                "maximum": 10000
+              },
+              "type": {
+                "const": "trigger"
+              },
+              "event": {
+                "enum": [
+                  "manual",
+                  "task_completed"
+                ]
+              },
+              "next": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "x",
+              "y",
+              "type",
+              "interaction",
+              "next"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+              },
+              "x": {
+                "type": "integer",
+                "minimum": -10000,
+                "maximum": 10000
+              },
+              "y": {
+                "type": "integer",
+                "minimum": -10000,
+                "maximum": 10000
+              },
+              "type": {
+                "const": "action"
+              },
+              "interaction": {
+                "$ref": "#/$defs/interaction"
+              },
+              "next": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "x",
+              "y",
+              "type",
+              "seconds",
+              "next"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+              },
+              "x": {
+                "type": "integer",
+                "minimum": -10000,
+                "maximum": 10000
+              },
+              "y": {
+                "type": "integer",
+                "minimum": -10000,
+                "maximum": 10000
+              },
+              "type": {
+                "const": "delay"
+              },
+              "seconds": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 600
+              },
+              "next": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "x",
+              "y",
+              "type",
+              "min",
+              "max",
+              "next"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+              },
+              "x": {
+                "type": "integer",
+                "minimum": -10000,
+                "maximum": 10000
+              },
+              "y": {
+                "type": "integer",
+                "minimum": -10000,
+                "maximum": 10000
+              },
+              "type": {
+                "const": "random_delay"
+              },
+              "min": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 599
+              },
+              "max": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 600
+              },
+              "next": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "x",
+              "y",
+              "type",
+              "test",
+              "yes",
+              "no"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+              },
+              "x": {
+                "type": "integer",
+                "minimum": -10000,
+                "maximum": 10000
+              },
+              "y": {
+                "type": "integer",
+                "minimum": -10000,
+                "maximum": 10000
+              },
+              "type": {
+                "const": "condition"
+              },
+              "test": {
+                "const": "quiz_correct"
+              },
+              "yes": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+              },
+              "no": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "x",
+              "y",
+              "type",
+              "test",
+              "index",
+              "yes",
+              "no"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+              },
+              "x": {
+                "type": "integer",
+                "minimum": -10000,
+                "maximum": 10000
+              },
+              "y": {
+                "type": "integer",
+                "minimum": -10000,
+                "maximum": 10000
+              },
+              "type": {
+                "const": "condition"
+              },
+              "test": {
+                "const": "option"
+              },
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4
+              },
+              "yes": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+              },
+              "no": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "x",
+              "y",
+              "type"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+              },
+              "x": {
+                "type": "integer",
+                "minimum": -10000,
+                "maximum": 10000
+              },
+              "y": {
+                "type": "integer",
+                "minimum": -10000,
+                "maximum": 10000
+              },
+              "type": {
+                "const": "end"
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "interaction": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "duration",
+            "config"
+          ],
+          "properties": {
+            "kind": {
+              "const": "message"
+            },
+            "duration": {
+              "type": "integer",
+              "minimum": 5,
+              "maximum": 120
+            },
+            "config": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "text"
+              ],
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "duration",
+            "config"
+          ],
+          "properties": {
+            "kind": {
+              "const": "overlay"
+            },
+            "duration": {
+              "type": "integer",
+              "minimum": 3,
+              "maximum": 30
+            },
+            "config": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "text",
+                "tone"
+              ],
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "tone": {
+                  "enum": [
+                    "sky",
+                    "mint",
+                    "sunset"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "duration",
+            "config"
+          ],
+          "properties": {
+            "kind": {
+              "const": "sound"
+            },
+            "duration": {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 10
+            },
+            "config": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "clip"
+              ],
+              "properties": {
+                "clip": {
+                  "enum": [
+                    "chime",
+                    "bell",
+                    "pop"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "duration",
+            "config"
+          ],
+          "properties": {
+            "kind": {
+              "const": "reaction"
+            },
+            "duration": {
+              "type": "integer",
+              "minimum": 3,
+              "maximum": 15
+            },
+            "config": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "symbol"
+              ],
+              "properties": {
+                "symbol": {
+                  "enum": [
+                    "heart",
+                    "star",
+                    "clap",
+                    "sparkles"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "duration",
+            "config"
+          ],
+          "properties": {
+            "kind": {
+              "const": "typing"
+            },
+            "duration": {
+              "type": "integer",
+              "minimum": 10,
+              "maximum": 180
+            },
+            "config": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "phrase"
+              ],
+              "properties": {
+                "phrase": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "duration",
+            "config"
+          ],
+          "properties": {
+            "kind": {
+              "const": "countdown"
+            },
+            "duration": {
+              "type": "integer",
+              "minimum": 5,
+              "maximum": 600
+            },
+            "config": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "label"
+              ],
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "duration",
+            "config"
+          ],
+          "properties": {
+            "kind": {
+              "const": "quiz"
+            },
+            "duration": {
+              "type": "integer",
+              "minimum": 10,
+              "maximum": 180
+            },
+            "config": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "question",
+                "options",
+                "answer"
+              ],
+              "properties": {
+                "question": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 180
+                },
+                "options": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "minItems": 2,
+                  "maxItems": 5,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  }
+                },
+                "answer": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "duration",
+            "config"
+          ],
+          "properties": {
+            "kind": {
+              "const": "click"
+            },
+            "duration": {
+              "type": "integer",
+              "minimum": 5,
+              "maximum": 120
+            },
+            "config": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "target"
+              ],
+              "properties": {
+                "target": {
+                  "type": "integer",
+                  "minimum": 2,
+                  "maximum": 50
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "duration",
+            "config"
+          ],
+          "properties": {
+            "kind": {
+              "const": "choice"
+            },
+            "duration": {
+              "type": "integer",
+              "minimum": 10,
+              "maximum": 300
+            },
+            "config": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "question",
+                "options"
+              ],
+              "properties": {
+                "question": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 180
+                },
+                "options": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "minItems": 2,
+                  "maxItems": 5,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "duration",
+            "config"
+          ],
+          "properties": {
+            "kind": {
+              "const": "task"
+            },
+            "duration": {
+              "type": "integer",
+              "minimum": 15,
+              "maximum": 1800
+            },
+            "config": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "text"
+              ],
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "duration",
+            "config"
+          ],
+          "properties": {
+            "kind": {
+              "const": "points"
+            },
+            "duration": {
+              "type": "integer",
+              "minimum": 5,
+              "maximum": 120
+            },
+            "config": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "amount",
+                "label"
+              ],
+              "properties": {
+                "amount": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "duration",
+            "config"
+          ],
+          "properties": {
+            "kind": {
+              "const": "random"
+            },
+            "duration": {
+              "type": "integer",
+              "minimum": 5,
+              "maximum": 5
+            },
+            "config": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "pool"
+              ],
+              "properties": {
+                "pool": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "minItems": 2,
+                  "maxItems": 4,
+                  "items": {
+                    "enum": [
+                      "reaction",
+                      "overlay",
+                      "message",
+                      "sound"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "duration",
+            "config"
+          ],
+          "properties": {
+            "kind": {
+              "const": "focus"
+            },
+            "duration": {
+              "type": "integer",
+              "minimum": 30,
+              "maximum": 3600
+            },
+            "config": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "label"
+              ],
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

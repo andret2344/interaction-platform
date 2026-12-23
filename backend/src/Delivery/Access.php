@@ -36,7 +36,8 @@ final readonly class Access
             Fault::require($row['enabled'] && !$row['links_suspended'], 'link_suspended', 403);
         } else {
             $row = $this->db->one(
-                "SELECT $device, p.permissions, p.expires_at, s.paused sender_paused
+                "SELECT $device, p.permissions, p.expires_at, s.paused sender_paused,
+                  EXISTS(SELECT 1 FROM flow_permissions WHERE grant_id = p.id) allow_flows
                  FROM permissions p JOIN connections c ON c.id = p.connection_id
                  JOIN devices d ON d.id = p.device_id AND d.owner_id = p.owner_id
                  JOIN users u ON d.owner_id = u.id JOIN users s ON s.id = p.sender_id
@@ -62,6 +63,7 @@ final readonly class Access
     public function validateRow(array $row): array
     {
         $scope = $this->scope($row['grant_id'], $row['guest_id'], $row['sender_id']);
+        Fault::require(!$row['run_id'] || ($scope['allow_flows'] ?? false), 'permission_denied', 403);
         Fault::require($scope['online'] && $scope['device_id'] === $row['device_id'] &&
             $scope['generation'] === $row['generation'], 'device_unavailable', 409);
         Fault::require(in_array($row['kind'], $scope['allowed'], true)
@@ -78,7 +80,8 @@ final readonly class Access
         }
         $now = time();
         $rules = $this->db->all(
-            "SELECT p.id, p.permissions, p.expires_at, 'member' source, s.handle sender
+            "SELECT p.id, p.permissions, p.expires_at, 'member' source, s.handle sender,
+                EXISTS(SELECT 1 FROM flow_permissions WHERE grant_id = p.id) allow_flows
              FROM permissions p JOIN connections c ON p.connection_id = c.id JOIN users s ON p.sender_id = s.id
              WHERE p.device_id = ? AND p.owner_id = ? AND p.expires_at > ? AND c.accepted_at IS NOT NULL AND s.paused = 0
              AND ((c.low_id = s.id AND c.high_id = p.owner_id) OR (c.high_id = s.id AND c.low_id = p.owner_id))
@@ -96,6 +99,7 @@ final readonly class Access
         }
         return array_map(fn (array $row) => [
             'id' => $row['id'], 'source' => $row['source'], 'sender' => $row['sender'],
+            'allowFlows' => (bool) ($row['allow_flows'] ?? false),
             'expiresAt' => min($row['expires_at'], $device['expires_at']),
             'permissions' => $this->catalog->effective(
                 Json::decode($device['permissions']), Json::decode($row['permissions']), (bool) $device['rewards_enabled']

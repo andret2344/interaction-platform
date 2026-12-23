@@ -115,6 +115,7 @@ public sealed partial class ConsentGate(Catalog catalog, string deviceId, IEnume
 
     private bool Permitted(Delivery request, Grant grant, DeviceSnapshot device, long now) =>
         request.Source is "link" or "member" && request.Source == grant.Source &&
+        (request.RunId == null || request.Source == "member" && grant.AllowFlows && Identifier().IsMatch(request.RunId)) &&
         request.Status is "requested" or "accepted" or "executing" &&
         Identifier().IsMatch(request.Id) && Identifier().IsMatch(grant.Id) && request.Generation == device.Generation &&
         Catalog.SafeText(grant.Sender, 60) && request.CreatedAt <= now + 1 &&
@@ -130,7 +131,7 @@ public sealed partial class ConsentGate(Catalog catalog, string deviceId, IEnume
 
     private static bool Unchanged(Invitation old, Delivery current, Grant grant) =>
         old.Grant.Sender == grant.Sender && old.Grant.Source == grant.Source &&
-        old.Request.GrantId == current.GrantId && old.Request.Kind == current.Kind &&
+        old.Request.RunId == current.RunId && old.Request.GrantId == current.GrantId && old.Request.Kind == current.Kind &&
         old.Request.Randomized == current.Randomized && old.Request.Duration == current.Duration &&
         old.Request.CreatedAt == current.CreatedAt && old.Request.AuthorizedUntil == current.AuthorizedUntil &&
         JsonElement.DeepEquals(old.Request.Config, current.Config);

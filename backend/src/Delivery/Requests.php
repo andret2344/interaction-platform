@@ -44,9 +44,13 @@ final readonly class Requests
 
     /** Caller holds all participant locks. All senders, including automation, go through this path. */
     public function submit(string $grantId, ?string $guestId, ?string $senderId, array $message, string $requestId,
-                           ?string $runId = null, ?string $generation = null): array
+                           ?string $runId = null, ?string $generation = null, ?int $runDeadline = null): array
     {
         $scope = $this->access->scope($grantId, $guestId, $senderId);
+        if ($runId !== null) {
+            Fault::require($runDeadline !== null && $runDeadline > time() && ($scope['allow_flows'] ?? false), 'permission_denied', 403);
+            $scope['expires_at'] = min($scope['expires_at'], $runDeadline);
+        }
         $owner = $scope['owner_id'];
         $device = $scope['device_id'];
         $now = time();

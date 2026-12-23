@@ -81,6 +81,8 @@ final class Gateway
             }
         };
         $worker->onWorkerStart = function (Worker $worker) {
+            // This deployment has one gateway. No previously connected device survives a worker restart.
+            $this->app()->life->retireConnections();
             Timer::add(0.5, function () use ($worker) {
                 foreach ($worker->connections as $connection) {
                     $peer = $connection->context->peer;
@@ -94,6 +96,7 @@ final class Gateway
             Timer::add(1, function () {
                 try {
                     $this->app()->life->sweep();
+                    $this->app()->runner->tick();
                 } catch (\Throwable $e) {
                     $this->failed($e);
                 }

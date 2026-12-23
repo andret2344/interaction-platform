@@ -58,7 +58,8 @@ internal sealed class InteractionWindow : Window
         _time = _ui.Note("");
         _progress = new ProgressBar { Height = 4, Minimum = 0, Maximum = 1, Value = 1, Foreground = _ui.AccentFill };
         var source = invitation == null ? L("Local preview", "Podgląd lokalny") :
-            (invitation.Grant.Source == "link" ? L("Guest via ", "Gość przez ") : "@") + invitation.Grant.Sender;
+            (invitation.Grant.Source == "link" ? L("Guest via ", "Gość przez ") :
+                invitation.Request.RunId != null ? L("Flow · @", "Scenariusz · @") : "@") + invitation.Grant.Sender;
         var heading = Columns("Auto,*,Auto", 10, Logo(26), _ui.Text(source, 13, _ui.Accent, FontWeight.SemiBold), _time);
         var stop = _ui.Button(L("Emergency stop", "Zatrzymaj wszystko"), host.EmergencyStop, "stop", "stop");
         var dismiss = _ui.Button(L("Dismiss", "Zamknij"), Cancel, "soft");

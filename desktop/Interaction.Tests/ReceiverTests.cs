@@ -68,6 +68,30 @@ public sealed class ReceiverTests
     }
 
     [Fact]
+    public void AutomatedInvitationsRequireAnExplicitMemberFlowGrant()
+    {
+        var request = Request with { Source = "member", RunId = "55555555555555555555555555555555" };
+        var grant = State.Grants[0] with { Source = "member", AllowFlows = true };
+        var authorized = State with { Grants = [grant], Requests = [request] };
+        foreach (var denied in new[]
+        {
+            authorized with { Grants = [grant with { AllowFlows = false }] },
+            authorized with { Requests = [request with { RunId = "" }] },
+            State with { Grants = [State.Grants[0] with { AllowFlows = true }], Requests = [Request with { RunId = request.RunId }] },
+        })
+        {
+            var gate = new ConsentGate(Catalog, Device, ["message"]);
+            gate.Apply(Frame(denied), Now);
+            Assert.Empty(gate.Active);
+        }
+        var allowed = new ConsentGate(Catalog, Device, ["message"]);
+        allowed.Apply(Frame(authorized), Now);
+        Assert.Single(allowed.Active);
+        allowed.Apply(Frame(authorized with { Requests = [request with { RunId = null }] }, 2), Now);
+        Assert.Empty(allowed.Active);
+    }
+
+    [Fact]
     public void StopAndWithdrawalNeverRestorePendingWork()
     {
         var gate = new ConsentGate(Catalog, Device, ["message"]);

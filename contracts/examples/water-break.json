@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "start",
+      "type": "trigger",
+      "x": 10,
+      "y": 90,
+      "event": "manual",
+      "next": "drink"
+    },
+    {
+      "id": "drink",
+      "type": "action",
+      "x": 240,
+      "y": 90,
+      "interaction": {
+        "kind": "task",
+        "duration": 60,
+        "config": {
+          "text": "Take a moment for a glass of water."
+        }
+      },
+      "next": "pause"
+    },
+    {
+      "id": "pause",
+      "type": "delay",
+      "x": 470,
+      "y": 90,
+      "seconds": 3,
+      "next": "thanks"
+    },
+    {
+      "id": "thanks",
+      "type": "action",
+      "x": 700,
+      "y": 90,
+      "interaction": {
+        "kind": "message",
+        "duration": 20,
+        "config": {
+          "text": "Enjoy the rest of your day!"
+        }
+      },
+      "next": "finish"
+    },
+    {
+      "id": "finish",
+      "type": "end",
+      "x": 930,
+      "y": 90
+    }
+  ]
+}
