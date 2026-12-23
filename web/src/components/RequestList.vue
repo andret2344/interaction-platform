@@ -28,6 +28,7 @@ function cancel(id: string) {
         </small>
         <small v-else-if="'direction' in item"><ArrowUpRight />{{ t('To','Do') }} {{ item.peer }}</small>
         <small v-else>{{ date(item.createdAt) }}</small>
+        <small v-if="'runId' in item && item.runId">{{ t('Flow step','Krok scenariusza') }} #{{ item.runId.slice(-6) }}</small>
         <small v-if="item.result?.index !== undefined">{{ t('Option','Opcja') }} {{ item.result.index + 1 }}
           {{ item.result.correct === undefined ? '' : item.result.correct ? t('· Correct', '· Dobrze') : t('· Incorrect', '· Źle') }}</small>
         <small v-if="item.result?.awarded">+{{ item.result.awarded }} {{ t('points','pkt') }}</small>

@@ -128,6 +128,7 @@ function block(person: Contact) {
               <small>{{ date(grant.expiresAt) }}</small>
             </div>
             <ScopeSummary :permissions="grant.allowed" />
+            <small v-if="grant.allowFlows">{{ t('Flows allowed','Scenariusze dozwolone') }}</small>
             <small v-if="grant.permissions.length !== grant.allowed.length">{{ t('Some permissions are unavailable on this desktop.', 'Część uprawnień jest niedostępna na tym komputerze.') }}</small>
             <div class="actions">
               <button v-if="grant.direction === 'receive'" class="text-button small" @click="permission(person, grant.deviceId)">{{ t('Edit', 'Edytuj') }}</button>

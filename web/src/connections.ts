@@ -11,6 +11,7 @@ export interface Grant {
   permissions: Kind[]
   allowed: Kind[]
   available: boolean
+  allowFlows: boolean
   expiresAt: number
 }
 export interface Contact {

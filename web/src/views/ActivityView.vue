@@ -17,6 +17,8 @@ const items = computed(() => data.value?.interactions.filter(r => tab.value === 
 const events = computed<Record<string,string>>(() => ({
   reward_saved: t('Reward saved', 'Zapisano nagrodę'), reward_deleted: t('Reward deleted','Usunięto nagrodę'),
   reward_claimed: t('Reward claimed','Odebrano nagrodę'), manual_points: t('Points added','Dodano punkty'),
+  flow_saved: t('Flow saved', 'Zapisano scenariusz'), flow_deleted: t('Flow deleted','Usunięto scenariusz'),
+  flow_started: t('Flow started','Uruchomiono scenariusz'), flow_stopped: t('Flow stopped','Zatrzymano scenariusz'),
   registered: t('Account created', 'Utworzono konto'), signed_in: t('Signed in', 'Zalogowano'),
   session_revoked: t('Session ended', 'Zakończono sesję'), profile_updated: t('Profile updated', 'Zaktualizowano profil'),
   device_enrolled: t('Desktop connected', 'Połączono komputer'), device_updated: t('Desktop updated', 'Zmieniono ustawienia komputera'),

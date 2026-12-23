@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Gift, UsersRound, Send, Activity, CirclePause, CirclePlay, House, Link2, LogOut, Menu, OctagonAlert, Settings2, ShieldCheck, X, Monitor } from '@lucide/vue'
+import { Workflow, Gift, UsersRound, Send, Activity, CirclePause, CirclePlay, House, Link2, LogOut, Menu, OctagonAlert, Settings2, ShieldCheck, X, Monitor } from '@lucide/vue'
 import { api, useTask } from '../api'
 import { member, onlineDevices, refresh, reset, safety, startLive, stopLive } from '../state'
 import { t } from '../localization'
@@ -15,6 +15,7 @@ const items = computed(() => [
   { to: '/connections', title: t('Connections', 'Znajomi'), icon: UsersRound },
   { to: '/links', title: t('Open Links', 'Otwarte linki'), icon: Link2 },
   { to: '/interactions', title: t('Interactions', 'Interakcje'), icon: Send },
+  { to: '/flows', title: t('Flows', 'Scenariusze'), icon: Workflow },
   { to: '/rewards', title: t('Rewards', 'Nagrody'), icon: Gift },
   { to: '/activity', title: t('Activity', 'Aktywność'), icon: Activity },
   { to: '/safety', title: t('Safety Center', 'Bezpieczeństwo'), icon: ShieldCheck },

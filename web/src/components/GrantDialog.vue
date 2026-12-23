@@ -18,15 +18,19 @@ const now = useClock(5)
 const devices = computed(() => member.value?.devices.filter(d => d.expiresAt > now.value) ?? [])
 const deviceId = ref(props.device ?? devices.value.find(d => d.online)?.id ?? devices.value[0]?.id ?? '')
 const permissions = ref<Kind[]>([])
+const allowFlows = ref(false)
 const expiresIn = ref(3600)
 const allowed = computed(() => selectable(devices.value.find(d => d.id === deviceId.value)?.permissions ?? [], !!member.value?.rewardsEnabled))
 const existing = computed(() => props.contact.grants.find(g => g.direction === 'receive' && g.deviceId === deviceId.value && g.expiresAt > now.value))
-watch(deviceId, () => { permissions.value = existing.value?.allowed.slice() ?? [] }, { immediate: true })
+watch(deviceId, () => {
+  permissions.value = existing.value?.allowed.slice() ?? []
+  allowFlows.value = existing.value?.allowFlows ?? false
+}, { immediate: true })
 watch(allowed, kinds => { permissions.value = permissions.value.filter(k => kinds.includes(k)) })
 function save() {
   void run(async () => {
     await api('/connections/' + props.contact.id + '/permission', 'PUT', {
-      deviceId: deviceId.value, permissions: permissions.value, expiresIn: expiresIn.value,
+      deviceId: deviceId.value, permissions: permissions.value, expiresIn: expiresIn.value, allowFlows: allowFlows.value,
     })
     notify(t('Permissions saved.', 'Uprawnienia zapisane.'))
     emit('changed')
@@ -47,6 +51,10 @@ function save() {
         <ExpiryField v-model="expiresIn" />
       </div>
       <PermissionPicker v-model="permissions" :available="allowed" />
+      <div class="stack">
+        <label class="checkbox"><input v-model="allowFlows" type="checkbox" />{{ t('Allow flows', 'Zezwól na scenariusze') }}</label>
+        <small>{{ t('Allow a sequence of these requests, including after a task is completed. You approve each step separately.', 'Zezwól na serię tych próśb, także po wykonaniu zadania. Każdy krok potwierdzasz oddzielnie.') }}</small>
+      </div>
       <p v-if="existing" class="warning">{{ t('This replaces the current permission and stops its active requests and flows.', 'Zmiana zastąpi obecne uprawnienia i zatrzyma powiązane prośby oraz scenariusze.') }}</p>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <div class="modal-actions">

@@ -5,6 +5,7 @@ import { member, safety, safetyBusy } from '../state'
 import { t } from '../localization'
 import { isLive, type History, type OpenLink } from '../models'
 import { useResource } from '../resources'
+import RunHistory from '../flows/RunHistory.vue'
 import BlockList from '../components/BlockList.vue'
 import type { Contacts } from '../connections'
 import RequestList from '../components/RequestList.vue'
@@ -51,6 +52,7 @@ const guests = computed(() => links.data.value?.links.filter(l => l.activeGuests
       <RequestList v-if="active.length" :items="active" @changed="reload" />
       <p v-else-if="data" class="empty">{{ t('No requests in progress.', 'Brak aktywnych próśb.') }}</p>
     </section>
+    <RunHistory active-only />
     <section class="panel">
       <h2>{{ t('Sessions and access', 'Sesje i dostęp') }}</h2>
       <div class="setting-row split">
