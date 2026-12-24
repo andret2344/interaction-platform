@@ -73,24 +73,35 @@ function containsText(title: string, text: string, crop?: string) {
 }
 const displayed = () => containsText('^Invitation.*Interaction Platform$', 'coffee together')
 const unconfirmed = () => containsText('^Interaction Platform$', 'waiting for the service', '850x180+215+62')
+function panelMenu() {
+  // Select the actual Xfce popup window. An invitation behind it also has an Emergency stop button.
+  const panels = x('search', '--onlyvisible', '--class', '^(wrapper-.*|xfce4-panel)$').split(/\s+/)
+  return panels.find(window => {
+    const geometry = Object.fromEntries(x('getwindowgeometry', '--shell', window)
+      .split('\n').map(line => line.split('=')))
+    return +geometry.X > 850 && +geometry.WIDTH > 100 && +geometry.HEIGHT > 120
+  })
+}
 async function stopFromTray() {
   click(1346, 19, 3)
-  // Use the actual panel label. Reconnects and GTK themes can change the menu size and keyboard selection.
   const locate = () => {
-    const input = captureWindow('root', '354x390+1012+0')
+    const window = panelMenu()
+    if (!window) return null
+    const input = captureWindow(window)
     const words = execFileSync('tesseract', ['stdin', 'stdout', '-l', 'eng', '--psm', '6', 'tsv'],
       { input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] })
     const rows = words.trim().split('\n').map(line => line.split('\t'))
     const match = rows.find((row, i) => row[11]?.toLowerCase() === 'emergency' &&
       rows[i + 1]?.[11]?.toLowerCase() === 'stop' && rows[i + 1]?.[4] === row[4])
     if (!match) return null
-    return { left: 1012 + Math.floor((+match[6] + +match[8] / 2) / 2), top: Math.floor((+match[7] + +match[9] / 2) / 2) }
+    return { window, left: Math.floor((+match[6] + +match[8] / 2) / 2), top: Math.floor((+match[7] + +match[9] / 2) / 2) }
   }
   let target: ReturnType<typeof locate> = null
   await expect.poll(() => target = locate(), { message: 'Visible tray Emergency stop label' }).not.toBeNull()
   const position = target as ReturnType<typeof locate>
   if (!position) throw new Error('Missing tray action')
-  click(position.left, position.top)
+  x('mousemove', '--window', position.window, String(position.left), String(position.top), 'click', '1')
+  await expect.poll(panelMenu, { message: 'Tray action selected' }).toBeUndefined()
 }
 
 test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore and exit', async ({ page, browser }) => {

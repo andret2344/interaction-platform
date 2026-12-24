@@ -270,3 +270,11 @@ Previous checkpoint `089c6c1`.
 * `dotnet build Interaction.slnx --no-restore` succeeded for both targets. `IP_TEST_ORIGIN=http://127.0.0.1:5173 dotnet test Interaction.Tests --no-build` passed 40 tests with no skips. `dotnet package list --vulnerable --include-transitive --no-restore` reported none. VSTest issued an artifact-directory fallback notice. The web typecheck and build passed.
 * Added another outage after tray Stop. The first runs exposed a full-screen OCR buffer limit and keyboard navigation landing on Settings during reconnect. Limited the check to the notice region and located the actual visible tray Stop label with OCR before clicking. `./scripts/verify-tray` passed in 27.7 s including the second offline Stop, local-only warning, account state before and after reconnection, warning clearance and Exit. The Windows notification area and audio still need a Windows 10 and 11 acceptance run.
 * Next finish setup, testing and roadmap documentation. Verify the setup steps, service security and release packaging, rerun regression, monitor hosted checks and deliver local artifacts without publishing.
+
+## 33 · Isolate the native tray menu in acceptance tests
+
+Previous checkpoint `eaec0a9`.
+
+* Windows installer run 51635280068 succeeded for eaec0a9. In platform run 51635280091 the hosted tray test timed out waiting for Stop to clear local activity. The OCR region could also contain an invitation's Emergency stop control. Locate only the visible Xfce popup, find its label, click relative to that window and require it to close.
+* The isolated local `./scripts/verify-tray` passed in 29.8 s with both online and offline stops. `cd web && npm run typecheck` passed. On resumption verified the branch against `git ls-remote --heads origin`, the pending menu change, the tray log, local port health and typecheck. Hosted validation pending.
+* README and TESTING are in progress. Next check hosted results, finish guidance and review consent, results, safety and release artifacts.
