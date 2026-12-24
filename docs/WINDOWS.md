@@ -1,0 +1,53 @@
+# Windows receiver
+
+Target Windows 10 22H2 or Windows 11 x64 on a machine that receives security updates. Use the Windows-specific build. Its Windows Forms NotifyIcon supplies native double-click and balloon behavior, while Avalonia owns the main and interaction windows. Ordinary startup, operation, installation and removal are per user.
+
+## Portable build
+
+Install a current .NET 10 SDK and Python 3.11 or newer. From a PowerShell prompt in the repository root, run the following commands. The package script also runs a locked restore. The same script can cross-publish the ZIP on Linux using `python3`.
+
+```powershell
+dotnet restore desktop/Interaction.slnx --locked-mode
+dotnet build desktop/Interaction.slnx -c Release --no-restore
+dotnet test desktop/Interaction.Tests -c Release --no-build
+python scripts/check-assets
+python scripts/package-windows.py
+```
+
+The script verifies the x64 GUI executable's PE headers, checks the .NET and Windows Desktop runtime manifests and native dependencies, strips symbol files, collects dependency notices and reads every compressed ZIP entry back. All generated files go to the ignored `artifacts` directory. The runtime is bundled. No system-wide .NET installation is needed for an end user.
+
+For the current development version, compare the SHA-256 digest with a trusted copy before extracting. A checksum distributed with a build detects transfer damage. It cannot establish the publisher's identity.
+
+```powershell
+$zip = Resolve-Path .\artifacts\Interaction-Platform-0.1.0-win-x64-unsigned.zip
+$expected = ((Get-Content "$zip.sha256") -split ' ')[0]
+if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch' }
+$destination = Join-Path $env:LOCALAPPDATA 'Programs\Interaction Platform Portable'
+Expand-Archive -LiteralPath $zip -DestinationPath $destination
+Start-Process (Join-Path $destination 'Interaction.Desktop.exe')
+```
+
+Keep the entire extracted folder together. Choose a new empty directory for an update. Exit before moving or replacing any files. The app can remember an enrolled credential through DPAPI for the current Windows user, bound to the exact server origin. The local profile also stores language, appearance, per-kind vetoes and safety flags. The default origin points to a local stack at `http://127.0.0.1:5173`. Enter a trusted HTTPS origin for remote use. Never paste an Open Link into the server address field.
+
+## Per-user installer
+
+On Windows install Inno Setup 6 including its Polish translation. Check the tool's distribution terms before a public release. The compiler should be on PATH or in its default Program Files (x86) location.
+
+```powershell
+python scripts/package-windows.py --installer
+Get-FileHash .\artifacts\*-setup.exe -Algorithm SHA256
+```
+
+Check the installer hash against a trusted value, then open the setup executable and choose English or Polish. It installs under the current user's local Programs folder and adds Start menu shortcuts. Automatic start remains off until the user chooses it in Settings. No signing step runs. The [package workflow](../.github/workflows/windows-package.yml) builds both formats and runs an installation smoke test on a fresh Windows runner. Its short-lived CI artifacts are for review. There is no release publishing step.
+
+## Use, stop and removal
+
+1. **Playground** runs without a server. For remote use register in the browser, then enter the same handle and password in the app. A new named desktop begins with no shared access. Choose permitted types on the desktop, then create an expiring grant or Open Link in the web app.
+2. **X** and **Minimize** hide the window in the notification area by default. Windows may place its icon in the overflow area. Double-click to restore. Change close behavior in Settings. Start minimized and start at sign-in are separate opt-ins. Enable remembered credentials explicitly for an automatic connection after restart.
+3. **Emergency stop** works in the app, the interaction window and the tray. Check Safety Center for service confirmation, particularly during an outage. **Exit application** terminates the receiver. Closing to tray keeps receiving enabled.
+4. To remove the app, disconnect the device or revoke it in web Settings. Turn off start at sign-in, choose Exit and uninstall in Windows Installed apps. The installer removes its own startup entry and the app's local preference files. For a portable copy, delete the extracted folder and remove the preference files in `%LOCALAPPDATA%\InteractionPlatform` if desired. Portable and installed copies share this Windows user's profile. Local removal does not delete the service account.
+5. Check the [Windows acceptance checklist](TESTING.md#windows-10-and-11-acceptance) on both Windows versions. Desktop visibility, actual notification settings, audio devices and unexpected network loss require interactive verification.
+
+## Before distribution
+
+The owner must choose distribution terms and authorize a signing identity. Use an organization-controlled Authenticode certificate, a protected signing service or hardware-backed private key and a trusted timestamp service. Sign and verify the executable before archiving or compiling the installer. Sign and verify the installer afterward, then generate fresh hashes. Do not commit any private key, token or password. Do not tell users to disable SmartScreen, antivirus or system protections. This repository contains no signing credentials or self-issued signing certificates.

@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Interaction.Core;
+using Interaction.Desktop.Platform;
 using static Interaction.Desktop.Views.Design;
 
 namespace Interaction.Desktop.Views;
@@ -128,7 +129,7 @@ internal sealed class Playground(AppHost host)
 
     private string Option(string option) => option switch
     {
-        "chime" => L("Chime", "Dzwonki"), "bell" => L("Bell", "Dzwonek"), "pop" => L("Pop", "Pyknięcie"),
+        "chime" or "bell" or "pop" => ApprovedAudio.Title(option, host.Prefs),
         "sky" => L("Sky", "Niebo"), "mint" => L("Mint", "Mięta"), "sunset" => L("Sunset", "Zachód słońca"),
         "heart" => L("Heart", "Serce"), "star" => L("Star", "Gwiazda"), "clap" => L("Applause", "Oklaski"),
         "sparkles" => L("Sparkles", "Iskry"), _ => option

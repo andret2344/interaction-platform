@@ -35,7 +35,8 @@ internal sealed class InteractionWindow : Window
     private object _result = new { };
     private string L(string en, string pl) => _host.Prefs.L(en, pl);
     private string Field(string key) => _spec.Config.GetProperty(key).GetString()!;
-    private string ModuleName => _host.Catalog.Interactions[_spec.Kind].Title.In(_host.Prefs.Locale);
+    private string ModuleName => _host.Catalog.Interactions[_spec.Kind].Title.In(_host.Prefs.Locale)
+        + (_spec.Kind == "sound" ? " · " + ApprovedAudio.Title(Field("clip"), _host.Prefs) : "");
     private long Now => _host.Client?.Gate.CurrentTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
     private double DisplayHeight => _spec.Kind switch

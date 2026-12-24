@@ -11,6 +11,14 @@ internal static class ApprovedAudio
     private const int HeaderSize = 44;
     private static int _playing;
 
+    public static string Title(string name, Preferences prefs) => name switch
+    {
+        "chime" => prefs.L("Chime", "Dzwonki"),
+        "bell" => prefs.L("Bell", "Dzwonek"),
+        "pop" => prefs.L("Pop", "Pyknięcie"),
+        _ => throw new ArgumentOutOfRangeException(nameof(name))
+    };
+
     public static async Task<bool> Play(string name, CancellationToken stop)
     {
         var path = name switch

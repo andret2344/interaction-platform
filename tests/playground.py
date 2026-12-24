@@ -55,9 +55,8 @@ def click(left, top, target=None, repeat=1):
     sleep(.16)
 
 
-def words(target, crop=None):
-    region = ['-crop', crop] if crop else []
-    data = sp.check_output([*capture, '-window', target, *region, '-resize', '200%', 'png:-'], timeout=5)
+def words(target):
+    data = sp.check_output([*capture, '-window', target, '-resize', '200%', 'png:-'], timeout=5)
     result = sp.run(['tesseract', 'stdin', 'stdout', '-l', 'eng', '--psm', '6'], input=data, timeout=6,
                     stdout=sp.PIPE, stderr=sp.DEVNULL, check=True, env={**os.environ, 'OMP_THREAD_LIMIT': '1'})
     return ' '.join(result.stdout.decode().lower().split())
@@ -78,7 +77,7 @@ def launch():
     return target
 
 
-def check_preview(kind, target):
+def check_preview(kind, target, clip='chime'):
     actual = words(target)
     allowed = catalog['random']['examples']['en']['pool'] if kind == 'random' else [kind]
     require(any(catalog[k]['title']['en'].lower() in actual for k in allowed), f'Incorrect {kind} card')
@@ -111,6 +110,7 @@ def check_preview(kind, target):
         require('teamwork' in actual, 'Missing reward label')
         click(82, 212, target)
     elif kind == 'sound':
+        require(clip in actual, f'Expected {clip} in the active preview')
         # Wait for playback through a private, low-latency virtual sink. No speakers are used.
         wait(lambda: 'sound played' in words(target), 'Effect did not play', 3)
         x('key', 'Escape')
@@ -130,16 +130,13 @@ def checks(app):
     sleep(.35)
     for kind in catalog:
         select(kind)
-        if kind == 'sound':
-            require('chime' in words('root', '300x35+636+337'), 'Expected chime')
         check_preview(kind, launch())
     select('sound')
     for key, clip in [('Down', 'bell'), ('End', 'pop')]:
         click(1158, 356)
         x('key', key, 'Return')
         sleep(.2)
-        require(clip in words('root', '300x35+636+337'), f'Expected {clip}')
-        check_preview('sound', launch())
+        check_preview('sound', launch(), clip)
     click(1158, 356)
     x('key', 'Home', 'Return')
     sleep(.2)

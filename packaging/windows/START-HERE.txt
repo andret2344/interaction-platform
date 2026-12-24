@@ -1,0 +1,57 @@
+Interaction Platform
+Windows 10/11 x64  |  Unsigned development build
+
+Extract the entire ZIP into a private folder, then open Interaction.Desktop.exe.
+The .NET runtime travels with this folder. You do not need administrator rights.
+Only run builds from a trusted source. Check SHA-256 against a trusted copy.
+
+1. Choose Try Playground offline to practice without an account or service.
+2. For remote requests, start your development stack first or use your own
+   trusted HTTPS origin. The default 127.0.0.1 address means this computer.
+3. Register in the web app. Connect this desktop with your handle and password.
+   Select only the actions you want to receive. Remembering a device and
+   launching at sign-in are separate opt-in choices.
+4. X and Minimize keep it running in the notification area by default.
+   Double-click its icon to restore the window. Choose Exit application
+   from the icon menu or sidebar to quit. You can change X in Settings.
+5. Every remote request needs your approval. Dismiss or press Escape to end
+   one. Emergency stop in the window or tray works locally, even offline.
+   Check Safety Center online for account-wide confirmation. Resume and
+   enabling Open Links are separate actions.
+
+Before removal, disconnect this device or revoke it in web Settings. Exit.
+Delete a portable folder or use Windows Installed apps for a setup install.
+Local settings for the portable build are in %LOCALAPPDATA%\InteractionPlatform.
+Deleting local files does not delete your server account.
+
+For setup, protocol and privacy details, see README.md, docs/SECURITY.md and
+docs/TESTING.md in the matching source checkout. Third-party notices are in
+THIRD-PARTY-NOTICES.txt. These notices cover their respective dependencies.
+
+---
+
+Interaction Platform
+Windows 10/11 x64  |  Niepodpisana wersja rozwojowa
+
+Rozpakuj całe archiwum ZIP do prywatnego folderu i otwórz Interaction.Desktop.exe.
+Folder zawiera środowisko .NET. Nie potrzebujesz uprawnień administratora.
+Używaj zaufanego źródła i porównaj sumę SHA-256 z zaufaną kopią.
+
+1. Wybierz Polski. Plac zabaw działa bez konta i internetu.
+2. Do pracy zdalnej uruchom środowisko lokalne albo podaj adres zaufanego
+   serwera HTTPS. Domyślny adres 127.0.0.1 oznacza ten komputer.
+3. Załóż konto w przeglądarce. Połącz komputer, używając nazwy i hasła.
+   Zaznacz tylko wybrane interakcje. Zapamiętanie urządzenia i uruchamianie
+   po zalogowaniu to dwie niezależne, opcjonalne funkcje.
+4. Domyślnie X i minimalizacja przenoszą aplikację do zasobnika systemowego.
+   Kliknij ikonę dwukrotnie, aby przywrócić okno. W menu ikony lub na pasku
+   bocznym wybierz Zakończ aplikację. Działanie X zmienisz w ustawieniach.
+5. Każda prośba wymaga Twojej zgody. Użyj przycisku Zamknij lub klawisza
+   Escape. Zatrzymaj wszystko działa lokalnie nawet bez internetu. Sprawdź
+   stan całego konta w przeglądarce. Wznowienie interakcji i włączenie
+   otwartych linków wymagają osobnych decyzji.
+
+Przed usunięciem odłącz komputer lub cofnij mu dostęp w przeglądarce. Zakończ
+aplikację. Usuń rozpakowany folder lub odinstaluj program w ustawieniach
+Windows. Ustawienia wersji przenośnej są w %LOCALAPPDATA%\InteractionPlatform.
+Usunięcie plików z komputera nie usuwa konta na serwerze.
