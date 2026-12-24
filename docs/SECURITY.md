@@ -7,7 +7,7 @@ This service lets a person invite an action on another person's desktop. The rec
 1. Use **Emergency stop** in a desktop window or the tray menu. This takes effect locally before any network call. It closes the active windows and blocks new remote interactions and links on that installation. An attached device retries the server stop when connectivity returns. If the machine is offline, other devices and senders cannot receive that stop yet. The local-only warning remains until a newer service revision confirms the requested state. Do not rely on the receiver to send an unconfirmed command after exiting, removing credentials or enrolling a different account. Use the web Safety Center on a connected device.
 2. In the web **Safety Center**, stop the account, check live requests and running or armed flows, and review guest counts. An unconfirmed web stop is not proof of withdrawal at a disconnected desktop. Use the local controls too.
 3. Revoke a leaked URL under **Open Links**. Ending just one visit frees the slot but permits a new visit through a reusable link. Disabling a link ends its sessions. Re-enabling it keeps the URL valid until expiry. Revocation is permanent.
-4. Remove unrecognized devices and browser sessions in **Settings**. Remove the friend's grant or block the account. Blocking ends that connection and both directions of access. It cannot identify an anonymous visitor holding a public link.
+4. If your password may have leaked, change it in **Settings**. Sign in again and remove unrecognized devices and browser sessions. Remove the friend's grant or block the account. Blocking ends that connection and both directions of access. It cannot identify an anonymous visitor holding a public link.
 5. Resume interactions only when ready. Enabling Open Links is a separate choice after an emergency. Review live permissions first. Revoked grants, ended guest sessions, interrupted work and previous flow generations do not restart.
 
 An account pause ends incoming and outgoing work and guest sessions. Local pause remains a veto even after someone resumes the account from another device. A normal Exit stops the receiver. Closing to tray retains the connection by design. Windows startup and saved device credentials are separate, optional choices.
@@ -17,7 +17,7 @@ An account pause ends incoming and outgoing work and guest sessions. Local pause
 | Boundary | Rules |
 | --- | --- |
 | Registration and enrollment | Unique case-insensitive handle, display name and 12–128 character password. Argon2id with 64 MiB, three passes and one lane. Enrollment requires the password even with a valid browser session. Up to 20 unexpired devices. |
-| Browser | Random 256-bit opaque session. HttpOnly, SameSite Strict, host-only, path `/api/v1`, Secure on HTTPS, seven days. The browser sends the displayed session ID as an additional consistency check. Same-origin JSON writes require `X-Interaction-Client: 1`. No permissive CORS. |
+| Browser | Random 256-bit opaque session. HttpOnly, SameSite Strict, host-only, path `/api/v1`, Secure on HTTPS, seven days. A login beyond 24 active sessions retires the oldest. The browser sends the displayed session ID as an additional consistency check. Same-origin JSON writes require `X-Interaction-Client: 1`. No permissive CORS. |
 | Desktop | Independent 90-day bearer. Windows may save a server-bound copy via current-user DPAPI. The portable Linux target retains it only in memory. Server selection permits an HTTPS origin or development HTTP on literal `localhost` and `127.0.0.1` only. Both HTTP and the WebSocket handshake forbid redirects and ambient cookies. Validate the returned enrollment scope, identifier, expiry and credential before storing it. Use only a trusted server address. |
 | Open Link | The URL fragment is shown at creation. The panel removes it before routing and exchanges it via a JSON POST. A PIN is optional and hashed using Argon2id. Send it through a different channel. One-use links are consumed by the first authorized submission, including a request the recipient subsequently declines. |
 | Guest | Separate anonymous bearer scoped to a single link, device and session. Up to 30 minutes or the earlier link expiry. No member cookie on guest API calls. Session storage supports tab reload when available. Leaving or revoking ends authorization. |
@@ -25,6 +25,12 @@ An account pause ends incoming and outgoing work and guest sessions. Local pause
 | Revocation | Account rows are locked in deterministic order for participant writes. Authority is re-read under lock. A persisted safety revision prevents stale resume commands, link activations, friend grants and reward opt-ins. Withdrawal never requires that revision. Local withdrawal immediately dismisses the invitation. Remote withdrawal propagates with network and watchdog delay. |
 
 Every long-lived credential is stored as a SHA-256 digest on the server. Only a high-entropy secret can authenticate. Session IDs, labels and link IDs cannot. Passwords and PINs use dedicated password hashing. Keep the service, database, cache, backups, TLS private keys and OS login secure. No production key or user credential belongs in Git.
+
+### Changing a password
+
+The current password is required. A successful change ends **every browser session** on the account, including the browser making the change. Outstanding member tickets fail revalidation. Login, enrollment, password changes and deletion recheck that the verified password hash is still current under the account lock. An earlier password check cannot authenticate a later write after a change. Password confirmation for change or deletion is limited to five attempts per account per ten minutes.
+
+Desktop credentials, guest visits, Open Links and permissions have separate lifetimes. Changing a password preserves these. If sharing is at risk, stop interactions and review active devices and grants as described above. There is no email reset or recovery process. Store the new password securely.
 
 ## Request boundaries and abuse controls
 

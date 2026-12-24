@@ -8,6 +8,8 @@ use Interaction\Support\{Database, Fault, Input, Json, Secrets};
 
 final readonly class Accounts
 {
+    private const MAX_SESSIONS = 24;
+
     public function __construct(
         private Database $db,
         private Auth $auth,
@@ -41,7 +43,8 @@ final readonly class Accounts
         });
     }
 
-    private function verify(Input $input, string $ip): string
+    /** @return array{id:string,password_hash:string} */
+    private function verify(Input $input, string $ip): array
     {
         $handle = $this->handle($input);
         $password = $input->string('password', 1, 128, false);
@@ -51,29 +54,48 @@ final readonly class Accounts
         // Do equivalent password work on a miss to avoid a fast username oracle.
         $valid = $user ? password_verify($password, $user['password_hash']) : (bool) Secrets::password($password);
         Fault::require($user && $valid, 'invalid_credentials', 401);
-        return $user['id'];
+        return $user;
+    }
+
+    /** Argon2 runs outside the lock. A concurrent password change invalidates that proof. */
+    private function lockVerified(#[\SensitiveParameter] array $user): string
+    {
+        $owner = $user['id'];
+        $this->db->lockUsers($owner);
+        $current = $this->db->value('SELECT password_hash FROM users WHERE id = ?', [$owner]);
+        Fault::require(is_string($current) && hash_equals($current, $user['password_hash']), 'invalid_credentials', 401);
+        return $owner;
     }
 
     public function login(Input $input, string $ip): array
     {
         $input->only('handle', 'password', 'label');
-        $owner = $this->verify($input, $ip);
+        $user = $this->verify($input, $ip);
         $label = array_key_exists('label', $input->data) ? $input->string('label', 1, 60) : 'Browser';
-        return $this->db->transaction(function () use ($owner, $label) {
-            $this->db->lockUsers($owner);
-            return $this->session($owner, $label);
+        return $this->db->transaction(function () use ($user, $label) {
+            return $this->session($this->lockVerified($user), $label);
         });
     }
 
     /** Returned secret goes only to the HttpOnly Set-Cookie header. */
     private function session(string $owner, string $label): array
     {
+        $now = time();
+        $this->db->execute('DELETE FROM sessions WHERE user_id = ? AND expires_at <= ?', [$owner, $now]);
+        $count = $this->db->value('SELECT COUNT(*) FROM sessions WHERE user_id = ?', [$owner]);
+        if ($count >= self::MAX_SESSIONS) {
+            $removed = $this->db->execute(
+                'DELETE FROM sessions WHERE user_id = ? ORDER BY created_at, id LIMIT ?',
+                [$owner, $count - self::MAX_SESSIONS + 1]
+            );
+            $this->db->audit($owner, 'session_limit', context: ['ended' => $removed]);
+        }
         $id = Secrets::id();
         $token = Secrets::token('w');
-        $expires = time() + 7 * 86400;
+        $expires = $now + 7 * 86400;
         $this->db->execute(
             'INSERT INTO sessions (id, user_id, digest, label, expires_at, created_at) VALUES (?,?,?,?,?,?)',
-            [$id, $owner, Secrets::digest($token), $label, $expires, time()]
+            [$id, $owner, Secrets::digest($token), $label, $expires, $now]
         );
         $this->db->audit($owner, 'signed_in', $id);
         return compact('token', 'expires');
@@ -82,11 +104,11 @@ final readonly class Accounts
     public function enroll(Input $input, string $ip): array
     {
         $input->only('handle', 'password', 'label', 'permissions');
-        $owner = $this->verify($input, $ip);
+        $user = $this->verify($input, $ip);
         $label = $input->string('label', 1, 60);
         $permissions = $this->catalog->permissions($input, true);
-        return $this->db->transaction(function () use ($owner, $label, $permissions) {
-            $this->db->lockUsers($owner);
+        return $this->db->transaction(function () use ($user, $label, $permissions) {
+            $owner = $this->lockVerified($user);
             $count = $this->db->value('SELECT COUNT(*) FROM devices WHERE owner_id = ? AND expires_at > ?', [$owner, time()]);
             Fault::require($count < 20, 'device_limit', 409);
             $id = Secrets::id();
@@ -272,14 +294,38 @@ final readonly class Accounts
         });
     }
 
+    /** @return array{id:string,password_hash:string} */
+    private function confirmPassword(Principal $actor, #[\SensitiveParameter] string $password): array
+    {
+        $this->limiter->take('password-proof', $actor->owner, 5, 600);
+        $user = $this->db->one('SELECT id, password_hash FROM users WHERE id = ?', [$actor->owner]);
+        Fault::require($user && password_verify($password, $user['password_hash']), 'invalid_credentials', 403);
+        return $user;
+    }
+
+    public function changePassword(Principal $actor, Input $input): array
+    {
+        $input->only('password', 'newPassword');
+        $password = $input->string('password', 1, 128, false);
+        $next = $input->string('newPassword', 12, 128, false);
+        Fault::require($next !== $password, 'same_password');
+        $user = $this->confirmPassword($actor, $password);
+        $hash = Secrets::password($next);
+        return $this->db->transaction(function () use ($actor, $user, $hash) {
+            $this->lockVerified($user);
+            $this->auth->current($actor);
+            $this->db->execute('UPDATE users SET password_hash = ? WHERE id = ?', [$hash, $actor->owner]);
+            $this->db->execute('DELETE FROM sessions WHERE user_id = ?', [$actor->owner]);
+            $this->db->audit($actor->owner, 'password_changed');
+            return ['changed' => true];
+        });
+    }
+
     public function delete(Principal $actor, Input $input): array
     {
-        $password = $input->only('password')->string('password', 1, 128, false);
-        $this->limiter->take('delete', $actor->owner, 5, 600);
-        $hash = $this->db->value('SELECT password_hash FROM users WHERE id = ?', [$actor->owner]);
-        Fault::require($hash && password_verify($password, $hash), 'invalid_credentials', 403);
-        return $this->db->transaction(function () use ($actor) {
-            $this->db->lockUsers($actor->owner);
+        $user = $this->confirmPassword($actor, $input->only('password')->string('password', 1, 128, false));
+        return $this->db->transaction(function () use ($actor, $user) {
+            $this->lockVerified($user);
             $this->auth->current($actor);
             $this->life->stop('owner_id = ? OR sender_id = ?', [$actor->owner, $actor->owner], 'account_deleted');
             $this->db->changed($actor->owner);

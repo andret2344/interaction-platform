@@ -139,6 +139,8 @@ final class HttpContractTest extends ApiCase
         $block = $this->send('POST', '/blocks', ['handle'=>$sam['handle']], $a, 201);
         $this->send('DELETE', '/blocks/'.$block['id'], [], $a);
         $this->send('DELETE', "/devices/$deviceId", [], $a);
+        $third = $this->member();
+        $this->send('PATCH', '/me/password', ['password'=>$third['password'], 'newPassword'=>Secrets::token('p')], $third['token']);
         $this->send('POST', '/auth/logout', [], $s);
         $this->send('DELETE', '/me', ['password'=>$alex['password']], $a);
         $operations = array_column($this->operations(), 'operationId');

@@ -47,6 +47,86 @@ final class AuthenticationTest extends ApiCase
         self::assertTrue($this->send('GET', '/me', [], $m['token'])['paused']);
     }
 
+    public function testPasswordRotationExpiresAllBrowserProofsAndKeepsIndependentDevices(): void
+    {
+        $m = $this->member();
+        $other = $this->member();
+        $device = $this->enroll($m);
+        $old = ['handle' => $m['handle'], 'password' => $m['password']];
+        $second = $this->call('POST', '/auth/login', $old)->headers->getCookies()[0]->getValue();
+        $ticket = $this->send('POST', '/socket/ticket', [], $second)['ticket'];
+        $change = ['password' => $m['password'], 'newPassword' => Secrets::token('p')];
+        $path = '/me/password';
+        $this->send('PATCH', $path, $change, null, 401);
+        $this->send('PATCH', $path, $change, $device['token'], 403);
+        $this->send('PATCH', $path, $change, $other['token'], 403);
+        $this->send('PATCH', $path, $change + ['owner' => $other['id']], $m['token'], 422);
+        $this->send('PATCH', $path, ['newPassword'=>'short'] + $change, $m['token'], 422);
+        $this->send('PATCH', $path, ['newPassword'=>$m['password']] + $change, $m['token'], 422);
+        $this->send('PATCH', $path, ['password'=>Secrets::token('p')] + $change, $m['token'], 403);
+        self::assertCount(2, $this->send('GET', '/me', [], $second)['sessions']);
+
+        $response = $this->call('PATCH', $path, $change, $m['token']);
+        self::assertSame(200, $response->getStatusCode());
+        self::assertTrue($response->headers->getCookies()[0]->isCleared());
+        foreach ([$m['token'], $second] as $browser) {
+            $this->send('GET', '/me', [], $browser, 401);
+            $this->send('POST', '/socket/ticket', [], $browser, 401);
+        }
+        try {
+            $this->s->auth->redeem($ticket);
+            self::fail('An old browser ticket survived a password change');
+        } catch (Fault $error) {
+            self::assertSame(401, $error->status);
+        }
+        $this->send('POST', '/auth/login', $old, status: 401);
+        $this->send('POST', '/devices/enroll', $old + ['label'=>'New','permissions'=>[]], status: 401);
+        $this->send('POST', '/socket/ticket', [], $device['token']);
+        $this->send('GET', '/me', [], $other['token']);
+        $login = $this->call('POST', '/auth/login', ['password'=>$change['newPassword']] + $old);
+        self::assertSame(200, $login->getStatusCode());
+        $fresh = $login->headers->getCookies()[0]->getValue();
+        self::assertCount(1, $this->send('GET', '/me', [], $fresh)['sessions']);
+        $audit = $this->send('GET', '/activity', [], $fresh)['audit'];
+        self::assertContains('password_changed', array_column($audit, 'event'));
+        self::assertStringNotContainsString($change['newPassword'], json_encode($audit, JSON_THROW_ON_ERROR));
+    }
+
+    public function testBoundBrowserSessionsWithoutDenyingTheNewestLogin(): void
+    {
+        $owner = $this->member();
+        $other = $this->member();
+        $now = time();
+        $this->s->db->execute('UPDATE sessions SET created_at = ? WHERE id = ?', [$now-5000, $owner['session']]);
+        // 23 live sessions plus an expired one, in addition to the owner's original session.
+        for ($i = 0; $i < 24; $i++) {
+            $this->s->db->execute(
+                'INSERT INTO sessions (id, user_id, digest, label, expires_at, created_at) VALUES (?,?,?,?,?,?)',
+                [Secrets::id(), $owner['id'], Secrets::digest(Secrets::token('w')), 'Test', $now + ($i ? 300 : -1), $now-60-$i]
+            );
+        }
+        $login = $this->call('POST', '/auth/login', ['handle' => $owner['handle'], 'password' => $owner['password']]);
+        self::assertSame(200, $login->getStatusCode());
+        $new = $login->headers->getCookies()[0]->getValue();
+        self::assertCount(24, $this->send('GET', '/me', [], $new)['sessions']);
+        $this->send('GET', '/me', [], $owner['token'], 401);
+        self::assertCount(1, $this->send('GET', '/me', [], $other['token'])['sessions']);
+        $audit = $this->send('GET', '/activity', [], $new)['audit'];
+        self::assertSame(1, array_column($audit, 'context', 'event')['session_limit']['ended']);
+    }
+
+    public function testPasswordProofLimitIncludesBothSensitiveActions(): void
+    {
+        $m = $this->member();
+        $wrong = ['password' => Secrets::token('p'), 'newPassword' => Secrets::token('p')];
+        for ($i = 0; $i < 5; $i++) {
+            $this->send('PATCH', '/me/password', $wrong, $m['token'], 403);
+        }
+        $this->send('DELETE', '/me', ['password' => $m['password']], $m['token'], 429);
+        $this->send('POST', '/safety', ['action'=>'emergency_stop'], $m['token']);
+        self::assertTrue($this->send('GET', '/me', [], $m['token'])['paused']);
+    }
+
     public function testSessionRevocationAndAccountRemoval(): void
     {
         $m = $this->member();

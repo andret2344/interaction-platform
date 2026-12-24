@@ -11,7 +11,7 @@ Interaction Platform connects people through short invitations. A member can sen
 | Connect two members | Web **Connections** and **Interactions** | Both accept the friendship. Each grants access separately for each receiving device. A sender can keep a private group of up to five recipients. Each recipient decides locally. |
 | Run a sequence | Web **Flows** | The recipient opts in to automation on one grant. The sender builds and validates a graph. Both can end a run. Every step needs current access and each interaction needs consent. |
 | Maintain a personal points balance | Web **Rewards** | The owner opts in, defines rewards or achievements and can record positive entries. A remote award needs explicit permission and acceptance. |
-| See what happened or withdraw access | **Activity**, **Safety Center**, **Settings** and desktop tray | Review incoming and outgoing records, end a visit, remove permission, block a member, revoke a device or browser, pause or stop. |
+| See what happened or withdraw access | **Activity**, **Safety Center**, **Settings** and desktop tray | Review incoming and outgoing records, end a visit, remove permission, change your password, block a member, revoke a device or browser, pause or stop. |
 
 ## A first visit
 

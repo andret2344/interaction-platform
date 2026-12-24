@@ -112,7 +112,8 @@ test('WebSocket accepts only a bounded JSON text authentication message', async 
 
 test('live HTTP and WebSocket lifecycle, concurrency, revocation, disconnect and stop', { timeout: 60000 }, async t => {
   const { cookie } = await request('POST', '/auth/register', { handle, password, displayName: 'Example' }, null, 201)
-  t.after(() => request('DELETE', '/me', { password }, cookie))
+  let cleanup = { password, cookie }
+  t.after(() => request('DELETE', '/me', { password: cleanup.password }, cleanup.cookie))
   const device = await request('POST', '/devices/enroll', { handle, password, label: 'Integration', permissions: ['message'] }, null, 201)
   const newLink = async singleUse => {
     const result = await request('POST', '/links', {
@@ -199,6 +200,26 @@ test('live HTTP and WebSocket lifecycle, concurrency, revocation, disconnect and
   await request('POST', '/safety', { action: 'enable_links', safetyRevision: resume.safetyRevision }, device.token)
   await request('POST', '/requests', message(), last.guest, 410)
   await restored.wait(s => !s.paused && !s.linksSuspended && !s.requests.length, 'empty resume')
+
+  // A concurrent login can finish before rotation or fail. No old proof may survive the transaction.
+  const next = id()
+  const pendingTicket = (await request('POST', '/socket/ticket', {}, cookie)).ticket
+  const rotate = request('PATCH', '/me/password', { password, newPassword: next }, cookie)
+  const competing = Promise.all([1, 2].map(() => request('POST', '/auth/login', { handle, password }, null, null)))
+  await rotate
+  const fresh = await request('POST', '/auth/login', { handle, password: next })
+  cleanup = { password: next, cookie: fresh.cookie }
+  for (const login of await competing) {
+    assert.ok([200, 401].includes(login.code))
+    if (login.code === 200) await request('GET', '/me', null, login.cookie, 401)
+  }
+  await request('GET', '/me', null, cookie, 401)
+  await member.wait(s => s.error === 'unauthorized', 'password change closed member socket')
+  const stale = await connect(null, pendingTicket)
+  assert.equal(stale.first.error, 'unauthorized')
+  const profile = await request('GET', '/me', null, fresh.cookie)
+  assert.equal(profile.sessions.length, 1)
+  assert.ok(profile.devices.some(d => d.id === device.id && d.online))
 })
 
 function infoFor(token) {

@@ -45,7 +45,7 @@ export async function register(page: Page) {
   await page.locator('#password').fill(password)
   await button(page, 'Create account').click()
   await expect(page.getByText('Hello, Alex!')).toBeVisible()
-  return { handle, password, cleanup: () => api(page, '/me', { password }, 'DELETE') }
+  return { handle, password, cleanup: (current = password) => api(page, '/me', { password: current }, 'DELETE') }
 }
 export async function accessible(page: Page) {
   await page.evaluate(() => document.fonts.ready)

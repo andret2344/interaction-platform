@@ -14,6 +14,7 @@ test('sign-in, language, accessible responsive controls and session revocation',
   await accessible(page)
   await button(page, 'PL · Zmień na angielski').click()
   const user = await register(page)
+  let password = user.password
   const other = await browser.newPage({ baseURL: origin })
   try {
     await accessible(page)
@@ -34,6 +35,31 @@ test('sign-in, language, accessible responsive controls and session revocation',
     await button(page, 'Confirm').click()
     await expect(other.getByText('Welcome back')).toBeVisible()
     await accessible(page)
+    await other.getByLabel('Handle').fill(user.handle)
+    await other.locator('#password').fill(password)
+    await button(other, 'Sign in').click()
+    await expect(other.getByText('Hello, Alex R.!')).toBeVisible()
+    await button(page, 'Change password').click()
+    const modal = page.getByRole('dialog')
+    await accessible(page)
+    const replacement = id()
+    await modal.locator('[name=current-password]').fill(id())
+    await modal.locator('[name=new-password]').fill(replacement)
+    await modal.locator('[name=confirm-password]').fill(id())
+    await button(page, 'Change and sign out').click()
+    await expect(modal.getByText('The new passwords do not match.')).toBeVisible()
+    await modal.locator('[name=confirm-password]').fill(replacement)
+    await button(page, 'Change and sign out').click()
+    await expect(modal.getByText('The current password is incorrect.')).toBeVisible()
+    await modal.locator('[name=current-password]').fill(password)
+    await button(page, 'Change and sign out').click()
+    await expect(page.getByText('Welcome back')).toBeVisible()
+    await expect(other.getByText('Welcome back')).toBeVisible()
+    password = replacement
+    await page.getByLabel('Handle').fill(user.handle)
+    await page.locator('#password').fill(password)
+    await button(page, 'Sign in').click()
+    await expect(page.getByText('Hello, Alex R.!')).toBeVisible()
     await page.goto('/safety')
     await button(page, 'Emergency stop').click()
     await expect(button(page,'Resume interactions')).toBeVisible()
@@ -52,11 +78,11 @@ test('sign-in, language, accessible responsive controls and session revocation',
     await expect(page.locator('html')).toHaveAttribute('data-accent', 'ocean')
     await accessible(page)
     // A login in another tab replaces the shared cookie. This page must drop its stale session.
-    await api(page, '/auth/login', { handle:user.handle, password:user.password })
+    await api(page, '/auth/login', { handle:user.handle, password })
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
     await expect(page.getByText('Witaj ponownie')).toBeVisible()
     expect(pageErrors).toEqual([])
-  } finally { await other.close(); await user.cleanup() }
+  } finally { await other.close(); await user.cleanup(password) }
 })
 
 test('PIN and mobile guest, live device, modified payload, acceptance and revocation', async ({ page, browser }) => {

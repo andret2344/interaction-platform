@@ -99,7 +99,7 @@ Stop foreground processes with Ctrl+C. To stop the QA data services, use `docker
 
 | Area | High-value failure cases |
 | --- | --- |
-| Account and session isolation | Wrong password, missing origin protection, duplicate handle, cross-account object IDs, revoked browser and device sessions, changed cookie in another tab, stale profile and safety updates, deletion |
+| Account and session isolation | Password changes across two active browsers, expired socket tickets, login session limits, wrong password, missing origin protection, duplicate handle, cross-account object IDs, revoked browser and device sessions, changed cookie in another tab, stale profile and safety updates, deletion |
 | Open Links | Bad bearer and PIN, changed payload, expiry, wrong link, concurrency, single-use race, simultaneous requests, guest removal, emergency and active revocation. Test blocked site storage and a second fragment in the same tab. |
 | Desktop | Unapproved fields, invalid Unicode direction controls, false grant, unsafe origin, redirect, expiry, clock rollback, duplicate delivery, old generation, delayed acceptance and stale stop confirmation |
 | Friends and groups | Pending invitation has no permission. Scope is directional and device-specific. A stale editor cannot reinstate a withdrawn grant. Membership changes, group size limits, blocks and revocation interrupt delivery. |

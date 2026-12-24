@@ -49,6 +49,7 @@ final readonly class Api
         $this->route('POST', '/auth/logout', 'member', fn ($a) => $this->forget($account->revokeSession($a, $a->id)));
         $this->route('GET', '/me', 'member', fn ($a) => $account->profile($a));
         $this->route('PATCH', '/me', 'member', fn ($a, $b) => $account->update($a, $b));
+        $this->route('PATCH', '/me/password', 'member', fn ($a, $b) => $this->forget($account->changePassword($a, $b)));
         $this->route('DELETE', '/me', 'member', fn ($a, $b) => $this->forget($account->delete($a, $b)));
         $this->route('DELETE', '/sessions/{id}', 'member', fn ($a, $b, $id) => $account->revokeSession($a, $id));
         $this->route('POST', '/devices/enroll', '', fn ($a, $b, $id, $ip) => $account->enroll($b, $ip), 201);

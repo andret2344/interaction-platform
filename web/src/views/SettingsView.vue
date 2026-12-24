@@ -7,6 +7,7 @@ import { accent, dark, date, language, t } from '../localization'
 import { validScope, type Device, type Kind, type Profile, type Session } from '../models'
 import { member, refresh, reset, notify } from '../state'
 import Modal from '../components/Modal.vue'
+import PasswordDialog from '../components/PasswordDialog.vue'
 import PermissionPicker from '../components/PermissionPicker.vue'
 import ScopeSummary from '../components/ScopeSummary.vue'
 import DeviceGuide from '../components/DeviceGuide.vue'
@@ -25,7 +26,7 @@ const rewardsEnabled = computed({
 })
 const device = ref<Device>()
 const available = ref<Kind[]>([])
-const prompt = ref<'device' | 'session' | 'delete' | 'guide' | 'edit' | ''>('')
+const prompt = ref<'device' | 'session' | 'delete' | 'guide' | 'edit' | 'password' | ''>('')
 const session = ref<Session>()
 const password = ref('')
 const { busy, error, run } = useTask()
@@ -135,7 +136,14 @@ function confirm() {
       </div>
     </section>
     <section class="panel">
-      <h2>{{ t('Browser sessions', 'Sesje przeglądarki') }}</h2>
+      <div class="split setting-row">
+        <div class="stack">
+          <h2>{{ t('Browser sessions', 'Sesje przeglądarki') }}</h2>
+          <small>{{ t('Sessions last seven days. A new sign-in beyond 24 sessions ends the oldest one.',
+            'Sesje trwają siedem dni. Powyżej 24 sesji nowe logowanie kończy najstarszą sesję.') }}</small>
+        </div>
+        <button class="outline compact" :disabled="busy" @click="prompt = 'password'; error = ''">{{ t('Change password', 'Zmień hasło') }}</button>
+      </div>
       <div v-for="s in member.sessions" :key="s.id" class="split setting-row">
         <div class="stack">
           <strong>{{ s.label === 'Browser' ? t('Browser', 'Przeglądarka') : s.label }} #{{ s.id.slice(-6) }}</strong>
@@ -152,6 +160,7 @@ function confirm() {
       <button class="danger" @click="prompt = 'delete'; error = ''"><Trash2 />{{ t('Delete account', 'Usuń konto') }}</button>
     </section>
     <Modal v-if="prompt === 'guide'" :title="t('Connect a desktop', 'Połącz komputer')" @close="close"><DeviceGuide /></Modal>
+    <PasswordDialog v-else-if="prompt === 'password'" @close="close" />
     <Modal v-else-if="prompt === 'edit' && device" wide :title="t('Edit desktop', 'Edytuj komputer')" @close="close">
       <form class="form-stack" @submit.prevent="confirm">
         <label class="field">{{ t('Desktop name', 'Nazwa komputera') }}<input v-model.trim="device.label" required maxlength="60" /></label>

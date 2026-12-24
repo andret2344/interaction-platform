@@ -126,6 +126,7 @@
         ],
         "operationId": "login",
         "summary": "Start a browser session",
+        "description": "At most 24 active sessions per account. A new login beyond that limit signs out the oldest browser session.",
         "security": [],
         "parameters": [
           {
@@ -346,6 +347,65 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Deleted"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "Set or clear ip_session for /api/v1.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/me/password": {
+      "patch": {
+        "tags": [
+          "Accounts"
+        ],
+        "operationId": "changePassword",
+        "summary": "Change the password and end all browser sessions",
+        "description": "Requires the current password and a different 12–128 character password. Signs out all browsers, including this one. Device credentials and Open Links remain separately manageable.",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePassword"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordChanged"
                 }
               }
             },
@@ -3149,6 +3209,42 @@
               "safetyRevision"
             ]
           }
+        ]
+      },
+      "ChangePassword": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "format": "password",
+            "writeOnly": true
+          },
+          "newPassword": {
+            "type": "string",
+            "minLength": 12,
+            "maxLength": 128,
+            "format": "password",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "password",
+          "newPassword"
+        ]
+      },
+      "PasswordChanged": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "changed": {
+            "const": true
+          }
+        },
+        "required": [
+          "changed"
         ]
       },
       "DeleteAccount": {

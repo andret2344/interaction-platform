@@ -19,6 +19,12 @@ The [OpenAPI 3.1 document](../contracts/openapi.v1.json) describes all paths, re
 
 An Authorization header takes precedence over cookies. Never supply an empty one. `GET /auth/session` returns `{"member":null}` for an unauthenticated browser. An authenticated response includes the profile in `member` and a `revision` that can be compared with the first member socket frame. Read the profile again if it differs. A successful registration returns HTTP 201 and a session expiry. Login returns 200. Read `GET /me` to obtain the profile, session IDs, per-device permission lists and safety revision. Handle `session_changed` by dropping the old workspace and awaiting a fresh sign-in.
 
+## Password and browser session management
+
+`PATCH /me/password` accepts exactly `password` and `newPassword` for the signed-in member. Use a different new password of 12–128 characters. Success returns `{"changed":true}`, clears the browser cookie and ends all browser sessions on the account. Sign in again. Enrolled desktops, Open Links and existing grants are independent. If access may be compromised, use Emergency stop and review these separately.
+
+Wrong current passwords return 403. Reusing the current password or submitting a short password returns 422. Password changes and account deletion share a limit of five password confirmations per account per ten minutes. Emergency controls remain independent of this limit. A new login beyond 24 active sessions ends the oldest browser session and records the action.
+
 ## From registration to a guest request
 
 1. Register with a handle of 3–32 letters from the ASCII alphabet, digits or underscores, a display name of 1–60 characters and a password of 12–128 characters. `locale` is `en` or `pl`. Sign-in requires the exact password. `DELETE /sessions/{id}` and `POST /auth/logout` invalidate browser credentials. `DELETE /me` requires the password and erases the account.

@@ -61,6 +61,8 @@ component('EditProfile', one(
   record({ displayName: label, locale, rewardsEnabled: { const: false } }),
   record({ displayName: label, locale, rewardsEnabled: { const: true }, safetyRevision: int() }),
 ))
+component('ChangePassword', record({ password, newPassword: { ...password, minLength: 12 } }))
+component('PasswordChanged', record({ changed: { const: true } }))
 component('DeleteAccount', record({ password }))
 component('Enroll', record({ handle, password, label, permissions: policy }))
 component('Enrollment', record({ id, label, permissions: policy, expires: time, token: token('d') }))
@@ -247,7 +249,7 @@ function route(tag, method, path, operationId, summary, roles, input, output, st
   if (roles.includes('member')) headers.push(param('tab'))
   if (path === '/rewards/transactions') headers.push(param('before'))
   const success = { description: status === 201 ? 'Created' : 'OK', content: body(ref(output)) }
-  if (output === 'BrowserSessionIssued' || operationId === 'logout' || operationId === 'deleteAccount') {
+  if (output === 'BrowserSessionIssued' || ['logout', 'deleteAccount', 'changePassword'].includes(operationId)) {
     success.headers = { 'Set-Cookie': { description: 'Set or clear ip_session for /api/v1.', schema: { type: 'string' } } }
   }
   item[operation] = {
@@ -265,11 +267,14 @@ const member = 'member', device = 'device', guest = 'guest', owner = 'member dev
 route('Service', 'GET', '/health', 'health', 'Check SQL and Redis connectivity', '', null, 'Health')
 route('Accounts', 'GET', '/auth/session', 'getSession', 'Read the current browser profile or null', '', null, 'SessionStatus')
 route('Accounts', 'POST', '/auth/register', 'register', 'Create an account and sign in', '', 'Register', 'BrowserSessionIssued', 201)
-route('Accounts', 'POST', '/auth/login', 'login', 'Start a browser session', '', 'Login', 'BrowserSessionIssued')
+route('Accounts', 'POST', '/auth/login', 'login', 'Start a browser session', '', 'Login', 'BrowserSessionIssued', 200,
+  'At most 24 active sessions per account. A new login beyond that limit signs out the oldest browser session.')
 route('Accounts', 'POST', '/auth/logout', 'logout', 'End the current browser session', member, 'Empty', 'IdReceipt')
 route('Accounts', 'GET', '/me', 'getProfile', 'Read the profile, safety state, sessions and devices', member, null, 'Member')
 route('Accounts', 'PATCH', '/me', 'editProfile', 'Update display preferences and reward participation', member, 'EditProfile', 'Member', 200,
   'Omit rewardsEnabled for display-only changes. Opt-in requires the last observed safetyRevision.')
+route('Accounts', 'PATCH', '/me/password', 'changePassword', 'Change the password and end all browser sessions', member, 'ChangePassword', 'PasswordChanged', 200,
+  'Requires the current password and a different 12–128 character password. Signs out all browsers, including this one. Device credentials and Open Links remain separately manageable.')
 route('Accounts', 'DELETE', '/me', 'deleteAccount', 'Confirm the password and erase the account', member, 'DeleteAccount', 'Deleted')
 route('Accounts', 'DELETE', '/sessions/{id}', 'revokeSession', 'Revoke an owned browser session', member, 'Empty', 'IdReceipt')
 route('Desktop', 'POST', '/devices/enroll', 'enroll', 'Enroll a named desktop with account credentials', '', 'Enroll', 'Enrollment', 201)
