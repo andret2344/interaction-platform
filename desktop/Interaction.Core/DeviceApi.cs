@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Net.WebSockets;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Interaction.Core;
 
@@ -19,17 +20,22 @@ public interface IDeviceTransport
 }
 
 /// <summary>One configured origin, no redirects, ambient credentials, cookies or external media.</summary>
-public sealed class DeviceApi : IDeviceTransport, IDisposable
+public sealed partial class DeviceApi : IDeviceTransport, IDisposable
 {
     private readonly HttpClient _http;
     private readonly Uri _socket;
     private sealed record Problem(string Error);
 
+    // Validate the literal address before Uri normalizes aliases, credentials or traversal segments.
+    [GeneratedRegex(@"\A(?:https://[a-zA-Z0-9.-]+|http://(?:localhost|127\.0\.0\.1))(?::[0-9]{1,5})?/?\z",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex OriginPattern();
+
     public static Uri Origin(string value)
     {
-        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.AbsolutePath != "/" ||
-            !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Fragment) || !string.IsNullOrEmpty(uri.Query) ||
-            !(uri.Scheme == "https" || (uri.Scheme == "http" && uri.IsLoopback)))
+        if (string.IsNullOrEmpty(value) || value.Length > 300 || !OriginPattern().IsMatch(value) ||
+            !Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Port <= 0 ||
+            uri.HostNameType is not (UriHostNameType.Dns or UriHostNameType.IPv4))
             throw new ArgumentException("Expected HTTPS origin or loopback");
         return uri;
     }
@@ -58,7 +64,11 @@ public sealed class DeviceApi : IDeviceTransport, IDisposable
         {
             Content = new StringContent(JsonSerializer.Serialize(payload, Wire.Json), System.Text.Encoding.UTF8, "application/json"),
         };
-        if (token != null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        if (token != null)
+        {
+            if (!Wire.ValidToken(token, 'd')) throw new InvalidDataException("Invalid device credential");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        }
         using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
         var bytes = await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
@@ -71,15 +81,21 @@ public sealed class DeviceApi : IDeviceTransport, IDisposable
         return JsonSerializer.Deserialize<T>(bytes, Wire.Json) ?? throw new InvalidDataException("Empty response");
     }
 
-    public Task<Enrollment> EnrollAsync(string handle, string password, string label,
-        string[] permissions, CancellationToken ct = default) =>
-        Send<Enrollment>(HttpMethod.Post, "devices/enroll", new { handle, password, label, permissions }, null, ct);
+    public async Task<Enrollment> EnrollAsync(string handle, string password, string label,
+        string[] permissions, CancellationToken ct = default)
+    {
+        var device = await Send<Enrollment>(HttpMethod.Post, "devices/enroll", new { handle, password, label, permissions }, null, ct)
+            .ConfigureAwait(false);
+        if (!device.IsValid(DateTimeOffset.UtcNow.ToUnixTimeSeconds()) || !permissions.SequenceEqual(device.Permissions))
+            throw new InvalidDataException("Unexpected enrollment response");
+        return device;
+    }
 
     public Task UpdateAsync(Enrollment device, string[] permissions, string[] previousPermissions, CancellationToken ct = default) =>
-        Send<JsonElement>(HttpMethod.Patch, "devices/" + device.Id, new { permissions, previousPermissions }, device.Token, ct);
+        Send<JsonElement>(HttpMethod.Patch, "devices/" + Wire.RouteId(device.Id), new { permissions, previousPermissions }, device.Token, ct);
 
     public Task RevokeAsync(Enrollment device, CancellationToken ct = default) =>
-        Send<JsonElement>(HttpMethod.Delete, "devices/" + device.Id, new { }, device.Token, ct);
+        Send<JsonElement>(HttpMethod.Delete, "devices/" + Wire.RouteId(device.Id), new { }, device.Token, ct);
 
     public Task<SafetyState> SafetyAsync(Enrollment device, string action, CancellationToken ct = default, long? safetyRevision = null) =>
         Send<SafetyState>(HttpMethod.Post, "safety",
@@ -87,20 +103,24 @@ public sealed class DeviceApi : IDeviceTransport, IDisposable
 
     public Task<Decision> DecideAsync(Enrollment device, Delivery request, string action, object? result = null,
         CancellationToken ct = default) =>
-        Send<Decision>(HttpMethod.Post, "requests/" + request.Id + "/decision",
+        Send<Decision>(HttpMethod.Post, "requests/" + Wire.RouteId(request.Id) + "/decision",
             action == "complete" ? new { request.Generation, action, result = result ?? new { } }
                                  : new { request.Generation, action }, device.Token, ct);
 
     public async IAsyncEnumerable<StateFrame> ReceiveAsync(Enrollment device, [EnumeratorCancellation] CancellationToken ct)
     {
         var ticket = await Send<JsonElement>(HttpMethod.Post, "socket/ticket", new { }, device.Token, ct).ConfigureAwait(false);
+        var value = ticket.GetProperty("ticket").GetString();
+        if (ticket.GetProperty("version").GetInt32() != 1 || ticket.GetProperty("expiresIn").GetInt32() is <= 0 or > 15 ||
+            !Wire.ValidToken(value, 't')) throw new InvalidDataException("Invalid socket ticket");
+        using var transport = new HttpMessageInvoker(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
         using var socket = new ClientWebSocket();
         socket.Options.CollectHttpResponseDetails = false;
         using (var handshake = CancellationTokenSource.CreateLinkedTokenSource(ct))
         {
             handshake.CancelAfter(TimeSpan.FromSeconds(7));
-            await socket.ConnectAsync(_socket, handshake.Token).ConfigureAwait(false);
-            await SendFrame(socket, new { v = 1, type = "auth", ticket = ticket.GetProperty("ticket").GetString() }, handshake.Token)
+            await socket.ConnectAsync(_socket, transport, handshake.Token).ConfigureAwait(false);
+            await SendFrame(socket, new { v = 1, type = "auth", ticket = value }, handshake.Token)
                 .ConfigureAwait(false);
         }
 

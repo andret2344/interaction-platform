@@ -1,0 +1,104 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json;
+using Interaction.Core;
+using Xunit;
+
+namespace Interaction.Tests;
+
+public sealed class DeviceTransportTests
+{
+    private static readonly Enrollment Device = new(Guid.NewGuid().ToString("N"), "Test device", "d_" + new string('A', 43),
+        DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 1800, ["message"]);
+
+    [Fact]
+    public void InvalidEnrollmentCannotBecomeAnAuthorizedSession()
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        Assert.True(Device.IsValid(now));
+        Assert.False((Device with { Id = "../" }).IsValid(now));
+        Assert.False((Device with { Token = "t_" + new string('A', 43) }).IsValid(now));
+        Assert.False((Device with { Token = "d_" }).IsValid(now));
+        Assert.False((Device with { Label = "\u202e" }).IsValid(now));
+        Assert.False((Device with { Expires = now }).IsValid(now));
+        Assert.False((Device with { Permissions = ["quiz", "quiz"] }).IsValid(now));
+        Assert.DoesNotContain(Device.Token, Device.ToString());
+    }
+
+    private static TcpListener Listen()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return listener;
+    }
+
+    private static string Root(TcpListener listener) => $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}";
+
+    // Respond to a single local ASCII request. Never retain or print its body or headers.
+    private static async Task Reply(TcpListener origin, string body, CancellationToken ct, string? redirect = null)
+    {
+        using var client = await origin.AcceptTcpClientAsync(ct);
+        await using var stream = client.GetStream();
+        using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
+        var length = 0;
+        while (await reader.ReadLineAsync(ct) is { Length: > 0 } line)
+            if (line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
+                length = int.Parse(line.AsSpan("Content-Length:".Length));
+        if (length > 0)
+        {
+            Assert.InRange(length, 1, 4096);
+            await reader.ReadBlockAsync(new char[length], ct);
+        }
+        var status = redirect == null ? "200 OK" : $"307 Temporary Redirect\r\nLocation: {redirect}";
+        var answer = $"HTTP/1.1 {status}\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\n\r\n{body}";
+        await stream.WriteAsync(Encoding.ASCII.GetBytes(answer), ct);
+    }
+
+    [Fact]
+    public async Task EnrollmentRejectsAdditionalScopesAndRedirects()
+    {
+        using var origin = Listen();
+        using var other = Listen();
+        using var api = new DeviceApi(Root(origin));
+        using var timer = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var ct = timer.Token;
+        Task<Enrollment> Enroll() => api.EnrollAsync("tester", Guid.NewGuid().ToString("N"), "Test device", [], ct);
+        var reply = Reply(origin, JsonSerializer.Serialize(Device, Wire.Json), ct);
+        await Assert.ThrowsAsync<InvalidDataException>(Enroll);
+        await reply;
+        reply = Reply(origin, "{}", ct, Root(other));
+        var error = await Assert.ThrowsAsync<ServiceException>(Enroll);
+        await reply;
+        Assert.Equal(307, error.Status);
+        Assert.False(other.Pending());
+    }
+
+    [Fact]
+    public async Task SocketRejectsMalformedTicketsAndDoesNotRedirect()
+    {
+        using var origin = Listen();
+        using var other = Listen();
+        using var api = new DeviceApi(Root(origin));
+        using var timer = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var ct = timer.Token;
+        async Task Connect()
+        {
+            await using var frames = api.ReceiveAsync(Device, ct).GetAsyncEnumerator(ct);
+            await frames.MoveNextAsync();
+        }
+        var ticket = new { ticket = "invalid", expiresIn = 15, version = 1 };
+        var reply = Reply(origin, JsonSerializer.Serialize(ticket), ct);
+        await Assert.ThrowsAsync<InvalidDataException>(Connect);
+        await reply;
+        Assert.False(origin.Pending());
+        var valid = ticket with { ticket = "t_" + new string('A', 43) };
+        reply = Reply(origin, JsonSerializer.Serialize(valid), ct);
+        var connecting = Connect();
+        await reply;
+        await Reply(origin, "{}", ct, Root(other) + "/ws");
+        await Assert.ThrowsAsync<WebSocketException>(() => connecting);
+        Assert.False(other.Pending());
+    }
+}

@@ -1,10 +1,10 @@
 using System.Text.Json;
-using System.Text.RegularExpressions;
+using static Interaction.Core.Wire;
 
 namespace Interaction.Core;
 
 /// <summary>Single-threaded receiver policy. A grant permits presenting an invitation, never starting it.</summary>
-public sealed partial class ConsentGate(Catalog catalog, string deviceId, IEnumerable<string> allowed, TimeProvider? clock = null)
+public sealed class ConsentGate(Catalog catalog, string deviceId, IEnumerable<string> allowed, TimeProvider? clock = null)
 {
     private readonly HashSet<string> _allowed = new(allowed, StringComparer.Ordinal);
     private readonly Dictionary<string, Invitation> _active = new(StringComparer.Ordinal);
@@ -36,9 +36,6 @@ public sealed partial class ConsentGate(Catalog catalog, string deviceId, IEnume
     public IReadOnlyCollection<Invitation> Active => _active.Values;
     public IReadOnlySet<string> Allowed => _allowed;
     public string? Generation => _generation;
-
-    [GeneratedRegex(@"\A[a-f0-9]{32}\z", RegexOptions.CultureInvariant)]
-    private static partial Regex Identifier();
 
     public void SetLocal(bool paused, bool linksOff)
     {
@@ -100,7 +97,9 @@ public sealed partial class ConsentGate(Catalog catalog, string deviceId, IEnume
             data.Grants.Length > 256 || data.Requests.Length > 3 || data.Permissions.Length > 64 ||
             data.Permissions.Any(p => p == null || !catalog.Interactions.ContainsKey(p)) ||
             data.Permissions.Distinct().Count() != data.Permissions.Length ||
-            data.Grants.Any(g => g is null) || data.Requests.Any(r => r is null) ||
+            data.Grants.Any(g => g is null || !Identifier().IsMatch(g.Id)) ||
+            data.Grants.Select(g => g.Id).Distinct().Count() != data.Grants.Length ||
+            data.Requests.Any(r => r is null || !Identifier().IsMatch(r.Id)) ||
             data.Requests.Select(r => r.Id).Distinct().Count() != data.Requests.Length)
             throw new InvalidDataException("Invalid live policy");
 
@@ -145,7 +144,9 @@ public sealed partial class ConsentGate(Catalog catalog, string deviceId, IEnume
         request.Source is "link" or "member" && request.Source == grant.Source &&
         (request.RunId == null || request.Source == "member" && grant.AllowFlows && Identifier().IsMatch(request.RunId)) &&
         request.Status is "requested" or "accepted" or "executing" &&
-        Identifier().IsMatch(request.Id) && Identifier().IsMatch(grant.Id) && request.Generation == device.Generation &&
+        request.Generation == device.Generation && !(grant.Source == "link" && grant.AllowFlows) &&
+        grant.Permissions.Length <= device.Permissions.Length && grant.Permissions.Distinct().Count() == grant.Permissions.Length &&
+        grant.Permissions.All(device.Permissions.Contains) &&
         Catalog.SafeText(grant.Sender, 60) && request.CreatedAt <= now + 1 &&
         request.Deadline > now && request.Deadline <= request.AuthorizedUntil &&
         request.AuthorizedUntil <= grant.ExpiresAt && grant.ExpiresAt <= device.ExpiresAt &&

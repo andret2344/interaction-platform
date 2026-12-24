@@ -18,8 +18,8 @@ internal sealed partial class ShellWindow
 
         var checks = new Dictionary<string, CheckBox>();
         var section = Stack(12, _ui.Title(L("What can people request?", "O co można poprosić?"), 20),
-            _ui.Note(L("Saving ends current requests and flows. Unchecked types are removed from existing Open Links and friend permissions.",
-                "Zapis kończy bieżące prośby i scenariusze. Odznaczone typy znikną z istniejących linków i uprawnień znajomych.")));
+            _ui.Note(L("Changing permissions ends current requests and flows. Unchecked types are removed from existing Open Links and friend permissions.",
+                "Zmiana uprawnień kończy bieżące prośby i scenariusze. Odznaczone typy znikną z istniejących linków i uprawnień znajomych.")));
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 18, RowSpacing = 4 };
         foreach (var (kind, module) in _host.Catalog.Interactions)
         {

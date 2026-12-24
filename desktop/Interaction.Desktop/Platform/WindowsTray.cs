@@ -1,4 +1,5 @@
 #if WINDOWS
+using System.Runtime.InteropServices;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using Forms = System.Windows.Forms;
@@ -15,7 +16,12 @@ internal sealed class WindowsTray : IStatusTray
     private readonly Dictionary<TrayAction, Forms.ToolStripMenuItem> _items = new();
     private readonly Forms.ToolStripMenuItem _status = new() { Enabled = false };
     private TrayState? _state;
-    public bool Available => _icon.Visible;
+    // NotifyIcon.Visible is the desired state. The Windows shell can be absent or restarting.
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern nint FindWindowW(string className, string? windowName);
+
+    public bool Available => _icon.Visible && FindWindowW("Shell_TrayWnd", null) != 0;
 
     public WindowsTray(Action<TrayAction> dispatch)
     {
@@ -59,7 +65,10 @@ internal sealed class WindowsTray : IStatusTray
         _items[TrayAction.Exit].Text = state.Exit;
     }
 
-    public void Notify(string title, string text) => _icon.ShowBalloonTip(4000, title, text, Forms.ToolTipIcon.Info);
+    public void Notify(string title, string text)
+    {
+        if (Available) _icon.ShowBalloonTip(4000, title, text, Forms.ToolTipIcon.Info);
+    }
 
     public void Dispose()
     {

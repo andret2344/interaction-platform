@@ -1,9 +1,22 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Interaction.Core;
 
-public static class Wire
+public static partial class Wire
 {
+    [GeneratedRegex(@"\A[a-f0-9]{32}\z", RegexOptions.CultureInvariant)]
+    internal static partial Regex Identifier();
+
+    [GeneratedRegex(@"\A[dt]_[A-Za-z0-9_-]{43}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex Credential();
+
+    internal static bool ValidToken(string? value, char kind) =>
+        value is { Length: 45 } && value[0] == kind && Credential().IsMatch(value);
+
+    internal static string RouteId(string id) =>
+        Identifier().IsMatch(id) ? id : throw new InvalidDataException("Invalid route identifier");
+
     public static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -16,6 +29,11 @@ public static class Wire
 
 public sealed record Enrollment(string Id, string Label, string Token, long Expires, string[] Permissions)
 {
+    public bool IsValid(long now) =>
+        Wire.Identifier().IsMatch(Id) && Wire.ValidToken(Token, 'd') && Catalog.SafeText(Label, 60) &&
+        Expires > now && Permissions.Length <= 64 && Permissions.All(p => p is not null) &&
+        Permissions.Distinct().Count() == Permissions.Length;
+
     public override string ToString() => $"Device {Id}";
 }
 

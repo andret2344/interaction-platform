@@ -71,6 +71,9 @@ public sealed class ReceiverTests
             State with { Paused = true }, State with { LinksSuspended = true },
             State with { Permissions = [] }, State with { Grants = [] },
             State with { Grants = [State.Grants[0] with { Permissions = ["quiz"] }] },
+            State with { Grants = [State.Grants[0] with { Permissions = ["message", "unrecognized"] }] },
+            State with { Grants = [State.Grants[0] with { AllowFlows = true }] },
+            State with { Grants = [State.Grants[0] with { Permissions = ["message", "message"] }] },
             State with { Grants = [State.Grants[0] with { ExpiresAt = Now }] },
             State with { Grants = [State.Grants[0] with { Source = "member" }] },
             State with { Requests = [Request with { Status = "executing" }] },
@@ -138,6 +141,9 @@ public sealed class ReceiverTests
         Assert.Empty(gate.Active);
         foreach (var invalid in new[]
         {
+            Frame(State with { Requests = [Request with { Id = "../foreign" }] }),
+            Frame(State with { Grants = [State.Grants[0], State.Grants[0]] }),
+            Frame(State with { Grants = [State.Grants[0] with { Id = "" }] }),
             Frame(State with { DeviceId = GrantId }), Frame(State with { Requests = [Request, Request] }),
             Frame(State, 2), Frame(State) with { V = 2 }, Frame(State) with { ServerTime = Now - 90 },
         })
@@ -170,10 +176,27 @@ public sealed class ReceiverTests
 
     [Theory]
     [InlineData("http://server.invalid")]
+    [InlineData("http://loopback")]
+    [InlineData("http://127.1")]
+    [InlineData("http://localhost.")]
+    [InlineData("http://127.0.0.1:0")]
+    [InlineData("https://example.org:65536")]
+    [InlineData("https://example.org/guest/..")]
+    [InlineData("https://example.org#")]
+    [InlineData("https://example.org\n")]
+    [InlineData("http://localhost/../")]
     [InlineData("https://foo:bar@server.invalid/")]
     [InlineData("https://example.org/?key=x")]
     [InlineData("file:///C:/")]
     public void DisallowUntrustedServerUris(string uri) => Assert.Throws<ArgumentException>(() => DeviceApi.Origin(uri));
+
+    [Theory]
+    [InlineData("http://127.0.0.1:5173")]
+    [InlineData("http://localhost:5173/")]
+    [InlineData("https://receiver.example.invalid")]
+    [InlineData("https://receiver.example.invalid:8443/")]
+    public void TrustedServerOriginsRetainTheirAuthority(string value) =>
+        Assert.Equal(value.TrimEnd('/'), DeviceApi.Origin(value).GetLeftPart(UriPartial.Authority));
 
     [Fact]
     public void ClockRollbackDoesNotRestoreConsentAndStaleHeartbeatsRequireReconnection()

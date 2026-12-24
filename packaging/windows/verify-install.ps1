@@ -27,6 +27,12 @@ function Wait-InteractionState([scriptblock] $Condition, [string] $Failure) {
     } while ($timer.Elapsed.TotalSeconds -lt 20)
     throw $Failure
 }
+Add-Type -Name InteractionShell -Namespace Test -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("user32.dll", CharSet=System.Runtime.InteropServices.CharSet.Unicode, ExactSpelling=true)]
+public static extern System.IntPtr FindWindowW(string className, string title);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern bool ShowWindowAsync(System.IntPtr window, int command);
+'@
 $exe = Join-Path $folder 'Interaction.Desktop.exe'
 $app = $null
 try {
@@ -36,13 +42,29 @@ try {
     if (Get-InteractionStartup) { throw 'Setup enabled auto-start.' }
     $app = Start-Process -FilePath $exe -PassThru
     Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -ne 0 } 'Dashboard did not appear.'
+    function Restore-InteractionWindow {
+        $second = Start-Process -FilePath $exe -PassThru
+        if (!$second.WaitForExit(7000) -or $second.ExitCode -ne 0) { throw 'Second instance did not hand off.' }
+        Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -ne 0 } 'Second launch did not restore the first window.'
+    }
+    $hasTray = [Test.InteractionShell]::FindWindowW('Shell_TrayWnd', $null) -ne [IntPtr]::Zero
     if (!$app.CloseMainWindow()) { throw 'Could not close the dashboard.' }
-    Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -eq 0 } 'Close did not hide the dashboard.'
-    if ($app.HasExited) { throw 'Default close terminated the application.' }
-
-    $second = Start-Process -FilePath $exe -PassThru
-    if (!$second.WaitForExit(7000) -or $second.ExitCode -ne 0) { throw 'Second instance did not hand off.' }
-    Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -ne 0 } 'Second launch did not restore the first window.'
+    if ($hasTray) {
+        Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -eq 0 } 'Close did not hide the dashboard.'
+        if ($app.HasExited) { throw 'Default close terminated the application.' }
+        Restore-InteractionWindow
+        if (![Test.InteractionShell]::ShowWindowAsync($app.MainWindowHandle, 6)) { throw 'Minimize request failed.' }
+        Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -eq 0 } 'Minimize did not hide the dashboard.'
+        if ($app.HasExited) { throw 'Minimize terminated the application.' }
+        Restore-InteractionWindow
+        Write-Output 'Shell present. Close and minimize hid the window and both second launches restored it.'
+    } else {
+        if (!$app.WaitForExit(10000) -or $app.ExitCode -ne 0) { throw 'Missing shell must prevent hidden operation.' }
+        $app = Start-Process -FilePath $exe -PassThru
+        Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -ne 0 } 'Relaunch did not show the dashboard.'
+        Restore-InteractionWindow
+        Write-Output 'No shell. Verified safe close and visible relaunch. Tray hiding still needs an Explorer session.'
+    }
 
     Add-Type -AssemblyName UIAutomationClient
     Add-Type -AssemblyName UIAutomationTypes
@@ -65,4 +87,4 @@ try {
 if ((Test-Path $exe) -or (Test-Path (Join-Path $profileFolder 'preferences.json')) -or (Get-InteractionStartup)) {
     throw 'Installation, startup or preferences remained after uninstall.'
 }
-Write-Output 'Setup, launch, close, single-instance restore, explicit Exit and uninstall passed.'
+Write-Output 'Setup, launch, close policy, single-instance enforcement, explicit Exit and uninstall passed.'

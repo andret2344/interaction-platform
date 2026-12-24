@@ -244,3 +244,11 @@ Previous checkpoint `632d51d`.
 * A local Chromium Safety Center probe with 240 ms added response delay saw 9 initial GETs become 4 and 12 visibility notifications require 3 profile reads instead of 12. Peak outstanding reads during that burst fell from 10 to 2. This was an isolated browser exercise, not capacity testing.
 * OpenAPI regeneration and validation and PHPStan passed. `composer test -- --filter "RealtimeChangeTest|HttpContractTest"` passed 7 tests / 853 assertions. Web typecheck and build passed, Vitest 11 passed. The sign-in test recovered from a deliberately lost read without any further change. With test MySQL, Redis and an isolated gateway, `./scripts/verify-debian -- bash -ec 'cd web && IP_TEST_PWA=1 npm run test:e2e'` passed all six production-browser cases. No FPM saturation warning in this run.
 * Restored Vite on port 5173. Next review native origin, credential and frame validation, tray availability and concurrent invitations, then complete operator docs, regression checks and artifact builds. Windows interactive checks remain pending.
+
+## 30 · Native transport validation and Windows shell fallback
+
+Previous checkpoint `6300ecc`.
+
+* Hosted run 51632968768 passed all jobs for 6300ecc. Restricted development HTTP to explicit loopback names, rejected non-origin inputs before URI normalization, checked the exact enrollment scope, ticket shape and resource IDs, and disabled WebSocket handshake redirects. Rejected malformed grants and duplicate policy IDs. Windows now checks that the shell taskbar exists before hiding. A missing tray host keeps the UI accessible.
+* `dotnet build Interaction.slnx --no-restore` succeeded for both targets with no warnings. `IP_TEST_ORIGIN=http://127.0.0.1:5173 dotnet test Interaction.Tests --no-restore` passed 36 tests (0 skipped) including real delivery, scope mismatch, corrupted credentials, invalid origins, rejected HTTP and WebSocket redirects to a separate local listener and malformed ticket refusal.
+* Updated the Windows installer smoke test to distinguish actual shell presence from the safe no-shell path. Hosted execution pending. Next exercise tray Stop, multiple invitations, connection failure, automatic reconnection and single-instance restore in repeatable Linux checks. Complete remaining release documentation, builds and final regression.

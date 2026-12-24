@@ -95,7 +95,7 @@ internal sealed class Preferences
         try
         {
             var stored = JsonSerializer.Deserialize<Stored>(raw, Wire.Json);
-            if (stored?.Server != Origin || stored.Device.Expires <= DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+            if (stored?.Server != Origin || !stored.Device.IsValid(DateTimeOffset.UtcNow.ToUnixTimeSeconds()))
                 throw new InvalidDataException("Device no longer valid");
             return stored.Device with { Permissions = Permissions };
         }
