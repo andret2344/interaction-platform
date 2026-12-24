@@ -76,6 +76,21 @@ internal sealed class Playground(AppHost host)
                     input = options;
                     extract[key] = () => pool.Where(e => e.Value.IsChecked == true).Select(e => e.Key).ToArray();
                     break;
+                case "select" when key == "clip":
+                    // Keep the small, approved sound library visible before playback.
+                    var clips = field.Options!.Select(name => new RadioButton
+                    {
+                        Content = Option(name), GroupName = "ApprovedSound",
+                        IsChecked = name == value.GetString(), Foreground = _ui.Ink,
+                        HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 38,
+                    }).ToArray();
+                    input = Columns(string.Join(',', clips.Select(_ => "*")), 8, clips);
+                    extract[key] = () =>
+                    {
+                        var selected = Array.FindIndex(clips, item => item.IsChecked == true);
+                        return selected < 0 ? "" : field.Options![selected];
+                    };
+                    break;
                 case "select":
                     var select = new ComboBox
                     {

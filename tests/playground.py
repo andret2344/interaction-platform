@@ -66,6 +66,32 @@ def select(kind):
     click(448, 250 + 42 * list(catalog).index(kind))
 
 
+def selected_effect():
+    # Detect the checked radio's filled ring across the three equal columns in
+    # the isolated default-theme window. No fonts, popup menus or key timing.
+    width = 551
+    data = sp.check_output([*capture, '-window', 'root', '-crop', f'{width}x95+630+303',
+                            '-depth', '8', 'rgb:-'], timeout=5)
+    for column in range(3):
+        ys = []
+        for y in range(95):
+            for x in range(185 * column, 185 * column + 21):
+                pos = (width * y + x) * 3
+                r, g, b = data[pos:pos + 3]
+                if r < 70 and g > 75 and b > 165 and b - g > 45:
+                    ys.append(y)
+        if len(ys) > 85:
+            return column, 303 + ys[len(ys) // 2]
+    return None
+
+
+def choose_effect(name):
+    index = catalog['sound']['fields']['clip']['options'].index(name)
+    _, y = wait(selected_effect, 'No selected sound effect')
+    click(640 + index * 185, y)
+    wait(lambda: (selected_effect() or (-1,))[0] == index, f'Could not select {name}')
+
+
 def launch():
     # The primary button follows the editor. Its vertical position depends on the selected module.
     strip = sp.check_output([*capture, '-window', 'root', '-crop', '1x480+639+301', '-depth', '8', 'rgb:-'], timeout=5)
@@ -116,6 +142,7 @@ def check_preview(kind, target, clip='chime'):
         require(f' · {clip} · ' in title, f'Expected {clip} in the active preview, saw {title}')
         # Wait for playback through a private, low-latency virtual sink. No speakers are used.
         wait(lambda: 'sound played' in words(target), 'Effect did not play', 3)
+        require(x('getwindowname', target).lower() == title, 'Effect changed during playback')
         x('key', 'Escape')
     else:
         if kind in ('focus', 'countdown'):
@@ -135,14 +162,10 @@ def checks(app):
         select(kind)
         check_preview(kind, launch())
     select('sound')
-    for keys, clip in [(['Home', 'Down'], 'bell'), (['End'], 'pop')]:
-        click(1158, 356)
-        x('key', '--delay', '100', *keys, 'Return')
-        sleep(.2)
+    for clip in ['bell', 'pop']:
+        choose_effect(clip)
         check_preview('sound', launch(), clip)
-    click(1158, 356)
-    x('key', '--delay', '100', 'Home', 'Return')
-    sleep(.2)
+    choose_effect('chime')
     launch()
     require(active_audio(), 'Missing active audio stream')
     x('key', 'Escape')
