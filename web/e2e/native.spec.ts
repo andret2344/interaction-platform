@@ -15,7 +15,8 @@ const tray = () => execFileSync('gdbus', ['call', '--session', '--dest', 'org.kd
   'org.kde.StatusNotifierWatcher', 'RegisteredStatusNotifierItems'], { encoding: 'utf8' }).includes('StatusNotifierItem')
 function displayed() {
   const window = x('search', '--onlyvisible', '--name', '^Invitation.*Interaction Platform$')
-  const image = execFileSync('magick', ['import', '-window', window, '-resize', '200%', 'png:-'])
+  const capture = spawnSync('magick', ['-version']).status === 0 ? ['magick', 'import'] : ['import']
+  const image = execFileSync(capture[0], [...capture.slice(1), '-window', window, '-resize', '200%', 'png:-'])
   const words = execFileSync('tesseract', ['stdin', 'stdout', '-l', 'eng'], { input: image, encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] })
   return words.toLowerCase().includes('coffee together')
 }

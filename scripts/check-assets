@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+"""Check the exact local audio allowlist, WAV layout and notification level bounds."""
+from pathlib import Path
+import array
+import json
+import math
+import sys
+import wave
+
+root = Path(__file__).resolve().parents[1]
+folder = root / 'desktop/Interaction.Desktop/Assets/Audio'
+sound = json.loads((root / 'contracts/catalog.v1.json').read_text(encoding='utf-8'))['interactions']['sound']
+clips = set(sound['fields']['clip']['options'])
+
+
+def check(valid, error):
+    if not valid:
+        raise SystemExit(error)
+
+
+check({file.name for file in folder.iterdir()} == {name + '.wav' for name in clips}, 'Sound allowlist mismatch')
+for name in sorted(clips):
+    file = folder / (name + '.wav')
+    with wave.open(str(file), 'rb') as audio:
+        frames = audio.getnframes()
+        check((audio.getnchannels(), audio.getsampwidth(), audio.getframerate(), audio.getcomptype()) ==
+              (1, 2, 22050, 'NONE'), f'{name} must be 22.05 kHz signed 16-bit mono')
+        data = audio.readframes(frames)
+        check(len(data) == frames * 2 and data == file.read_bytes()[44:], f'{name} has a noncanonical header')
+        check(0.1 <= frames / 22050 < min(2, sound['duration']['min']), f'{name} exceeds effect window')
+        samples = array.array('h', data)
+        if sys.byteorder != 'little':
+            samples.byteswap()
+        peak = max(map(abs, samples))
+        rms = math.sqrt(sum(x * x for x in samples) / frames)
+        check(peak <= 5500 and 80 < rms < 1500, f'{name} is too quiet or too loud')
+        check(max(abs(samples[0]), abs(samples[-1])) < 10, f'{name} has an abrupt boundary')
+        print(f'{name} {frames / 22050:.2f} s, peak {20 * math.log10(peak / 32768):.1f} dBFS')

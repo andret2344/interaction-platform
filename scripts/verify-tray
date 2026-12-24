@@ -4,16 +4,25 @@ from pathlib import Path
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
+if sys.argv[1:] not in ([], ['--playground']):
+    raise SystemExit('Usage: ./scripts/verify-tray [--playground]')
+playground = bool(sys.argv[1:])
 for command in ['xvfb-run', 'Xvfb', 'xauth', 'xdotool', 'xfwm4', 'xfce4-panel', 'dbus-run-session',
-                'gdbus', 'magick', 'tesseract', 'node']:
+                'gdbus', 'tesseract', *(['pulseaudio', 'pactl'] if playground else ['node'])]:
     if not shutil.which(command):
         raise SystemExit(f'Missing {command}. See docs/TESTING.md.')
-exe = root / 'desktop/Interaction.Desktop/bin/Debug/net10.0/Interaction.Desktop'
+if not (shutil.which('magick') or shutil.which('import')):
+    raise SystemExit('Install ImageMagick 6 or 7.')
+build = os.getenv('IP_BUILD_CONFIGURATION', 'Debug')
+if build not in ('Debug', 'Release'):
+    raise SystemExit('IP_BUILD_CONFIGURATION must be Debug or Release.')
+exe = root / f'desktop/Interaction.Desktop/bin/{build}/net10.0/Interaction.Desktop'
 if not exe.is_file():
-    raise SystemExit('Build the Linux desktop in Debug first.')
+    raise SystemExit(f'Build the Linux desktop in {build} first.')
 with tempfile.TemporaryDirectory(prefix='ip-tray-') as name:
     base = Path(name)
     for folder in ['config', 'runtime', 'data', 'cache', 'tmp']:
@@ -28,12 +37,17 @@ with tempfile.TemporaryDirectory(prefix='ip-tray-') as name:
                PLAYWRIGHT_BROWSERS_PATH=os.getenv('PLAYWRIGHT_BROWSERS_PATH', str(Path.home()/'.cache/ms-playwright')))
     env.pop('DBUS_SESSION_BUS_ADDRESS', None)
     env.pop('WAYLAND_DISPLAY', None)
+    if playground:
+        env['PULSE_SERVER'] = 'unix:' + str(base / 'pulse-test')
+        env['PULSE_SINK'] = 'isolated'
     test = subprocess.run([
         'xvfb-run', '-a', '-s', '-screen 0 1366x850x24 -nolisten tcp -noreset', 'dbus-run-session',
         '--', 'bash', '-ec', '''
             xfwm4 --compositor=off > "$HOME/wm.log" 2>&1 &
             xfce4-panel --disable-wm-check > "$HOME/panel.log" 2>&1 &
             gdbus wait --session -t 10 org.kde.StatusNotifierWatcher
-            node node_modules/@playwright/test/cli.js test e2e/native.spec.ts
-        '''], env=env, cwd=root/'web')
+            exec "$@"
+        ''', 'verify-tray', *([sys.executable, str(root/'tests/playground.py')] if playground else
+                              ['node', 'node_modules/@playwright/test/cli.js', 'test', 'e2e/native.spec.ts'])],
+        env=env, cwd=root/'web')
     raise SystemExit(test.returncode)

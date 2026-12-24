@@ -31,12 +31,20 @@ internal sealed class InteractionWindow : Window
     private bool _closed;
     private bool _accepting;
     private bool _answered;
-    private bool _audioFailed;
+    private bool _audioPlayed;
     private object _result = new { };
     private string L(string en, string pl) => _host.Prefs.L(en, pl);
     private string Field(string key) => _spec.Config.GetProperty(key).GetString()!;
     private string ModuleName => _host.Catalog.Interactions[_spec.Kind].Title.In(_host.Prefs.Locale);
     private static long Now => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+    private double DisplayHeight => _spec.Kind switch
+    {
+        "quiz" or "choice" => 540,
+        "typing" or "task" or "points" or "message" => 395,
+        "overlay" => 276,
+        _ => 365
+    };
 
     public InteractionWindow(AppHost host, InteractionSpec spec, Invitation? invitation)
     {
@@ -47,8 +55,8 @@ internal sealed class InteractionWindow : Window
         _deadline = invitation?.Request.Deadline ?? long.MaxValue;
         Title = (invitation == null ? L("Preview", "Podgląd") : L("Invitation", "Zaproszenie")) + " · " + Brand.Name;
         Icon = StatusTray.Icon("app");
-        Width = 490;
-        Height = 308;
+        Width = invitation == null && spec.Kind == "overlay" ? 580 : 490;
+        Height = invitation == null ? DisplayHeight : 308;
         MinHeight = 260;
         MinWidth = 390;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -118,14 +126,20 @@ internal sealed class InteractionWindow : Window
         _executing = true;
         _elapsed.Restart();
         ShowActivated = true;
-        Height = _spec.Kind switch
+        if (_invitation != null)
         {
-            "quiz" or "choice" => 540,
-            "typing" or "task" or "points" or "message" => 395,
-            "overlay" => 276,
-            _ => 365
-        };
-        if (_spec.Kind == "overlay") Width = 580;
+            var width = _spec.Kind == "overlay" ? 580 : 490;
+            if (Screens.ScreenFromWindow(this) is { } screen)
+            {
+                var area = screen.WorkingArea;
+                var right = area.Right - (int)Math.Ceiling((width + 16) * screen.Scaling);
+                var bottom = area.Bottom - (int)Math.Ceiling((DisplayHeight + 48) * screen.Scaling);
+                Position = new PixelPoint(Math.Max(area.X, Math.Min(Position.X, right)),
+                    Math.Max(area.Y, Math.Min(Position.Y, bottom)));
+            }
+            Width = width;
+            Height = DisplayHeight;
+        }
         var section = Stack(14, _ui.Title(ModuleName, 18));
         switch (_spec.Kind)
         {
@@ -153,7 +167,9 @@ internal sealed class InteractionWindow : Window
                 done.IsEnabled = false;
                 input.TextChanged += (_, _) => done.IsEnabled = string.Equals(input.Text, phrase, StringComparison.Ordinal);
                 section.Children.Add(input);
-                section.Children.Add(_ui.Note(L("Only completion is shared.", "Udostępniamy tylko informację o ukończeniu.")));
+                section.Children.Add(_ui.Note(_invitation == null
+                    ? L("This practice stays on this computer.", "To ćwiczenie zostaje na tym komputerze.")
+                    : L("Only completion is shared.", "Udostępniamy tylko informację o ukończeniu.")));
                 section.Children.Add(done);
                 break;
             case "focus":
@@ -204,9 +220,9 @@ internal sealed class InteractionWindow : Window
     {
         var success = await ApprovedAudio.Play(Field("clip"), _stop.Token);
         if (_closed) return;
-        _audioFailed = !success;
+        _audioPlayed = success;
         audio.Text = success ? L("Sound played.", "Odtworzono dźwięk.") :
-            L("Audio is unavailable on this device.", "Dźwięk jest niedostępny na tym urządzeniu.");
+            L("Audio is busy or unavailable.", "Odtwarzanie jest zajęte lub niedostępne.");
     }
 
     private Button Done() => _ui.Button(L("Done", "Gotowe"), () => Finish(_result), "primary", "check");
@@ -238,7 +254,9 @@ internal sealed class InteractionWindow : Window
             buttons.Children.Add(option);
         }
         section.Children.Add(buttons);
-        section.Children.Add(_ui.Note(L("Your selection is shared with the sender.", "Twój wybór zostanie przekazany nadawcy.")));
+        section.Children.Add(_ui.Note(_invitation == null
+            ? L("Your selection stays on this computer.", "Twój wybór zostaje na tym komputerze.")
+            : L("Your selection is shared with the sender.", "Twój wybór zostanie przekazany nadawcy.")));
     }
 
     private void Tick()
@@ -251,7 +269,7 @@ internal sealed class InteractionWindow : Window
         _time.Text = TimeSpan.FromSeconds(Math.Max(0, Math.Ceiling(remaining))).ToString(@"mm\:ss");
         if (_counter != null) _counter.Text = _time.Text;
         if (remaining > 0) return;
-        if (_executing && !_audioFailed && (_answered || _spec.Kind is "message" or "overlay" or "reaction" or "sound" or "countdown" or "focus"))
+        if (_executing && (_answered || _audioPlayed || _spec.Kind is "message" or "overlay" or "reaction" or "countdown" or "focus"))
             Finish(_result);
         else Cancel();
     }
