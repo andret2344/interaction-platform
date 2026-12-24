@@ -1,0 +1,111 @@
+# HTTP API v1
+
+The [OpenAPI 3.1 document](../contracts/openapi.v1.json) describes all paths, request and response schemas, credentials, required headers and success codes. The [live protocol](REALTIME_PROTOCOL.md) covers tickets and WebSocket frames. See [SECURITY.md](SECURITY.md) for credential lifetimes, abuse limits and data retention.
+
+## Wire rules
+
+* Use the application origin and prefix every path below with `/api/v1`. For development the full readiness URL is `http://127.0.0.1:5173/api/v1/health`. Use HTTPS in production. Do not follow redirects with credentials.
+* Use UTF-8 JSON. For every write including DELETE send `Content-Type: application/json`, `X-Interaction-Client: 1` and a JSON object. Send `{}` for parameterless actions. A supplied `Origin` must exactly equal `APP_ORIGIN`. Cross-origin browser access is unsupported.
+* The request body limit is 65,536 bytes. Send only declared properties, with unique names, proper booleans and integers. Strings render as plain text. The server trims labels and rejects invisible-only text, control characters and unsafe text direction overrides. It validates relationships across fields and current consent after structural validation.
+* Resource IDs and client-generated `requestId` values have 32 lowercase hexadecimal digits. Use cryptographically random IDs. Timestamps are Unix seconds. Durations and relative expiries are whole seconds. A definition `revision` or reward `version` is an opaque consistency value and confers no authority.
+* All responses are private and non-cacheable. Do not record bodies, cookies, headers, link URLs or query strings in telemetry. No API accepts credential query parameters. Credentials are scoped to one origin and must stay out of any third-party tool.
+
+| Credential | Obtain | Send |
+| --- | --- | --- |
+| Browser | `POST /auth/register` or `POST /auth/login` | Host-only HttpOnly `ip_session` cookie scoped to `/api/v1`. Also send `X-Interaction-Session` with the public `sessionId` held by this tab on protected requests. |
+| Desktop | `POST /devices/enroll` with handle, password, label and explicit permissions | `Authorization: Bearer <device-token>` with no ambient cookies. An owner can revoke each enrollment independently. |
+| Guest | `POST /guest/access` with the secret fragment value and optional PIN | `Authorization: Bearer <guest-token>` without cookies. Never send the original link secret as this bearer. |
+| WebSocket | `POST /socket/ticket` using one of the above | Send the ticket in the first JSON frame at `/ws` within four seconds of connecting. Redemption is single-use. |
+
+An Authorization header takes precedence over cookies. Never supply an empty one. `GET /auth/session` returns `{"member":null}` for an unauthenticated browser. A successful registration returns HTTP 201 and a session expiry. Login returns 200. Read `GET /me` to obtain the profile, session IDs, per-device permission lists and safety revision. Handle `session_changed` by dropping the old workspace and awaiting a fresh sign-in.
+
+## From registration to a guest request
+
+1. Register with a handle of 3–32 letters from the ASCII alphabet, digits or underscores, a display name of 1–60 characters and a password of 12–128 characters. `locale` is `en` or `pl`. Sign-in requires the exact password. `DELETE /sessions/{id}` and `POST /auth/logout` invalidate browser credentials. `DELETE /me` requires the password and erases the account.
+2. Enroll the desktop. The response includes `id`, `token`, `expires`, `label` and `permissions`. The device requests a socket ticket and acknowledges its first snapshot before becoming available. `PATCH /devices/{id}` accepts a member's label and reduced permissions, or a device's new permissions with its exact `previousPermissions`. A type withdrawn from a grant must be granted again explicitly. `DELETE /devices/{id}` removes a device.
+3. Choose a subset of the device's available interaction types. Create a link with `POST /links`. A PIN, when supplied, is a string of 4–10 decimal digits. The following example authorizes a message on a synthetic device for one hour.
+
+```json
+{
+  "deviceId": "11111111111111111111111111111111",
+  "label": "Coffee break",
+  "permissions": ["message"],
+  "expiresIn": 3600,
+  "singleUse": true
+}
+```
+
+4. The creation response contains `link` and a one-time display of `url`. Share it through a trusted channel. Remove the fragment with history replacement before routing and exchange only the fragment value, without `#`, in `POST /guest/access` as `token`. If the response is `pin_required`, ask the visitor for the PIN and retry through the same endpoint. Keep the PIN out of the URL.
+5. The visitor receives an anonymous `sessionId`, `token` and `expiresAt`. Read `GET /guest/session` and subscribe with a fresh ticket. Respect `online`, `permissions`, `used` and the session deadline. The server authorizes each request again.
+6. Send a request using `POST /requests`. A member must include an active `grantId`. A guest must omit it. Here is a guest example with a synthetic submission ID.
+
+```json
+{
+  "kind": "message",
+  "config": { "text": "Coffee together?" },
+  "duration": 25,
+  "requestId": "22222222222222222222222222222222"
+}
+```
+
+7. HTTP 201 returns a request summary in `requested` state. A single-use capability is consumed on this first authorized submission, including a subsequent decline. The guest can still observe or cancel that request. A rejected submission such as an out-of-scope type cannot consume it.
+8. The desktop validates authority, configuration, local policy and deadlines. It presents an invitation. Only after an explicit local decision may it submit `accept` then `start` to `POST /requests/{id}/decision`. Both commands require the exact current `generation`. The device waits for the server to confirm execution. On completion include the permitted `result` object. A local `decline` rejects a pending request and `cancel` dismisses an active one.
+9. `POST /requests/{id}/cancel` accepts `{}` from an authorized sender, recipient, scoped guest or device. `DELETE /guest/session` ends the caller's visit. The owner can inspect `GET /links/{id}/visits`, end one visit with `DELETE /guest-sessions/{id}`, disable the link with `PATCH /links/{id}` and `{"enabled":false}` or revoke it permanently with `DELETE /links/{id}`. All terminated visits require fresh authorization.
+
+Links last 60 seconds to 30 days, capped by device validity. A visit ends no later than 30 minutes after exchange. Reusable links allow 1–30 visitors, 1–20 requests per minute and 1–3 concurrent requests. For one use all limits equal one. Owners may have up to 50 current links. `GET /links` returns up to 200 rows with current links first. Visits list at most 100 records. A guest sees at most 15 of their own requests. The server permits three outstanding invitations per recipient across all sources.
+
+## Interaction catalog and results
+
+Use the [catalog](../contracts/catalog.v1.json) for exact field lengths, number ranges, selectable values, localized descriptions and examples. Unknown configurations are denied. A `complete` decision requires `result` even when empty. No other decision accepts that field.
+
+| Kind | Configuration | Seconds | Completion data |
+| --- | --- | --- | --- |
+| `message` | text | 5–120 | `{}` |
+| `overlay` | text, tone | 3–30 | `{}` |
+| `sound` | approved clip | 2–10 | `{}` after successful playback |
+| `reaction` | symbol | 3–15 | `{}` |
+| `typing` | phrase | 10–180 | `{}` after a local match |
+| `countdown` | label | 5–600 | `{}` |
+| `quiz` | question, options, answer | 10–180 | Zero-based `index`. Server adds `correct`. |
+| `click` | target | 5–120 | `count` must equal target. |
+| `choice` | question, options | 10–300 | Zero-based `index` |
+| `task` | text | 15–1,800 | `{}` on voluntary completion |
+| `points` | amount, label | 5–120 | `{}`. Server credits the approved amount and adds `awarded`. |
+| `random` | pool of 2–4 distinct eligible kinds | 5 | Server resolves a concrete kind, uses its localized example and marks `randomized`. |
+| `focus` | label | 30–3,600 | `{}` |
+
+Random selection requires both `random` and every member of the requested pool. Only messages, overlays, sounds and reactions qualify. Options are distinct and quiz answers must refer to an existing option. Typed input never leaves the desktop. Each terminal transition removes the active configuration. `GET /activity` returns up to 100 scoped summaries and 100 audit records. Results, generated IDs and timestamps remain subject to the retention policy.
+
+## Safety and sharing
+
+Send `{"action":"emergency_stop"}` to `POST /safety` as a member or device. This pauses incoming and outgoing work, cancels requests and runs, and suspends links and guest sessions. `pause` and `suspend_links` are also independent actions. To relax a restriction send `resume` or `enable_links` and the `safetyRevision` the person saw. A 409 requires a refresh and a fresh decision. Stopped work cannot restart through this endpoint. Local desktop stop takes effect without a network response.
+
+Use `POST /connections` with a handle and `PATCH /connections/{id}` with `accept` for the response. Acceptance permits presence visibility. A recipient uses `PUT /connections/{id}/permission` for one device, scope, expiry and optional `allowFlows`. Replacing a grant retires the old ID and cancels work. Withdraw with `DELETE /permissions/{id}`. Removing a connection ends both directions. `POST /blocks` takes a handle and `DELETE /blocks/{id}` takes the blocked user's ID. A block cannot identify anonymous visitors who have a separate capability.
+
+`GET /connections` includes the caller's contacts, grants, blocks and private groups. Use `POST /groups` or `PUT /groups/{id}` with a label and 1–5 connection IDs. A group request supplies one valid `grantId` per current friend in `grantIds` at `POST /groups/{id}/requests`. The service validates the full audience under lock and commits all or none of the invitations. Each person still decides independently.
+
+## Flows and rewards
+
+* Validate a wrapped `definition` with `POST /flows/validate`. See the [schema](../contracts/flow.v1.schema.json) and [examples](../contracts/examples). One reachable trigger, 3–24 nodes, 1–12 actions, no cycles, a two-hour execution ceiling and a 32 KiB normalized definition limit apply. Conditions use a prior quiz or choice result. Graphs cannot access arbitrary data or execute scripts.
+* Save a label and definition with `POST /flows`. Use `GET /flows/{id}` for editing, then `PUT /flows/{id}` with the returned `revision`. Start with `POST /flows/{id}/run` using revision, grantId and requestId. Only a friend with a live automation grant can start one. Each run uses an immutable snapshot. The first future manual task on the exact grant and generation can trigger an armed scenario within ten minutes.
+* Both participants can inspect `GET /flow-runs`, read `GET /flow-runs/{id}` or stop with `POST /flow-runs/{id}/stop`. `armed` is the task trigger state, `waiting` indicates an outstanding request and `wakeAt` is the scheduler's next check. A receiver sees no private definition. Either participant can stop during a delay. An active definition cannot be deleted.
+* Reward participation begins disabled. The member controls it in the profile. `POST /rewards/points` records 1–100 personal points with a label and requestId. Save private definitions at `/rewards`. Updates and claims use the displayed `version`. Claims also require a new requestId. A redemption spends the stated cost. A one-time achievement uses lifetime earnings and posts a zero entry.
+* `GET /rewards` supplies totals, definitions and the first ledger page. Request `GET /rewards/transactions?before=…` with the exact string from `next` until null. Pages contain up to 50 entries. Participation can be withdrawn without losing history.
+
+## Errors and recovery
+
+Application failures use `{"error":"permission_denied","field":null}` or another stable code. An intermediary may return a non-JSON failure. Treat that as unconfirmed. Stop locally first when safety is at stake.
+
+| Status | Typical meaning and client action |
+| --- | --- |
+| 400, 413, 415, 422 | Repair invalid JSON, size, media type, fields or scenario structure. |
+| 401 | End invalid sessions. On exchange only, handle `pin_required` or `invalid_pin`. |
+| 403, 404 | No authority, blocked, hidden or unavailable resource. Never infer ownership from an ID. |
+| 409 | Conflict, stale revision, busy or offline device, visitor limit or duplicate request. Refresh state before any new decision. |
+| 410 | Expired, revoked or consumed authority. Close obsolete controls and discard guest credentials. |
+| 429 | Respect `Retry-After` when present. Rate and concurrency caps are cumulative. |
+| 503 or transport error | Recover with a fresh snapshot. Never queue actions for execution on reconnect. |
+
+Replay checks apply while the corresponding submission records exist. A timeout does not imply failure. Inspect state instead of resubmitting an interaction, claim or launch. Use the same ID only to identify the original submission. A new ID represents a fresh intentional action.
+
+Regenerate both schemas with `node scripts/flow-schema.mjs` then `node scripts/openapi.mjs`. The server tests compare all routes and permitted principals, validate both locales of every example, and check successful request and response bodies for all operations against the generated schemas. The checks use synthetic data in memory and report schema locations without logging credentials.

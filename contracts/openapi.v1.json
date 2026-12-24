@@ -1,0 +1,6043 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Interaction Platform API",
+    "version": "1.0.0",
+    "description": "Same-origin JSON API. Authenticated credentials are alternatives. Supplied origins must match the configured origin. All mutations require X-Interaction-Client and an object body, including DELETE. The body limit is 65,536 bytes. Never put secrets in paths or queries. See docs/API.md and docs/REALTIME_PROTOCOL.md."
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "Service"
+        ],
+        "operationId": "health",
+        "summary": "Check SQL and Redis connectivity",
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/auth/session": {
+      "get": {
+        "tags": [
+          "Accounts"
+        ],
+        "operationId": "getSession",
+        "summary": "Read the current browser profile or null",
+        "security": [
+          {},
+          {
+            "member": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/auth/register": {
+      "post": {
+        "tags": [
+          "Accounts"
+        ],
+        "operationId": "register",
+        "summary": "Create an account and sign in",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Register"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserSessionIssued"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "Set or clear ip_session for /api/v1.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": [
+          "Accounts"
+        ],
+        "operationId": "login",
+        "summary": "Start a browser session",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Login"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserSessionIssued"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "Set or clear ip_session for /api/v1.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "Accounts"
+        ],
+        "operationId": "logout",
+        "summary": "End the current browser session",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdReceipt"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "Set or clear ip_session for /api/v1.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/me": {
+      "get": {
+        "tags": [
+          "Accounts"
+        ],
+        "operationId": "getProfile",
+        "summary": "Read the profile, safety state, sessions and devices",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Member"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Accounts"
+        ],
+        "operationId": "editProfile",
+        "summary": "Update display preferences and reward participation",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditProfile"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Member"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Accounts"
+        ],
+        "operationId": "deleteAccount",
+        "summary": "Confirm the password and erase the account",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteAccount"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deleted"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "Set or clear ip_session for /api/v1.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/sessions/{id}": {
+      "delete": {
+        "tags": [
+          "Accounts"
+        ],
+        "operationId": "revokeSession",
+        "summary": "Revoke an owned browser session",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdReceipt"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/devices/enroll": {
+      "post": {
+        "tags": [
+          "Desktop"
+        ],
+        "operationId": "enroll",
+        "summary": "Enroll a named desktop with account credentials",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Enroll"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Enrollment"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/devices/{id}": {
+      "patch": {
+        "tags": [
+          "Desktop"
+        ],
+        "operationId": "editDevice",
+        "summary": "Change the local policy or reduce it from a browser",
+        "security": [
+          {
+            "member": []
+          },
+          {
+            "device": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdReceipt"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Desktop"
+        ],
+        "operationId": "removeDevice",
+        "summary": "Remove an owned device or disconnect this device",
+        "security": [
+          {
+            "member": []
+          },
+          {
+            "device": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdReceipt"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/safety": {
+      "post": {
+        "tags": [
+          "Safety"
+        ],
+        "operationId": "safety",
+        "summary": "Pause, resume, control links or stop immediately",
+        "description": "Only resume and enable_links require the displayed safetyRevision. An emergency pauses interactions and suspends links.",
+        "security": [
+          {
+            "member": []
+          },
+          {
+            "device": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SafetyCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Safety"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/connections": {
+      "get": {
+        "tags": [
+          "People"
+        ],
+        "operationId": "connections",
+        "summary": "Read contacts, directional grants, blocks and groups",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Directory"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "People"
+        ],
+        "operationId": "invite",
+        "summary": "Invite by exact handle",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactByHandle"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdReceipt"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/connections/{id}": {
+      "patch": {
+        "tags": [
+          "People"
+        ],
+        "operationId": "respond",
+        "summary": "Accept or reject an incoming invitation",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Respond"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdReceipt"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "People"
+        ],
+        "operationId": "removeContact",
+        "summary": "End a connection or withdraw an invitation",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdReceipt"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/connections/{id}/permission": {
+      "put": {
+        "tags": [
+          "People"
+        ],
+        "operationId": "grant",
+        "summary": "Replace a friend’s permission for a single owned device",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditGrant"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimedReceipt"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/permissions/{id}": {
+      "delete": {
+        "tags": [
+          "People"
+        ],
+        "operationId": "revokeGrant",
+        "summary": "Withdraw a grant",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdReceipt"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/blocks": {
+      "post": {
+        "tags": [
+          "Safety"
+        ],
+        "operationId": "block",
+        "summary": "Block a handle and end associated grants",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactByHandle"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdReceipt"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/blocks/{id}": {
+      "delete": {
+        "tags": [
+          "Safety"
+        ],
+        "operationId": "unblock",
+        "summary": "Remove a block without restoring access",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdReceipt"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/groups": {
+      "post": {
+        "tags": [
+          "Groups"
+        ],
+        "operationId": "createGroup",
+        "summary": "Create a private group of friends",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditGroup"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdReceipt"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/groups/{id}": {
+      "put": {
+        "tags": [
+          "Groups"
+        ],
+        "operationId": "editGroup",
+        "summary": "Replace the group name and membership",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditGroup"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdReceipt"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Groups"
+        ],
+        "operationId": "deleteGroup",
+        "summary": "Delete a private group",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdReceipt"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/groups/{id}/requests": {
+      "post": {
+        "tags": [
+          "Groups"
+        ],
+        "operationId": "sendGroup",
+        "summary": "Submit one request per friend atomically",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendGroup"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupReceipt"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/links": {
+      "get": {
+        "tags": [
+          "Open Links"
+        ],
+        "operationId": "listLinks",
+        "summary": "List current and previous links without secrets",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenLinks"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Open Links"
+        ],
+        "operationId": "createLink",
+        "summary": "Create a scoped capability and reveal its URL once",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewOpenLink"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenLinkIssued"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/links/{id}": {
+      "patch": {
+        "tags": [
+          "Open Links"
+        ],
+        "operationId": "switchLink",
+        "summary": "Enable or disable a link and end disabled visits",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnableLink"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenLink"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Open Links"
+        ],
+        "operationId": "revokeLink",
+        "summary": "Permanently revoke the capability and end visits",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenLink"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/links/{id}/visits": {
+      "get": {
+        "tags": [
+          "Open Links"
+        ],
+        "operationId": "visits",
+        "summary": "Review anonymous access history",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Visits"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/guest-sessions/{id}": {
+      "delete": {
+        "tags": [
+          "Open Links"
+        ],
+        "operationId": "endVisit",
+        "summary": "End one guest session",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdReceipt"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/guest/access": {
+      "post": {
+        "tags": [
+          "Guests"
+        ],
+        "operationId": "exchange",
+        "summary": "Exchange the fragment token and optional PIN for guest access",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Exchange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestIssued"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/guest/session": {
+      "get": {
+        "tags": [
+          "Guests"
+        ],
+        "operationId": "guestSession",
+        "summary": "Read effective capabilities and the current guest’s own history",
+        "security": [
+          {
+            "guest": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestPanel"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Guests"
+        ],
+        "operationId": "leaveGuest",
+        "summary": "Leave the current anonymous session",
+        "security": [
+          {
+            "guest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdReceipt"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/requests": {
+      "post": {
+        "tags": [
+          "Interactions"
+        ],
+        "operationId": "sendRequest",
+        "summary": "Submit an invitation for local approval",
+        "security": [
+          {
+            "member": []
+          },
+          {
+            "guest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestStatus"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/requests/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Interactions"
+        ],
+        "operationId": "cancelRequest",
+        "summary": "Withdraw an authorized request",
+        "security": [
+          {
+            "member": []
+          },
+          {
+            "device": []
+          },
+          {
+            "guest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestStatus"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/requests/{id}/decision": {
+      "post": {
+        "tags": [
+          "Interactions"
+        ],
+        "operationId": "decide",
+        "summary": "Apply a decision from the receiving desktop",
+        "description": "The generation must match the current socket. Include result only for complete. Submit a zero-based index for choice or quiz, the exact target count for click and an empty object for other modules.",
+        "security": [
+          {
+            "device": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestStatus"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/flows": {
+      "get": {
+        "tags": [
+          "Flows"
+        ],
+        "operationId": "flows",
+        "summary": "List my saved flows",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Flows"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Flows"
+        ],
+        "operationId": "createFlow",
+        "summary": "Validate and save a new definition",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewFlow"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Flow"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/flows/validate": {
+      "post": {
+        "tags": [
+          "Flows"
+        ],
+        "operationId": "validateFlow",
+        "summary": "Check structure, budgets and required permissions",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValidateFlow"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Validation"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/flows/{id}": {
+      "get": {
+        "tags": [
+          "Flows"
+        ],
+        "operationId": "getFlow",
+        "summary": "Read an owned flow definition",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Flow"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Flows"
+        ],
+        "operationId": "editFlow",
+        "summary": "Replace a definition at a known revision",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditFlow"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Flow"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Flows"
+        ],
+        "operationId": "deleteFlow",
+        "summary": "Delete an inactive flow and its history",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdReceipt"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/flows/{id}/run": {
+      "post": {
+        "tags": [
+          "Flows"
+        ],
+        "operationId": "launch",
+        "summary": "Start or arm a validated flow with a scoped grant",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Launch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimedReceipt"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/flow-runs": {
+      "get": {
+        "tags": [
+          "Flows"
+        ],
+        "operationId": "runs",
+        "summary": "Read recent runs as sender or receiver",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Runs"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/flow-runs/{id}": {
+      "get": {
+        "tags": [
+          "Flows"
+        ],
+        "operationId": "runDetails",
+        "summary": "Read scoped events and the run state",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/flow-runs/{id}/stop": {
+      "post": {
+        "tags": [
+          "Flows"
+        ],
+        "operationId": "stopRun",
+        "summary": "Stop a run as either participant",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/rewards": {
+      "get": {
+        "tags": [
+          "Rewards"
+        ],
+        "operationId": "rewards",
+        "summary": "Read private rewards, totals and the latest ledger page",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rewards"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Rewards"
+        ],
+        "operationId": "createReward",
+        "summary": "Create a private reward or achievement",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewReward"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reward"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/rewards/transactions": {
+      "get": {
+        "tags": [
+          "Rewards"
+        ],
+        "operationId": "ledger",
+        "summary": "Page through the private ledger",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tab"
+          },
+          {
+            "$ref": "#/components/parameters/before"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ledger"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/rewards/{id}": {
+      "put": {
+        "tags": [
+          "Rewards"
+        ],
+        "operationId": "editReward",
+        "summary": "Update an unclaimed definition at a known version",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditReward"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reward"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Rewards"
+        ],
+        "operationId": "deleteReward",
+        "summary": "Remove a definition without erasing its ledger entries",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdReceipt"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/rewards/{id}/claim": {
+      "post": {
+        "tags": [
+          "Rewards"
+        ],
+        "operationId": "claim",
+        "summary": "Redeem points or claim a one-time achievement",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Claim"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Totals"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/rewards/points": {
+      "post": {
+        "tags": [
+          "Rewards"
+        ],
+        "operationId": "addPoints",
+        "summary": "Record a personal positive award",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddPoints"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Totals"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/activity": {
+      "get": {
+        "tags": [
+          "Interactions"
+        ],
+        "operationId": "activity",
+        "summary": "Read recent incoming and outgoing statuses and audit events",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Activity"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/socket/ticket": {
+      "post": {
+        "tags": [
+          "Service"
+        ],
+        "operationId": "ticket",
+        "summary": "Issue a fifteen-second, one-use socket ticket",
+        "security": [
+          {
+            "member": []
+          },
+          {
+            "device": []
+          },
+          {
+            "guest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ticket"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "member": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "ip_session",
+        "description": "Seven-day HttpOnly SameSite Strict browser session. Secure in production."
+      },
+      "device": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "opaque",
+        "description": "A device token from password enrollment. It authorizes only this desktop."
+      },
+      "guest": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "opaque",
+        "description": "A temporary guest credential from POST /guest/access. The link fragment cannot be used as a bearer."
+      }
+    },
+    "parameters": {
+      "id": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/Id"
+        }
+      },
+      "client": {
+        "name": "X-Interaction-Client",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "const": "1"
+        }
+      },
+      "tab": {
+        "name": "X-Interaction-Session",
+        "in": "header",
+        "required": false,
+        "schema": {
+          "$ref": "#/components/schemas/Id"
+        },
+        "description": "Browser tab consistency check. Send the sessionId displayed by this tab to prevent account substitution."
+      },
+      "before": {
+        "name": "before",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,18}$"
+        },
+        "description": "Exclusive next cursor returned by the previous ledger page. Keep it a string."
+      }
+    },
+    "responses": {
+      "Error": {
+        "description": "Application error. Retain the stable error code and optional field name only.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Throttled": {
+        "description": "Request rate exceeded. Observe Retry-After when supplied. Never replay a sensitive action automatically.",
+        "headers": {
+          "Retry-After": {
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "Seconds until the window renews."
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Id": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{32}$",
+        "description": "Opaque identifier, never a credential."
+      },
+      "IdReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "RequestId": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{32}$",
+        "description": "Generate a fresh 128-bit random value for each intentional submission. Reuse is rejected."
+      },
+      "Revision": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      },
+      "Timestamp": {
+        "type": "integer",
+        "minimum": 0,
+        "format": "int64",
+        "description": "Unix time in seconds, UTC."
+      },
+      "Empty": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": []
+      },
+      "Problem": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string",
+            "minLength": 1
+          },
+          "field": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "error",
+          "field"
+        ]
+      },
+      "Handle": {
+        "type": "string",
+        "pattern": "^[a-zA-Z0-9_]{3,32}$"
+      },
+      "Label": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 60
+      },
+      "Kind": {
+        "type": "string",
+        "enum": [
+          "message",
+          "overlay",
+          "sound",
+          "reaction",
+          "typing",
+          "countdown",
+          "quiz",
+          "click",
+          "choice",
+          "task",
+          "points",
+          "random",
+          "focus"
+        ]
+      },
+      "DeviceScope": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/Kind"
+        },
+        "minItems": 0,
+        "maxItems": 13,
+        "uniqueItems": true
+      },
+      "GrantedScope": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/Kind"
+        },
+        "minItems": 1,
+        "maxItems": 13,
+        "uniqueItems": true
+      },
+      "BrowserSessionIssued": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expiresAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        },
+        "required": [
+          "expiresAt"
+        ]
+      },
+      "Device": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "label": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "expiresAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/DeviceScope"
+          },
+          "lastSeen": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "online": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "createdAt",
+          "expiresAt",
+          "permissions",
+          "lastSeen",
+          "online"
+        ]
+      },
+      "BrowserSession": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "label": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "expiresAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "createdAt",
+          "expiresAt"
+        ]
+      },
+      "Member": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "handle": {
+            "$ref": "#/components/schemas/Handle"
+          },
+          "displayName": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "locale": {
+            "type": "string",
+            "enum": [
+              "en",
+              "pl"
+            ]
+          },
+          "rewardsEnabled": {
+            "type": "boolean"
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "linksSuspended": {
+            "type": "boolean"
+          },
+          "safetyRevision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sessionId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Device"
+            },
+            "minItems": 0
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowserSession"
+            },
+            "minItems": 0
+          }
+        },
+        "required": [
+          "id",
+          "handle",
+          "displayName",
+          "locale",
+          "rewardsEnabled",
+          "paused",
+          "linksSuspended",
+          "safetyRevision",
+          "sessionId",
+          "devices",
+          "sessions"
+        ]
+      },
+      "SessionStatus": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "member": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Member"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "member"
+        ]
+      },
+      "Register": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "handle": {
+            "$ref": "#/components/schemas/Handle"
+          },
+          "displayName": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 12,
+            "maxLength": 128,
+            "format": "password",
+            "writeOnly": true
+          },
+          "locale": {
+            "type": "string",
+            "enum": [
+              "en",
+              "pl"
+            ]
+          }
+        },
+        "required": [
+          "handle",
+          "displayName",
+          "password"
+        ]
+      },
+      "Login": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "handle": {
+            "$ref": "#/components/schemas/Handle"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "format": "password",
+            "writeOnly": true
+          },
+          "label": {
+            "$ref": "#/components/schemas/Label"
+          }
+        },
+        "required": [
+          "handle",
+          "password"
+        ]
+      },
+      "EditProfile": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "displayName": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "locale": {
+            "type": "string",
+            "enum": [
+              "en",
+              "pl"
+            ]
+          },
+          "rewardsEnabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "displayName",
+          "locale",
+          "rewardsEnabled"
+        ]
+      },
+      "DeleteAccount": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "format": "password",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "password"
+        ]
+      },
+      "Enroll": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "handle": {
+            "$ref": "#/components/schemas/Handle"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "format": "password",
+            "writeOnly": true
+          },
+          "label": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/DeviceScope"
+          }
+        },
+        "required": [
+          "handle",
+          "password",
+          "label",
+          "permissions"
+        ]
+      },
+      "Enrollment": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "label": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/DeviceScope"
+          },
+          "expires": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "token": {
+            "type": "string",
+            "pattern": "^d_[A-Za-z0-9_-]{43}$",
+            "description": "Secret. Never log this value."
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "permissions",
+          "expires",
+          "token"
+        ]
+      },
+      "DeviceEdit": {
+        "oneOf": [
+          {
+            "description": "Member. Rename or reduce only.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "$ref": "#/components/schemas/Label"
+              },
+              "permissions": {
+                "$ref": "#/components/schemas/DeviceScope"
+              }
+            },
+            "required": [
+              "label",
+              "permissions"
+            ]
+          },
+          {
+            "description": "Enrolled device. Supply the exact last policy in its original order.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "permissions": {
+                "$ref": "#/components/schemas/DeviceScope"
+              },
+              "previousPermissions": {
+                "$ref": "#/components/schemas/DeviceScope"
+              }
+            },
+            "required": [
+              "permissions",
+              "previousPermissions"
+            ]
+          }
+        ]
+      },
+      "Safety": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "paused": {
+            "type": "boolean"
+          },
+          "linksSuspended": {
+            "type": "boolean"
+          },
+          "safetyRevision": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "paused",
+          "linksSuspended",
+          "safetyRevision"
+        ]
+      },
+      "SafetyCommand": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "pause",
+                  "suspend_links",
+                  "emergency_stop"
+                ]
+              }
+            },
+            "required": [
+              "action"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "resume",
+                  "enable_links"
+                ]
+              },
+              "safetyRevision": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "action",
+              "safetyRevision"
+            ]
+          }
+        ]
+      },
+      "Grant": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "deviceId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "label": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "send",
+              "receive"
+            ]
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/GrantedScope"
+          },
+          "allowed": {
+            "$ref": "#/components/schemas/DeviceScope"
+          },
+          "allowFlows": {
+            "type": "boolean"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "expiresAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        },
+        "required": [
+          "id",
+          "deviceId",
+          "label",
+          "direction",
+          "permissions",
+          "allowed",
+          "allowFlows",
+          "available",
+          "expiresAt"
+        ]
+      },
+      "Connection": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "handle": {
+            "$ref": "#/components/schemas/Handle"
+          },
+          "displayName": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "sent",
+              "received",
+              "friends"
+            ]
+          },
+          "online": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "grants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Grant"
+            },
+            "minItems": 0
+          }
+        },
+        "required": [
+          "id",
+          "handle",
+          "displayName",
+          "status",
+          "online",
+          "createdAt",
+          "grants"
+        ]
+      },
+      "Group": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "label": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "connectionIds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "minItems": 0,
+            "maxItems": 5,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "connectionIds"
+        ]
+      },
+      "Directory": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "connections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Connection"
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "blocked": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "$ref": "#/components/schemas/Id"
+                },
+                "handle": {
+                  "$ref": "#/components/schemas/Handle"
+                }
+              },
+              "required": [
+                "id",
+                "handle"
+              ]
+            },
+            "minItems": 0
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Group"
+            },
+            "minItems": 0,
+            "maxItems": 30
+          }
+        },
+        "required": [
+          "connections",
+          "blocked",
+          "groups"
+        ]
+      },
+      "ContactByHandle": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "handle": {
+            "$ref": "#/components/schemas/Handle"
+          }
+        },
+        "required": [
+          "handle"
+        ]
+      },
+      "EditGroup": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "connectionIds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "minItems": 1,
+            "maxItems": 5,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "label",
+          "connectionIds"
+        ]
+      },
+      "EditGrant": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "deviceId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/GrantedScope"
+          },
+          "expiresIn": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 2592000,
+            "description": "In seconds. The credential of the target device may expire earlier."
+          },
+          "allowFlows": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "deviceId",
+          "permissions",
+          "expiresIn"
+        ]
+      },
+      "TimedReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "expiresAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        },
+        "required": [
+          "id",
+          "expiresAt"
+        ]
+      },
+      "OpenLink": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "label": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "deviceId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/GrantedScope"
+          },
+          "singleUse": {
+            "type": "boolean"
+          },
+          "pinProtected": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "disabled",
+              "expired",
+              "used",
+              "revoked"
+            ]
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "expiresAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "maxGuests": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30
+          },
+          "maxRequests": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "maxConcurrent": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3
+          },
+          "activeGuests": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 30
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "deviceId",
+          "permissions",
+          "singleUse",
+          "pinProtected",
+          "state",
+          "createdAt",
+          "expiresAt",
+          "maxGuests",
+          "maxRequests",
+          "maxConcurrent",
+          "activeGuests"
+        ]
+      },
+      "NewOpenLink": {
+        "description": "One use by default. In single-use mode all three limits are one. maxRequests counts requests per minute.",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "deviceId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "label": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/GrantedScope"
+          },
+          "expiresIn": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 2592000,
+            "description": "In seconds. The credential of the target device may expire earlier."
+          },
+          "pin": {
+            "type": "string",
+            "pattern": "^[0-9]{4,10}$",
+            "format": "password",
+            "writeOnly": true
+          },
+          "singleUse": {
+            "type": "boolean",
+            "default": true
+          },
+          "maxGuests": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30,
+            "default": 5
+          },
+          "maxRequests": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20,
+            "default": 5
+          },
+          "maxConcurrent": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3,
+            "default": 1
+          }
+        },
+        "required": [
+          "deviceId",
+          "label",
+          "permissions",
+          "expiresIn"
+        ]
+      },
+      "OpenLinkIssued": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "link": {
+            "$ref": "#/components/schemas/OpenLink"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "This is the only copy of the complete URL. Keep its fragment private."
+          }
+        },
+        "required": [
+          "link",
+          "url"
+        ]
+      },
+      "OpenLinks": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpenLink"
+            },
+            "minItems": 0,
+            "maxItems": 200
+          }
+        },
+        "required": [
+          "links"
+        ]
+      },
+      "Visits": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "visits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "$ref": "#/components/schemas/Id"
+                },
+                "createdAt": {
+                  "$ref": "#/components/schemas/Timestamp"
+                },
+                "expiresAt": {
+                  "$ref": "#/components/schemas/Timestamp"
+                },
+                "revokedAt": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Timestamp"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "requestCount": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "id",
+                "createdAt",
+                "expiresAt",
+                "revokedAt",
+                "requestCount"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "visits"
+        ]
+      },
+      "Exchange": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "type": "string",
+            "pattern": "^l_[A-Za-z0-9_-]{43}$",
+            "description": "Secret. Never log this value."
+          },
+          "pin": {
+            "type": "string",
+            "pattern": "^[0-9]{4,10}$",
+            "format": "password",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "GuestIssued": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "type": "string",
+            "pattern": "^g_[A-Za-z0-9_-]{43}$",
+            "description": "Secret. Never log this value."
+          },
+          "sessionId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "expiresAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        },
+        "required": [
+          "token",
+          "sessionId",
+          "expiresAt"
+        ]
+      },
+      "InteractionFields": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "message"
+              },
+              "duration": {
+                "type": "integer",
+                "minimum": 5,
+                "maximum": 120
+              },
+              "config": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "text"
+                ],
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 280
+                  }
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "duration",
+              "config"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "overlay"
+              },
+              "duration": {
+                "type": "integer",
+                "minimum": 3,
+                "maximum": 30
+              },
+              "config": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "text",
+                  "tone"
+                ],
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "tone": {
+                    "enum": [
+                      "sky",
+                      "mint",
+                      "sunset"
+                    ]
+                  }
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "duration",
+              "config"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "sound"
+              },
+              "duration": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 10
+              },
+              "config": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "clip"
+                ],
+                "properties": {
+                  "clip": {
+                    "enum": [
+                      "chime",
+                      "bell",
+                      "pop"
+                    ]
+                  }
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "duration",
+              "config"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "reaction"
+              },
+              "duration": {
+                "type": "integer",
+                "minimum": 3,
+                "maximum": 15
+              },
+              "config": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "symbol"
+                ],
+                "properties": {
+                  "symbol": {
+                    "enum": [
+                      "heart",
+                      "star",
+                      "clap",
+                      "sparkles"
+                    ]
+                  }
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "duration",
+              "config"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "typing"
+              },
+              "duration": {
+                "type": "integer",
+                "minimum": 10,
+                "maximum": 180
+              },
+              "config": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "phrase"
+                ],
+                "properties": {
+                  "phrase": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "duration",
+              "config"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "countdown"
+              },
+              "duration": {
+                "type": "integer",
+                "minimum": 5,
+                "maximum": 600
+              },
+              "config": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "label"
+                ],
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "duration",
+              "config"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "quiz"
+              },
+              "duration": {
+                "type": "integer",
+                "minimum": 10,
+                "maximum": 180
+              },
+              "config": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "question",
+                  "options",
+                  "answer"
+                ],
+                "properties": {
+                  "question": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 180
+                  },
+                  "options": {
+                    "type": "array",
+                    "uniqueItems": true,
+                    "minItems": 2,
+                    "maxItems": 5,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 60
+                    }
+                  },
+                  "answer": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4
+                  }
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "duration",
+              "config"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "click"
+              },
+              "duration": {
+                "type": "integer",
+                "minimum": 5,
+                "maximum": 120
+              },
+              "config": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "target"
+                ],
+                "properties": {
+                  "target": {
+                    "type": "integer",
+                    "minimum": 2,
+                    "maximum": 50
+                  }
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "duration",
+              "config"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "choice"
+              },
+              "duration": {
+                "type": "integer",
+                "minimum": 10,
+                "maximum": 300
+              },
+              "config": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "question",
+                  "options"
+                ],
+                "properties": {
+                  "question": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 180
+                  },
+                  "options": {
+                    "type": "array",
+                    "uniqueItems": true,
+                    "minItems": 2,
+                    "maxItems": 5,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 60
+                    }
+                  }
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "duration",
+              "config"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "task"
+              },
+              "duration": {
+                "type": "integer",
+                "minimum": 15,
+                "maximum": 1800
+              },
+              "config": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "text"
+                ],
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "duration",
+              "config"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "points"
+              },
+              "duration": {
+                "type": "integer",
+                "minimum": 5,
+                "maximum": 120
+              },
+              "config": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "amount",
+                  "label"
+                ],
+                "properties": {
+                  "amount": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "duration",
+              "config"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "random"
+              },
+              "duration": {
+                "type": "integer",
+                "minimum": 5,
+                "maximum": 5
+              },
+              "config": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "pool"
+                ],
+                "properties": {
+                  "pool": {
+                    "type": "array",
+                    "uniqueItems": true,
+                    "minItems": 2,
+                    "maxItems": 4,
+                    "items": {
+                      "enum": [
+                        "reaction",
+                        "overlay",
+                        "message",
+                        "sound"
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "duration",
+              "config"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "focus"
+              },
+              "duration": {
+                "type": "integer",
+                "minimum": 30,
+                "maximum": 3600
+              },
+              "config": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "label"
+                ],
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "duration",
+              "config"
+            ]
+          }
+        ]
+      },
+      "Interaction": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "config": {
+            "type": "object"
+          },
+          "duration": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3600
+          }
+        },
+        "required": [
+          "kind",
+          "config",
+          "duration"
+        ],
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/InteractionFields"
+          }
+        ]
+      },
+      "SendRequest": {
+        "description": "Members must include grantId. Guests must omit it. The server derives the target from the live authorization.",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "config": {
+            "type": "object"
+          },
+          "duration": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3600
+          },
+          "requestId": {
+            "$ref": "#/components/schemas/RequestId"
+          },
+          "grantId": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "required": [
+          "kind",
+          "config",
+          "duration",
+          "requestId"
+        ],
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/InteractionFields"
+          }
+        ]
+      },
+      "SendGroup": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "config": {
+            "type": "object"
+          },
+          "duration": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3600
+          },
+          "requestId": {
+            "$ref": "#/components/schemas/RequestId"
+          },
+          "grantIds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "minItems": 1,
+            "maxItems": 5,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "kind",
+          "config",
+          "duration",
+          "requestId",
+          "grantIds"
+        ],
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/InteractionFields"
+          }
+        ]
+      },
+      "DeviceResult": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/Empty"
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4
+              }
+            },
+            "required": [
+              "index"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "count": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 50
+              }
+            },
+            "required": [
+              "count"
+            ]
+          }
+        ]
+      },
+      "Result": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/Empty"
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4
+              }
+            },
+            "required": [
+              "index"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4
+              },
+              "correct": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "index",
+              "correct"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "count": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 50
+              }
+            },
+            "required": [
+              "count"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "awarded": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              }
+            },
+            "required": [
+              "awarded"
+            ]
+          }
+        ]
+      },
+      "RequestStatus": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "randomized": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "requested",
+              "accepted",
+              "executing",
+              "completed",
+              "rejected",
+              "cancelled",
+              "expired"
+            ]
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "updatedAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "deadline": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "result": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Result"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "randomized",
+          "status",
+          "createdAt",
+          "updatedAt",
+          "deadline",
+          "reason",
+          "result"
+        ]
+      },
+      "GroupReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "requests": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "$ref": "#/components/schemas/Id"
+                },
+                "kind": {
+                  "$ref": "#/components/schemas/Kind"
+                },
+                "randomized": {
+                  "type": "boolean"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "requested",
+                    "accepted",
+                    "executing",
+                    "completed",
+                    "rejected",
+                    "cancelled",
+                    "expired"
+                  ]
+                },
+                "createdAt": {
+                  "$ref": "#/components/schemas/Timestamp"
+                },
+                "updatedAt": {
+                  "$ref": "#/components/schemas/Timestamp"
+                },
+                "deadline": {
+                  "$ref": "#/components/schemas/Timestamp"
+                },
+                "reason": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "result": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Result"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "connectionId": {
+                  "$ref": "#/components/schemas/Id"
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "randomized",
+                "status",
+                "createdAt",
+                "updatedAt",
+                "deadline",
+                "reason",
+                "result",
+                "connectionId"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 5
+          }
+        },
+        "required": [
+          "requests"
+        ]
+      },
+      "Decision": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "generation": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "accept",
+                  "start",
+                  "decline",
+                  "cancel"
+                ]
+              }
+            },
+            "required": [
+              "generation",
+              "action"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "generation": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "action": {
+                "const": "complete"
+              },
+              "result": {
+                "$ref": "#/components/schemas/DeviceResult"
+              }
+            },
+            "required": [
+              "generation",
+              "action",
+              "result"
+            ]
+          }
+        ]
+      },
+      "GuestPanel": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "sessionId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/DeviceScope"
+          },
+          "online": {
+            "type": "boolean"
+          },
+          "expiresAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "singleUse": {
+            "type": "boolean"
+          },
+          "used": {
+            "type": "boolean"
+          },
+          "maxRequests": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "maxConcurrent": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequestStatus"
+            },
+            "minItems": 0,
+            "maxItems": 15
+          }
+        },
+        "required": [
+          "sessionId",
+          "permissions",
+          "online",
+          "expiresAt",
+          "singleUse",
+          "used",
+          "maxRequests",
+          "maxConcurrent",
+          "requests"
+        ]
+      },
+      "Activity": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "interactions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "$ref": "#/components/schemas/Id"
+                },
+                "kind": {
+                  "$ref": "#/components/schemas/Kind"
+                },
+                "randomized": {
+                  "type": "boolean"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "requested",
+                    "accepted",
+                    "executing",
+                    "completed",
+                    "rejected",
+                    "cancelled",
+                    "expired"
+                  ]
+                },
+                "createdAt": {
+                  "$ref": "#/components/schemas/Timestamp"
+                },
+                "updatedAt": {
+                  "$ref": "#/components/schemas/Timestamp"
+                },
+                "deadline": {
+                  "$ref": "#/components/schemas/Timestamp"
+                },
+                "reason": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "result": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Result"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "direction": {
+                  "type": "string",
+                  "enum": [
+                    "incoming",
+                    "outgoing"
+                  ]
+                },
+                "peer": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Label"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "linkId": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Id"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "guestId": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Id"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "runId": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Id"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "randomized",
+                "status",
+                "createdAt",
+                "updatedAt",
+                "deadline",
+                "reason",
+                "result",
+                "direction",
+                "peer",
+                "linkId",
+                "guestId",
+                "runId"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "audit": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "event": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "subjectId": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Id"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "occurredAt": {
+                  "$ref": "#/components/schemas/Timestamp"
+                },
+                "context": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "integer"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "event",
+                "subjectId",
+                "occurredAt",
+                "context"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "interactions",
+          "audit"
+        ]
+      },
+      "FlowDefinition": {
+        "title": "Interaction Platform flow v1",
+        "description": "A directed acyclic graph. The service additionally verifies reachability, one trigger, result compatibility, text safety, time and action budgets and current grants.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "nodes"
+        ],
+        "properties": {
+          "version": {
+            "const": 1
+          },
+          "nodes": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 24,
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "x",
+                    "y",
+                    "type",
+                    "event",
+                    "next"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+                    },
+                    "x": {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    "y": {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    "type": {
+                      "const": "trigger"
+                    },
+                    "event": {
+                      "enum": [
+                        "manual",
+                        "task_completed"
+                      ]
+                    },
+                    "next": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "x",
+                    "y",
+                    "type",
+                    "interaction",
+                    "next"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+                    },
+                    "x": {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    "y": {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    "type": {
+                      "const": "action"
+                    },
+                    "interaction": {
+                      "$ref": "#/components/schemas/Interaction"
+                    },
+                    "next": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "x",
+                    "y",
+                    "type",
+                    "seconds",
+                    "next"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+                    },
+                    "x": {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    "y": {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    "type": {
+                      "const": "delay"
+                    },
+                    "seconds": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 600
+                    },
+                    "next": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "x",
+                    "y",
+                    "type",
+                    "min",
+                    "max",
+                    "next"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+                    },
+                    "x": {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    "y": {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    "type": {
+                      "const": "random_delay"
+                    },
+                    "min": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 599
+                    },
+                    "max": {
+                      "type": "integer",
+                      "minimum": 2,
+                      "maximum": 600
+                    },
+                    "next": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "x",
+                    "y",
+                    "type",
+                    "test",
+                    "yes",
+                    "no"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+                    },
+                    "x": {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    "y": {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    "type": {
+                      "const": "condition"
+                    },
+                    "test": {
+                      "const": "quiz_correct"
+                    },
+                    "yes": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+                    },
+                    "no": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "x",
+                    "y",
+                    "type",
+                    "test",
+                    "index",
+                    "yes",
+                    "no"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+                    },
+                    "x": {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    "y": {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    "type": {
+                      "const": "condition"
+                    },
+                    "test": {
+                      "const": "option"
+                    },
+                    "index": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 4
+                    },
+                    "yes": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+                    },
+                    "no": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "x",
+                    "y",
+                    "type"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+                    },
+                    "x": {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    "y": {
+                      "type": "integer",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    "type": {
+                      "const": "end"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "FlowSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "label": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "required": {
+            "$ref": "#/components/schemas/GrantedScope"
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "task_completed"
+            ]
+          },
+          "maxSeconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 7200
+          },
+          "updatedAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "nodeCount": {
+            "type": "integer",
+            "minimum": 3,
+            "maximum": 24
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "revision",
+          "required",
+          "trigger",
+          "maxSeconds",
+          "updatedAt",
+          "nodeCount"
+        ]
+      },
+      "Flows": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "flows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlowSummary"
+            },
+            "minItems": 0,
+            "maxItems": 40
+          }
+        },
+        "required": [
+          "flows"
+        ]
+      },
+      "Flow": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "label": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "required": {
+            "$ref": "#/components/schemas/GrantedScope"
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "task_completed"
+            ]
+          },
+          "maxSeconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 7200
+          },
+          "updatedAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "nodeCount": {
+            "type": "integer",
+            "minimum": 3,
+            "maximum": 24
+          },
+          "definition": {
+            "$ref": "#/components/schemas/FlowDefinition"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "revision",
+          "required",
+          "trigger",
+          "maxSeconds",
+          "updatedAt",
+          "nodeCount",
+          "definition"
+        ]
+      },
+      "ValidateFlow": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "definition": {
+            "$ref": "#/components/schemas/FlowDefinition"
+          }
+        },
+        "required": [
+          "definition"
+        ]
+      },
+      "Validation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "definition": {
+            "$ref": "#/components/schemas/FlowDefinition"
+          },
+          "required": {
+            "$ref": "#/components/schemas/GrantedScope"
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "task_completed"
+            ]
+          },
+          "maxSeconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 7200
+          },
+          "start": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+          }
+        },
+        "required": [
+          "definition",
+          "required",
+          "trigger",
+          "maxSeconds",
+          "start"
+        ]
+      },
+      "NewFlow": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "definition": {
+            "$ref": "#/components/schemas/FlowDefinition"
+          }
+        },
+        "required": [
+          "label",
+          "definition"
+        ]
+      },
+      "EditFlow": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "definition": {
+            "$ref": "#/components/schemas/FlowDefinition"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/Revision"
+          }
+        },
+        "required": [
+          "label",
+          "definition",
+          "revision"
+        ]
+      },
+      "Launch": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "requestId": {
+            "$ref": "#/components/schemas/RequestId"
+          },
+          "grantId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/Revision"
+          }
+        },
+        "required": [
+          "requestId",
+          "grantId",
+          "revision"
+        ]
+      },
+      "Run": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "flowId": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "label": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Label"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "peer": {
+            "$ref": "#/components/schemas/Handle"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "incoming",
+              "outgoing"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "running",
+              "cancelled",
+              "failed",
+              "completed",
+              "expired"
+            ]
+          },
+          "steps": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 24
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "updatedAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "expiresAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "wakeAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "waiting": {
+            "type": "boolean"
+          },
+          "armed": {
+            "type": "boolean"
+          },
+          "nodeId": {
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "flowId",
+          "label",
+          "peer",
+          "direction",
+          "status",
+          "steps",
+          "reason",
+          "createdAt",
+          "updatedAt",
+          "expiresAt",
+          "wakeAt",
+          "waiting",
+          "armed",
+          "nodeId"
+        ]
+      },
+      "Runs": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Run"
+            },
+            "minItems": 0,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "runs"
+        ]
+      },
+      "FlowEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "nodeId": {
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "event": {
+            "type": "string",
+            "enum": [
+              "started",
+              "armed",
+              "task_completed",
+              "action_completed",
+              "requested",
+              "delay",
+              "random_delay",
+              "yes",
+              "no",
+              "completed"
+            ]
+          },
+          "seconds": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 600
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "occurredAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        },
+        "required": [
+          "nodeId",
+          "event",
+          "seconds",
+          "occurredAt"
+        ]
+      },
+      "RunDetails": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "flowId": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "label": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Label"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "peer": {
+            "$ref": "#/components/schemas/Handle"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "incoming",
+              "outgoing"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "running",
+              "cancelled",
+              "failed",
+              "completed",
+              "expired"
+            ]
+          },
+          "steps": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 24
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "updatedAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "expiresAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "wakeAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "waiting": {
+            "type": "boolean"
+          },
+          "armed": {
+            "type": "boolean"
+          },
+          "nodeId": {
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlowEvent"
+            },
+            "minItems": 0
+          }
+        },
+        "required": [
+          "id",
+          "flowId",
+          "label",
+          "peer",
+          "direction",
+          "status",
+          "steps",
+          "reason",
+          "createdAt",
+          "updatedAt",
+          "expiresAt",
+          "wakeAt",
+          "waiting",
+          "armed",
+          "nodeId",
+          "events"
+        ]
+      },
+      "Reward": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "achievement": {
+            "type": "boolean"
+          },
+          "cost": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "claimed": {
+            "type": "boolean"
+          },
+          "version": {
+            "$ref": "#/components/schemas/Revision"
+          }
+        },
+        "required": [
+          "label",
+          "achievement",
+          "cost",
+          "id",
+          "createdAt",
+          "claimed",
+          "version"
+        ]
+      },
+      "NewReward": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "achievement": {
+            "type": "boolean"
+          },
+          "cost": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000
+          }
+        },
+        "required": [
+          "label",
+          "achievement",
+          "cost"
+        ]
+      },
+      "EditReward": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "achievement": {
+            "type": "boolean"
+          },
+          "cost": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "version": {
+            "$ref": "#/components/schemas/Revision"
+          }
+        },
+        "required": [
+          "label",
+          "achievement",
+          "cost",
+          "version"
+        ]
+      },
+      "Claim": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "requestId": {
+            "$ref": "#/components/schemas/RequestId"
+          },
+          "version": {
+            "$ref": "#/components/schemas/Revision"
+          }
+        },
+        "required": [
+          "requestId",
+          "version"
+        ]
+      },
+      "AddPoints": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "requestId": {
+            "$ref": "#/components/schemas/RequestId"
+          },
+          "amount": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "requestId",
+          "amount",
+          "label"
+        ]
+      },
+      "LedgerEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "flow",
+              "interaction",
+              "achievement",
+              "redeem"
+            ]
+          },
+          "points": {
+            "type": "integer",
+            "minimum": -1000000,
+            "maximum": 100
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "points",
+          "label",
+          "createdAt"
+        ]
+      },
+      "Rewards": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "balance": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "earned": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LedgerEntry"
+            },
+            "minItems": 0,
+            "maxItems": 50
+          },
+          "next": {
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,18}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rewards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Reward"
+            },
+            "minItems": 0,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "balance",
+          "earned",
+          "entries",
+          "next",
+          "rewards"
+        ]
+      },
+      "Ledger": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LedgerEntry"
+            },
+            "minItems": 0,
+            "maxItems": 50
+          },
+          "next": {
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,18}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "entries",
+          "next"
+        ]
+      },
+      "Totals": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "balance": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "earned": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "balance",
+          "earned"
+        ]
+      },
+      "Ticket": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ticket": {
+            "type": "string",
+            "pattern": "^t_[A-Za-z0-9_-]{43}$",
+            "description": "Secret. Never log this value."
+          },
+          "expiresIn": {
+            "const": 15
+          },
+          "version": {
+            "const": 1
+          }
+        },
+        "required": [
+          "ticket",
+          "expiresIn",
+          "version"
+        ]
+      },
+      "Health": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "const": 1
+          },
+          "status": {
+            "const": "ready"
+          }
+        },
+        "required": [
+          "version",
+          "status"
+        ]
+      },
+      "Deleted": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "deleted": {
+            "const": true
+          }
+        },
+        "required": [
+          "deleted"
+        ]
+      },
+      "Respond": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "accept": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "accept"
+        ]
+      },
+      "EnableLink": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      }
+    }
+  }
+}

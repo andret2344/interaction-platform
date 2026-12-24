@@ -1,0 +1,328 @@
+import { readFile, writeFile } from 'node:fs/promises'
+
+// The generated OpenAPI document is standalone. Import the shared graph and interaction
+// contracts so that a new module does not require hand-editing every route shape.
+const root = new URL('../contracts/', import.meta.url)
+const read = async name => JSON.parse(await readFile(new URL(name, root), 'utf8'))
+const { interactions } = await read('catalog.v1.json')
+const flow = await read('flow.v1.schema.json')
+const schemas = {}
+const ref = name => ({ $ref: '#/components/schemas/' + name })
+const component = (name, value) => {
+  if (name in schemas) throw new Error('Duplicate schema ' + name)
+  schemas[name] = value
+  return ref(name)
+}
+const str = (minLength = 1, maxLength) => ({ type: 'string', minLength, maxLength })
+const pattern = pattern => ({ type: 'string', pattern })
+const int = (minimum = 0, maximum) => ({ type: 'integer', minimum, maximum })
+const flag = { type: 'boolean' }
+const list = (items, maxItems, minItems = 0) => ({ type: 'array', items, minItems, maxItems })
+const unique = (...args) => ({ ...list(...args), uniqueItems: true })
+const record = (properties, optional = []) => ({
+  type: 'object', additionalProperties: false, properties,
+  required: Object.keys(properties).filter(key => !optional.includes(key)),
+})
+const one = (...oneOf) => ({ oneOf })
+const either = (...values) => ({ type: 'string', enum: values })
+const nullable = schema => one(schema, { type: 'null' })
+const token = prefix => ({ ...pattern('^' + prefix + '_[A-Za-z0-9_-]{43}$'), description: 'Secret. Never log this value.' })
+const id = component('Id', { ...pattern('^[a-f0-9]{32}$'), description: 'Opaque identifier, never a credential.' })
+component('IdReceipt', record({ id }))
+const key = component('RequestId', { ...pattern('^[a-f0-9]{32}$'), description: 'Generate a fresh 128-bit random value for each intentional submission. Reuse is rejected.' })
+const version = component('Revision', pattern('^[a-f0-9]{64}$'))
+const time = component('Timestamp', { ...int(), format: 'int64', description: 'Unix time in seconds, UTC.' })
+const empty = component('Empty', record({}))
+const problem = component('Problem', record({ error: str(), field: nullable(str()) }))
+const handle = component('Handle', pattern('^[a-zA-Z0-9_]{3,32}$'))
+const label = component('Label', str(1, 60))
+const locale = either('en', 'pl')
+const password = { ...str(1, 128), format: 'password', writeOnly: true }
+const pin = { ...pattern('^[0-9]{4,10}$'), format: 'password', writeOnly: true }
+const kind = component('Kind', either(...Object.keys(interactions)))
+const policy = component('DeviceScope', unique(kind, Object.keys(interactions).length))
+const scope = component('GrantedScope', unique(kind, Object.keys(interactions).length, 1))
+const expiresIn = { ...int(60, 2592000), description: 'In seconds. The credential of the target device may expire earlier.' }
+const direction = either('incoming', 'outgoing')
+component('BrowserSessionIssued', record({ expiresAt: time }))
+const sessionFields = { id, label, createdAt: time, expiresAt: time }
+const deviceInfo = component('Device', record({ ...sessionFields, permissions: policy, lastSeen: time, online: flag }))
+const session = component('BrowserSession', record(sessionFields))
+const profileFields = { displayName: label, locale, rewardsEnabled: flag }
+const safetyFields = { paused: flag, linksSuspended: flag, safetyRevision: int() }
+const profile = component('Member', record({
+  id, handle, ...profileFields, ...safetyFields, sessionId: id, devices: list(deviceInfo), sessions: list(session),
+}))
+component('SessionStatus', record({ member: nullable(profile) }))
+component('Register', record({ handle, displayName: label, password: { ...password, minLength: 12 }, locale }, ['locale']))
+component('Login', record({ handle, password, label }, ['label']))
+component('EditProfile', record(profileFields))
+component('DeleteAccount', record({ password }))
+component('Enroll', record({ handle, password, label, permissions: policy }))
+component('Enrollment', record({ id, label, permissions: policy, expires: time, token: token('d') }))
+component('DeviceEdit', one(
+  { description: 'Member. Rename or reduce only.', ...record({ label, permissions: policy }) },
+  { description: 'Enrolled device. Supply the exact last policy in its original order.', ...record({ permissions: policy, previousPermissions: policy }) },
+))
+component('Safety', record(safetyFields))
+component('SafetyCommand', one(
+  record({ action: either('pause', 'suspend_links', 'emergency_stop') }),
+  record({ action: either('resume', 'enable_links'), safetyRevision: int() }),
+))
+
+const grant = component('Grant', record({
+  id, deviceId: id, label, direction: either('send', 'receive'), permissions: scope, allowed: policy,
+  allowFlows: flag, available: flag, expiresAt: time,
+}))
+const contact = component('Connection', record({
+  id, handle, displayName: label, status: either('sent', 'received', 'friends'),
+  online: flag, createdAt: time, grants: list(grant),
+}))
+const group = component('Group', record({ id, label, connectionIds: unique(id, 5) }))
+component('Directory', record({
+  connections: list(contact, 100), blocked: list(record({ id, handle })), groups: list(group, 30),
+}))
+component('ContactByHandle', record({ handle }))
+component('EditGroup', record({ label, connectionIds: unique(id, 5, 1) }))
+component('EditGrant', record({
+  deviceId: id, permissions: scope, expiresIn, allowFlows: { ...flag, default: false },
+}, ['allowFlows']))
+component('TimedReceipt', record({ id, expiresAt: time }))
+
+const guests = int(1, 30), requests = int(1, 20), parallel = int(1, 3)
+const link = component('OpenLink', record({
+  id, label, deviceId: id, permissions: scope, singleUse: flag, pinProtected: flag,
+  state: either('active', 'disabled', 'expired', 'used', 'revoked'),
+  createdAt: time, expiresAt: time, maxGuests: guests, maxRequests: requests, maxConcurrent: parallel,
+  activeGuests: int(0, 30),
+}))
+component('NewOpenLink', {
+  description: 'One use by default. In single-use mode all three limits are one. maxRequests counts requests per minute.',
+  ...record({
+    deviceId: id, label, permissions: scope, expiresIn, pin, singleUse: { ...flag, default: true },
+    maxGuests: { ...guests, default: 5 }, maxRequests: { ...requests, default: 5 }, maxConcurrent: { ...parallel, default: 1 },
+  }, ['pin', 'singleUse', 'maxGuests', 'maxRequests', 'maxConcurrent']),
+})
+component('OpenLinkIssued', record({
+  link, url: { type: 'string', format: 'uri', description: 'This is the only copy of the complete URL. Keep its fragment private.' },
+}))
+component('OpenLinks', record({ links: list(link, 200) }))
+component('Visits', record({ visits: list(record({
+  id, createdAt: time, expiresAt: time, revokedAt: nullable(time), requestCount: int(),
+}), 100) }))
+component('Exchange', record({ token: token('l'), pin }, ['pin']))
+component('GuestIssued', record({ token: token('g'), sessionId: id, expiresAt: time }))
+
+// The envelope stays closed, while the interaction branch validates the matching
+// configuration and duration. Only "grantId" differs for member vs guest.
+const { $defs, $schema, ...graph } = flow
+const variants = component('InteractionFields', { oneOf: $defs.interaction.oneOf.map(({ properties }) => recordFields(properties)) })
+function recordFields(properties) {
+  return { type: 'object', properties, required: Object.keys(properties) }
+}
+const common = { kind, config: { type: 'object' }, duration: int(1, 3600) }
+const enveloped = (fields, optional = []) => ({ ...record({ ...common, ...fields }, optional), allOf: [variants] })
+component('Interaction', enveloped({}))
+component('SendRequest', {
+  description: 'Members must include grantId. Guests must omit it. The server derives the target from the live authorization.',
+  ...enveloped({ requestId: key, grantId: id }, ['grantId']),
+})
+component('SendGroup', enveloped({ requestId: key, grantIds: unique(id, 5, 1) }))
+const index = int(0, interactions.choice.fields.options.max - 1)
+const target = interactions.click.fields.target
+const count = int(target.min, target.max)
+const inputResult = component('DeviceResult', one(empty, record({ index }), record({ count })))
+const result = component('Result', one(empty, record({ index }), record({ index, correct: flag }),
+  record({ count }), record({ awarded: int(1, 100) })))
+const summaryFields = {
+  id, kind, randomized: flag, status: either('requested', 'accepted', 'executing', 'completed', 'rejected', 'cancelled', 'expired'),
+  createdAt: time, updatedAt: time, deadline: time, reason: nullable(str()), result: nullable(result),
+}
+const summary = component('RequestStatus', record(summaryFields))
+component('GroupReceipt', record({ requests: list(record({ ...summaryFields, connectionId: id }), 5, 1) }))
+component('Decision', one(
+  record({ generation: id, action: either('accept', 'start', 'decline', 'cancel') }),
+  record({ generation: id, action: { const: 'complete' }, result: inputResult }),
+))
+component('GuestPanel', record({
+  sessionId: id, permissions: policy, online: flag, expiresAt: time, singleUse: flag, used: flag,
+  maxRequests: requests, maxConcurrent: parallel, requests: list(summary, 15),
+}))
+component('Activity', record({
+  interactions: list(record({ ...summaryFields, direction, peer: nullable(label), linkId: nullable(id), guestId: nullable(id), runId: nullable(id) }), 100),
+  audit: list(record({ event: str(), subjectId: nullable(id), occurredAt: time, context: { type: 'object', additionalProperties: { type: ['string', 'integer'] } } }), 100),
+}))
+
+// Resolve the flow schema's internal reference against the OpenAPI document root.
+const definition = component('FlowDefinition', JSON.parse(JSON.stringify(graph).replaceAll('#/$defs/interaction', '#/components/schemas/Interaction')))
+const trigger = either('manual', 'task_completed')
+const nodeId = graph.properties.nodes.items.oneOf[0].properties.id
+const limits = { required: scope, trigger, maxSeconds: int(1, 7200) }
+const saved = { id, label, revision: version, ...limits, updatedAt: time, nodeCount: int(3, 24) }
+const flowSummary = component('FlowSummary', record(saved))
+component('Flows', record({ flows: list(flowSummary, 40) }))
+component('Flow', record({ ...saved, definition }))
+component('ValidateFlow', record({ definition }))
+component('Validation', record({ definition, ...limits, start: nodeId }))
+component('NewFlow', record({ label, definition }))
+component('EditFlow', record({ label, definition, revision: version }))
+component('Launch', record({ requestId: key, grantId: id, revision: version }))
+const runFields = {
+  id, flowId: nullable(id), label: nullable(label), peer: handle, direction, status: either('running', 'cancelled', 'failed', 'completed', 'expired'),
+  steps: int(0, 24), reason: nullable(str()), createdAt: time, updatedAt: time, expiresAt: time, wakeAt: time,
+  waiting: flag, armed: flag, nodeId: nullable(nodeId),
+}
+const run = component('Run', record(runFields))
+component('Runs', record({ runs: list(run, 100) }))
+const event = component('FlowEvent', record({
+  nodeId: nullable(nodeId), event: either('started', 'armed', 'task_completed', 'action_completed', 'requested', 'delay', 'random_delay', 'yes', 'no', 'completed'),
+  seconds: nullable(int(1, 600)), occurredAt: time,
+}))
+component('RunDetails', record({ ...runFields, events: list(event) }))
+
+const rewardFields = { label, achievement: flag, cost: int(1, 1000000) }
+const reward = component('Reward', record({ ...rewardFields, id, createdAt: time, claimed: flag, version }))
+component('NewReward', record(rewardFields))
+component('EditReward', record({ ...rewardFields, version }))
+component('Claim', record({ requestId: key, version }))
+component('AddPoints', record({ requestId: key, amount: int(1, 100), label: str(1, 80) }))
+const cursor = pattern('^[1-9][0-9]{0,18}$')
+const entry = component('LedgerEntry', record({
+  id: cursor, source: either('manual', 'flow', 'interaction', 'achievement', 'redeem'),
+  points: int(-1000000, 100), label: str(1, 80), createdAt: time,
+}))
+const page = { entries: list(entry, 50), next: nullable(cursor) }
+const totals = { balance: int(), earned: int() }
+component('Rewards', record({ ...totals, ...page, rewards: list(reward, 100) }))
+component('Ledger', record(page))
+component('Totals', record(totals))
+component('Ticket', record({ ticket: token('t'), expiresIn: { const: 15 }, version: { const: 1 } }))
+component('Health', record({ version: { const: 1 }, status: { const: 'ready' } }))
+component('Deleted', record({ deleted: { const: true } }))
+component('Respond', record({ accept: flag }))
+component('EnableLink', record({ enabled: flag }))
+
+const securitySchemes = {
+  member: { type: 'apiKey', in: 'cookie', name: 'ip_session', description: 'Seven-day HttpOnly SameSite Strict browser session. Secure in production.' },
+  device: { type: 'http', scheme: 'bearer', bearerFormat: 'opaque', description: 'A device token from password enrollment. It authorizes only this desktop.' },
+  guest: { type: 'http', scheme: 'bearer', bearerFormat: 'opaque', description: 'A temporary guest credential from POST /guest/access. The link fragment cannot be used as a bearer.' },
+}
+const parameters = {
+  id: { name: 'id', in: 'path', required: true, schema: id },
+  client: { name: 'X-Interaction-Client', in: 'header', required: true, schema: { type: 'string', const: '1' } },
+  tab: { name: 'X-Interaction-Session', in: 'header', required: false, schema: id,
+    description: 'Browser tab consistency check. Send the sessionId displayed by this tab to prevent account substitution.' },
+  before: { name: 'before', in: 'query', required: false, schema: cursor,
+    description: 'Exclusive next cursor returned by the previous ledger page. Keep it a string.' },
+}
+const param = key => ({ $ref: '#/components/parameters/' + key })
+const body = schema => ({ 'application/json': { schema } })
+const responses = {
+  Error: { description: 'Application error. Retain the stable error code and optional field name only.', content: body(problem) },
+  Throttled: { description: 'Request rate exceeded. Observe Retry-After when supplied. Never replay a sensitive action automatically.',
+    headers: { 'Retry-After': { schema: { type: 'integer', minimum: 0 }, description: 'Seconds until the window renews.' } },
+    content: body(problem) },
+}
+const paths = {}
+const operations = new Set()
+function route(tag, method, path, operationId, summary, roles, input, output, status = 200, description) {
+  const operation = method.toLowerCase()
+  const item = paths[path] ??= {}
+  if (operations.has(operationId) || item[operation]) throw new Error('Duplicate endpoint ' + operationId)
+  operations.add(operationId)
+  if (!schemas[output] || (method !== 'GET' && !schemas[input])) throw new Error('Unknown schema in ' + operationId)
+  const security = roles.split(' ').filter(Boolean).map(role => ({ [role]: [] }))
+  if (path === '/auth/session') security.push({}, { member: [] })
+  const headers = []
+  if (path.includes('{id}')) headers.push(param('id'))
+  if (method !== 'GET') headers.push(param('client'))
+  if (roles.includes('member')) headers.push(param('tab'))
+  if (path === '/rewards/transactions') headers.push(param('before'))
+  const success = { description: status === 201 ? 'Created' : 'OK', content: body(ref(output)) }
+  if (output === 'BrowserSessionIssued' || operationId === 'logout' || operationId === 'deleteAccount') {
+    success.headers = { 'Set-Cookie': { description: 'Set or clear ip_session for /api/v1.', schema: { type: 'string' } } }
+  }
+  item[operation] = {
+    tags: [tag], operationId, summary, description, security, parameters: headers,
+    requestBody: input ? { required: true, content: body(ref(input)) } : undefined,
+    responses: {
+      [status]: success,
+      ...(method !== 'GET' && { 429: { $ref: '#/components/responses/Throttled' } }),
+      default: { $ref: '#/components/responses/Error' },
+    },
+  }
+}
+
+const member = 'member', device = 'device', guest = 'guest', owner = 'member device', all = 'member device guest'
+route('Service', 'GET', '/health', 'health', 'Check SQL and Redis connectivity', '', null, 'Health')
+route('Accounts', 'GET', '/auth/session', 'getSession', 'Read the current browser profile or null', '', null, 'SessionStatus')
+route('Accounts', 'POST', '/auth/register', 'register', 'Create an account and sign in', '', 'Register', 'BrowserSessionIssued', 201)
+route('Accounts', 'POST', '/auth/login', 'login', 'Start a browser session', '', 'Login', 'BrowserSessionIssued')
+route('Accounts', 'POST', '/auth/logout', 'logout', 'End the current browser session', member, 'Empty', 'IdReceipt')
+route('Accounts', 'GET', '/me', 'getProfile', 'Read the profile, safety state, sessions and devices', member, null, 'Member')
+route('Accounts', 'PATCH', '/me', 'editProfile', 'Update display preferences and reward participation', member, 'EditProfile', 'Member')
+route('Accounts', 'DELETE', '/me', 'deleteAccount', 'Confirm the password and erase the account', member, 'DeleteAccount', 'Deleted')
+route('Accounts', 'DELETE', '/sessions/{id}', 'revokeSession', 'Revoke an owned browser session', member, 'Empty', 'IdReceipt')
+route('Desktop', 'POST', '/devices/enroll', 'enroll', 'Enroll a named desktop with account credentials', '', 'Enroll', 'Enrollment', 201)
+route('Desktop', 'PATCH', '/devices/{id}', 'editDevice', 'Change the local policy or reduce it from a browser', owner, 'DeviceEdit', 'IdReceipt')
+route('Desktop', 'DELETE', '/devices/{id}', 'removeDevice', 'Remove an owned device or disconnect this device', owner, 'Empty', 'IdReceipt')
+route('Safety', 'POST', '/safety', 'safety', 'Pause, resume, control links or stop immediately', owner, 'SafetyCommand', 'Safety', 200,
+  'Only resume and enable_links require the displayed safetyRevision. An emergency pauses interactions and suspends links.')
+route('People', 'GET', '/connections', 'connections', 'Read contacts, directional grants, blocks and groups', member, null, 'Directory')
+route('People', 'POST', '/connections', 'invite', 'Invite by exact handle', member, 'ContactByHandle', 'IdReceipt', 201)
+route('People', 'PATCH', '/connections/{id}', 'respond', 'Accept or reject an incoming invitation', member, 'Respond', 'IdReceipt')
+route('People', 'DELETE', '/connections/{id}', 'removeContact', 'End a connection or withdraw an invitation', member, 'Empty', 'IdReceipt')
+route('People', 'PUT', '/connections/{id}/permission', 'grant', 'Replace a friend’s permission for a single owned device', member, 'EditGrant', 'TimedReceipt')
+route('People', 'DELETE', '/permissions/{id}', 'revokeGrant', 'Withdraw a grant', member, 'Empty', 'IdReceipt')
+route('Safety', 'POST', '/blocks', 'block', 'Block a handle and end associated grants', member, 'ContactByHandle', 'IdReceipt', 201)
+route('Safety', 'DELETE', '/blocks/{id}', 'unblock', 'Remove a block without restoring access', member, 'Empty', 'IdReceipt')
+route('Groups', 'POST', '/groups', 'createGroup', 'Create a private group of friends', member, 'EditGroup', 'IdReceipt', 201)
+route('Groups', 'PUT', '/groups/{id}', 'editGroup', 'Replace the group name and membership', member, 'EditGroup', 'IdReceipt')
+route('Groups', 'DELETE', '/groups/{id}', 'deleteGroup', 'Delete a private group', member, 'Empty', 'IdReceipt')
+route('Groups', 'POST', '/groups/{id}/requests', 'sendGroup', 'Submit one request per friend atomically', member, 'SendGroup', 'GroupReceipt', 201)
+route('Open Links', 'GET', '/links', 'listLinks', 'List current and previous links without secrets', member, null, 'OpenLinks')
+route('Open Links', 'POST', '/links', 'createLink', 'Create a scoped capability and reveal its URL once', member, 'NewOpenLink', 'OpenLinkIssued', 201)
+route('Open Links', 'PATCH', '/links/{id}', 'switchLink', 'Enable or disable a link and end disabled visits', member, 'EnableLink', 'OpenLink')
+route('Open Links', 'DELETE', '/links/{id}', 'revokeLink', 'Permanently revoke the capability and end visits', member, 'Empty', 'OpenLink')
+route('Open Links', 'GET', '/links/{id}/visits', 'visits', 'Review anonymous access history', member, null, 'Visits')
+route('Open Links', 'DELETE', '/guest-sessions/{id}', 'endVisit', 'End one guest session', member, 'Empty', 'IdReceipt')
+route('Guests', 'POST', '/guest/access', 'exchange', 'Exchange the fragment token and optional PIN for guest access', '', 'Exchange', 'GuestIssued', 201)
+route('Guests', 'GET', '/guest/session', 'guestSession', 'Read effective capabilities and the current guest’s own history', guest, null, 'GuestPanel')
+route('Guests', 'DELETE', '/guest/session', 'leaveGuest', 'Leave the current anonymous session', guest, 'Empty', 'IdReceipt')
+route('Interactions', 'POST', '/requests', 'sendRequest', 'Submit an invitation for local approval', 'member guest', 'SendRequest', 'RequestStatus', 201)
+route('Interactions', 'POST', '/requests/{id}/cancel', 'cancelRequest', 'Withdraw an authorized request', all, 'Empty', 'RequestStatus')
+route('Interactions', 'POST', '/requests/{id}/decision', 'decide', 'Apply a decision from the receiving desktop', device, 'Decision', 'RequestStatus', 200,
+  'The generation must match the current socket. Include result only for complete. Submit a zero-based index for choice or quiz, the exact target count for click and an empty object for other modules.')
+route('Flows', 'GET', '/flows', 'flows', 'List my saved flows', member, null, 'Flows')
+route('Flows', 'POST', '/flows', 'createFlow', 'Validate and save a new definition', member, 'NewFlow', 'Flow', 201)
+route('Flows', 'POST', '/flows/validate', 'validateFlow', 'Check structure, budgets and required permissions', member, 'ValidateFlow', 'Validation')
+route('Flows', 'GET', '/flows/{id}', 'getFlow', 'Read an owned flow definition', member, null, 'Flow')
+route('Flows', 'PUT', '/flows/{id}', 'editFlow', 'Replace a definition at a known revision', member, 'EditFlow', 'Flow')
+route('Flows', 'DELETE', '/flows/{id}', 'deleteFlow', 'Delete an inactive flow and its history', member, 'Empty', 'IdReceipt')
+route('Flows', 'POST', '/flows/{id}/run', 'launch', 'Start or arm a validated flow with a scoped grant', member, 'Launch', 'TimedReceipt', 201)
+route('Flows', 'GET', '/flow-runs', 'runs', 'Read recent runs as sender or receiver', member, null, 'Runs')
+route('Flows', 'GET', '/flow-runs/{id}', 'runDetails', 'Read scoped events and the run state', member, null, 'RunDetails')
+route('Flows', 'POST', '/flow-runs/{id}/stop', 'stopRun', 'Stop a run as either participant', member, 'Empty', 'Run')
+route('Rewards', 'GET', '/rewards', 'rewards', 'Read private rewards, totals and the latest ledger page', member, null, 'Rewards')
+route('Rewards', 'GET', '/rewards/transactions', 'ledger', 'Page through the private ledger', member, null, 'Ledger')
+route('Rewards', 'POST', '/rewards', 'createReward', 'Create a private reward or achievement', member, 'NewReward', 'Reward', 201)
+route('Rewards', 'PUT', '/rewards/{id}', 'editReward', 'Update an unclaimed definition at a known version', member, 'EditReward', 'Reward')
+route('Rewards', 'DELETE', '/rewards/{id}', 'deleteReward', 'Remove a definition without erasing its ledger entries', member, 'Empty', 'IdReceipt')
+route('Rewards', 'POST', '/rewards/{id}/claim', 'claim', 'Redeem points or claim a one-time achievement', member, 'Claim', 'Totals')
+route('Rewards', 'POST', '/rewards/points', 'addPoints', 'Record a personal positive award', member, 'AddPoints', 'Totals', 201)
+route('Interactions', 'GET', '/activity', 'activity', 'Read recent incoming and outgoing statuses and audit events', member, null, 'Activity')
+route('Service', 'POST', '/socket/ticket', 'ticket', 'Issue a fifteen-second, one-use socket ticket', all, 'Empty', 'Ticket')
+
+const document = {
+  openapi: '3.1.0',
+  info: {
+    title: 'Interaction Platform API', version: '1.0.0',
+    description: 'Same-origin JSON API. Authenticated credentials are alternatives. Supplied origins must match the configured origin. All mutations require X-Interaction-Client and an object body, including DELETE. The body limit is 65,536 bytes. Never put secrets in paths or queries. See docs/API.md and docs/REALTIME_PROTOCOL.md.',
+  },
+  servers: [{ url: '/api/v1' }],
+  paths,
+  components: { securitySchemes, parameters, responses, schemas },
+}
+const output = JSON.stringify(document, null, 2) + '\n'
+await writeFile(new URL('openapi.v1.json', root), output)
+console.log('OpenAPI generated for', operations.size, 'operations and', Object.keys(schemas).length, 'schemas.')

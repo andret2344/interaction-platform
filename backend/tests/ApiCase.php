@@ -48,6 +48,7 @@ abstract class ApiCase extends TestCase
         }
         $request = Request::create('/api/v1'.$path, $method, cookies: $cookies, server: $server, content: Json::encode((object) $data));
         $response = $this->api->handle($request);
+        HttpContract::check($request, $response);
         self::assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
         return $response;
     }
