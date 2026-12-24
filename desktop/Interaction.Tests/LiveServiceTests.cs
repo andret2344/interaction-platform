@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Threading.Channels;
 using Interaction.Core;
 using Xunit;
 
@@ -18,8 +19,8 @@ public sealed class LiveServiceTests
         }
     }
 
-    [ServiceFact]
-    public async Task ReceiveAndCompleteGuestInteractionUsingTheRealDeviceClient()
+    private static async Task WithAccount(
+        Func<HttpClient, HttpClient, DeviceApi, string, string, CancellationToken, Task> scenario)
     {
         var origin = Environment.GetEnvironmentVariable("IP_TEST_ORIGIN")!;
         using var owner = new HttpClient { BaseAddress = new Uri(DeviceApi.Origin(origin), "api/v1/") };
@@ -27,13 +28,27 @@ public sealed class LiveServiceTests
         using var guest = new HttpClient { BaseAddress = owner.BaseAddress };
         guest.DefaultRequestHeaders.Add("X-Interaction-Client", "1");
         using var api = new DeviceApi(origin);
-        using var timer = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var timer = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var ct = timer.Token;
         var handle = "cs_" + Guid.NewGuid().ToString("N")[..16];
         var password = Guid.NewGuid().ToString("N");
         using var signUp = await owner.PostAsJsonAsync("auth/register", new { handle, password, displayName = "Sample" }, ct);
         signUp.EnsureSuccessStatusCode();
-        try
+        try { await scenario(owner, guest, api, handle, password, ct); }
+        finally
+        {
+            using var deletion = new HttpRequestMessage(HttpMethod.Delete, "me")
+            {
+                Content = new StringContent(JsonSerializer.Serialize(new { password }), System.Text.Encoding.UTF8, "application/json")
+            };
+            using var deleted = await owner.SendAsync(deletion);
+            deleted.EnsureSuccessStatusCode();
+        }
+    }
+
+    [ServiceFact]
+    public Task ReceiveAndCompleteGuestInteractionUsingTheRealDeviceClient() =>
+        WithAccount(async (owner, guest, api, handle, password, ct) =>
         {
             var device = await api.EnrollAsync(handle, password, "Receiver", ["message"], ct);
             await api.UpdateAsync(device, ["message", "quiz"], device.Permissions, ct);
@@ -103,12 +118,110 @@ public sealed class LiveServiceTests
             await api.RevokeAsync(device, ct);
             using var revoked = await guest.GetAsync("guest/session", ct);
             Assert.Equal(HttpStatusCode.Unauthorized, revoked.StatusCode);
-        }
-        finally
+        });
+
+    // Protocol test. The separate Playground and native acceptance suites exercise the controls and effects.
+    [ServiceFact]
+    public Task EveryCatalogModuleRoundTripsAcrossALiveSocketWithOnlyItsPermittedResult() =>
+        WithAccount(async (owner, guest, api, handle, password, ct) =>
         {
-            using var deletion = new HttpRequestMessage(HttpMethod.Delete, "me") { Content = new StringContent(JsonSerializer.Serialize(new { password }), System.Text.Encoding.UTF8, "application/json") };
-            using var deleted = await owner.SendAsync(deletion);
-            deleted.EnsureSuccessStatusCode();
-        }
-    }
+            var catalog = Catalog.Load();
+            var policy = catalog.Interactions.Keys.ToArray();
+            var profile = await owner.GetFromJsonAsync<JsonElement>("me", ct);
+            using var optIn = await owner.PatchAsJsonAsync("me", new
+            {
+                displayName = "Sample", locale = "pl", rewardsEnabled = true,
+                safetyRevision = profile.GetProperty("safetyRevision").GetInt64()
+            }, ct);
+            optIn.EnsureSuccessStatusCode();
+            var device = await api.EnrollAsync(handle, password, "Catalog", policy, ct);
+            using var share = await owner.PostAsJsonAsync("links", new
+            {
+                label = "Examples", deviceId = device.Id, permissions = policy, expiresIn = 600,
+                singleUse = false, maxRequests = policy.Length
+            }, ct);
+            share.EnsureSuccessStatusCode();
+            var url = (await share.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("url").GetString()!;
+            using var visit = await guest.PostAsJsonAsync("guest/access", new { token = new Uri(url).Fragment[1..] }, ct);
+            visit.EnsureSuccessStatusCode();
+            guest.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
+                (await visit.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("token").GetString());
+
+            var gate = new ConsentGate(catalog, device.Id, policy);
+            var inbox = Channel.CreateBounded<Delivery>(1);
+            using var stream = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            async Task Listen()
+            {
+                var seen = new HashSet<string>();
+                await foreach (var frame in api.ReceiveAsync(device, stream.Token))
+                {
+                    gate.Apply(frame, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+                    foreach (var delivery in frame.Data.Requests)
+                    {
+                        if (!seen.Add(delivery.Id)) continue;
+                        Assert.True(gate.IsCurrent(delivery.Id, delivery.Generation), $"Rejected {delivery.Kind} delivery");
+                        await inbox.Writer.WriteAsync(delivery, stream.Token);
+                    }
+                }
+            }
+
+            var listener = Listen();
+            try
+            {
+                while (!(await guest.GetFromJsonAsync<JsonElement>("guest/session", ct)).GetProperty("online").GetBoolean())
+                {
+                    if (listener.IsCompleted) await listener;
+                    await Task.Delay(80, ct);
+                }
+                foreach (var (kind, module) in catalog.Interactions)
+                {
+                    var config = module.Examples["pl"];
+                    using var response = await guest.PostAsJsonAsync("requests", new
+                    {
+                        requestId = Guid.NewGuid().ToString("N"), kind, duration = module.Duration.Default, config
+                    }, ct);
+                    response.EnsureSuccessStatusCode();
+                    var summary = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+                    var arriving = inbox.Reader.ReadAsync(ct).AsTask();
+                    if (await Task.WhenAny(arriving, listener) == listener) await listener;
+                    var delivery = await arriving;
+                    Assert.Equal(summary.GetProperty("id").GetString(), delivery.Id);
+                    Assert.Equal(kind == "random", delivery.Randomized);
+                    if (kind != "random") Assert.Equal(kind, delivery.Kind);
+                    Assert.True(JsonElement.DeepEquals(catalog.Interactions[delivery.Kind].Examples["pl"], delivery.Config));
+                    Assert.Equal("accepted", (await api.DecideAsync(device, delivery, "accept", ct: ct)).Status);
+                    Assert.Equal("executing", (await api.DecideAsync(device, delivery, "start", ct: ct)).Status);
+                    object result = kind switch
+                    {
+                        "quiz" => new { index = config.GetProperty("answer").GetInt32() },
+                        "choice" => new { index = 0 },
+                        "click" => new { count = config.GetProperty("target").GetInt32() },
+                        _ => new { }
+                    };
+                    Assert.Equal("completed", (await api.DecideAsync(device, delivery, "complete", result, ct)).Status);
+                    var state = await guest.GetFromJsonAsync<JsonElement>("guest/session", ct);
+                    var completed = state.GetProperty("requests").EnumerateArray()
+                        .Single(item => item.GetProperty("id").GetString() == delivery.Id);
+                    Assert.Equal("completed", completed.GetProperty("status").GetString());
+                    object expected = kind switch
+                    {
+                        "quiz" => new { index = config.GetProperty("answer").GetInt32(), correct = true },
+                        "points" => new { awarded = config.GetProperty("amount").GetInt32() },
+                        "random" => new { selected = delivery.Kind },
+                        _ => result
+                    };
+                    Assert.True(JsonElement.DeepEquals(JsonSerializer.SerializeToElement(expected), completed.GetProperty("result")),
+                        $"Unexpected {kind} result");
+                }
+            }
+            finally
+            {
+                await stream.CancelAsync();
+                try { await listener; }
+                catch (OperationCanceledException) when (stream.IsCancellationRequested) { }
+            }
+            var rewards = await owner.GetFromJsonAsync<JsonElement>("rewards", ct);
+            Assert.Equal(catalog.Interactions["points"].Examples["pl"].GetProperty("amount").GetInt32(),
+                rewards.GetProperty("balance").GetInt32());
+        });
 }

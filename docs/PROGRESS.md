@@ -295,3 +295,11 @@ Previous checkpoint `b0ce67e`.
 * Desktop Surprise now independently requires a bundled localized example, five-second duration and at least two eligible choices in common. Invitations explain answer sharing, local typing, click counts, possible task triggers, audio and point values before acceptance. Classify Unicode scalars to reject invisible-only supplementary-plane marks and tags while keeping legitimate emoji sequences.
 * OpenAPI validator, PHPStan, `composer test` (46 tests, 4776 assertions before three additional Unicode cases), `composer test -- --filter CatalogTest` (3/102), web production build and Vitest (11) passed. Both desktop targets built without warnings. Restarted the gateway. Live `dotnet test Interaction.Tests --no-build` passed 41, skipped 0. `./scripts/verify-tray` passed in 26.2 s. `./scripts/check-docs` passed.
 * Next broaden the live protocol test across the full interaction catalog. Review session handling, native shutdown and Windows coverage, then build and recheck all deliverables.
+
+## 36 · Exercise every catalog module through the real .NET transport
+
+Previous checkpoint `421f9ae`.
+
+* Both hosted runs for 421f9ae passed (51679642614 and 51679642618). Added another live C# transport case. A separate synthetic owner opts into rewards, grants all 13 kinds, sends each Polish example through a guest session and compares the independently accepted desktop delivery to the shared catalog. Programmatic decisions verify the return path and the awarded ledger amount. Actual UI checks remain separate.
+* Upgraded the test SDK to the current stable 18.13.0 and regenerated the test lockfile. `dotnet restore Interaction.slnx --locked-mode`, `dotnet build Interaction.slnx --no-restore` succeeded for both targets. Live tests passed before and after the SDK update (42, no skips). The .NET CLI still reports a fallback to a user-private directory for test runner artifacts. No temporary service accounts remained.
+* Account security enhancements including password changes and a bound on active browser sessions are in progress. Complete their UI, tests and docs before the next checkpoint.
