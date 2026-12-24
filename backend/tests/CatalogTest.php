@@ -30,12 +30,32 @@ final class CatalogTest extends TestCase
         }
     }
 
+    public function testPreserveObjectBoundariesAndUnicode(): void
+    {
+        $body = new Input(Json::object('{"result":{},"list":[],"note":" Dzięki 👩‍🚀 "}'));
+        self::assertSame([], $body->object('result')->only()->data);
+        self::assertSame([], $body->list('list', 0, 3));
+        self::assertSame("Dzięki 👩‍🚀", $body->string('note', 1, 20));
+        foreach (['[]','false','', '{"values":{"0":"a"}}', str_repeat('{"f":', 64).'0'.str_repeat('}',64)] as $text) {
+            try {
+                Json::object($text);
+                self::fail('An invalid JSON object was accepted');
+            } catch (Fault $e) { self::assertSame(400, $e->status); }
+        }
+        $this->expectException(Fault::class);
+        $body->object('list');
+    }
+
     public function testRejectsUnknownFieldsTypesAndUnsafeResults(): void
     {
         $catalog = new Catalog();
         foreach ([
             ['sound', ['clip' => 'https://invalid.local/x']],
             ['message', ['text' => "test\u{202E}"]],
+            ['message', ['text' => "\u{00A0}"]],
+            ['message', ['text' => "\u{200B}\u{2060}"]],
+            ['message', ['text' => "\tTabbed"]],
+            ['message', ['text' => "a\u{061C}b"]],
             ['typing', ['phrase' => 'hello', 'command' => 'invalid']],
             ['quiz', ['question' => 'A', 'options' => ['a', 'b'], 'answer' => 3]],
             ['choice', ['question' => '?', 'options' => ['x', 'x']]],

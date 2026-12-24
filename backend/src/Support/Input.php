@@ -18,14 +18,13 @@ final readonly class Input
         $value = $this->data[$key] ?? null;
         Fault::require(is_string($value), field: $key);
         if ($trim) {
-            $value = trim($value);
+            // Keep normal scripts and emoji intact. Reject overrides and invisible-only labels.
+            Fault::require(!preg_match('/[\p{Cc}\p{Zl}\p{Zp}\x{061C}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{206F}]/u', $value), field: $key);
+            $value = mb_trim($value);
+            Fault::require(preg_match('/[^\p{Z}\p{C}\p{M}]/u', $value) === 1, field: $key);
         }
         $length = mb_strlen($value);
         Fault::require($length >= $min && $length <= $max, field: $key);
-        if ($trim) {
-            // Exclude control characters and bidi overrides from all display text.
-            Fault::require(!preg_match('/[\p{Cc}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', $value), field: $key);
-        }
         return $value;
     }
 
@@ -65,7 +64,8 @@ final readonly class Input
     public function object(string $key): self
     {
         $value = $this->data[$key] ?? null;
-        Fault::require(is_array($value) && (!$value || !array_is_list($value)), field: $key);
+        if ($value instanceof \stdClass) return new self((array) $value);
+        Fault::require(is_array($value) && !array_is_list($value), field: $key);
         return new self($value);
     }
 

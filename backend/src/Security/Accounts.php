@@ -57,7 +57,7 @@ final readonly class Accounts
     {
         $input->only('handle', 'password', 'label');
         $owner = $this->verify($input, $ip);
-        $label = isset($input->data['label']) ? $input->string('label', 1, 60) : 'Browser';
+        $label = array_key_exists('label', $input->data) ? $input->string('label', 1, 60) : 'Browser';
         return $this->db->transaction(function () use ($owner, $label) {
             $this->db->lockUsers($owner);
             return $this->session($owner, $label);

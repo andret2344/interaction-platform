@@ -95,6 +95,7 @@ final class AuthenticationTest extends ApiCase
     public function testTicketIsSingleUseAndRevocable(): void
     {
         $owner = $this->member();
+        $this->send('POST','/socket/ticket', ['role'=>'device'], $owner['token'], 422);
         $ticket = $this->send('POST', '/socket/ticket', [], $owner['token'])['ticket'];
         self::assertSame($owner['session'], $this->s->auth->redeem($ticket)->id);
         try {

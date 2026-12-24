@@ -133,11 +133,15 @@ final readonly class Api
 
     private function route(string $method, string $path, string $roles, callable $handler, int $status = 200): void
     {
-        $action = function (Request $request) use ($roles, $handler, $status): JsonResponse {
+        $noBody = ($method === 'DELETE' && $path !== '/me') || in_array($path, [
+            '/auth/logout', '/socket/ticket', '/requests/{id}/cancel', '/flow-runs/{id}/stop',
+        ], true);
+        $action = function (Request $request) use ($roles, $handler, $status, $noBody): JsonResponse {
             $actor = $roles === '' ? null : $this->actor($request)->require(...explode(' ', $roles));
-            $body = $request->isMethodSafe() ? [] : Json::object($request->getContent());
+            $body = new Input($request->isMethodSafe() ? [] : Json::object($request->getContent()));
+            if ($noBody) $body->only();
             $ip = $request->getClientIp() ?? 'local';
-            $result = $handler($actor, new Input($body), $request->attributes->get('id'), $ip, $request);
+            $result = $handler($actor, $body, $request->attributes->get('id'), $ip, $request);
             return $result instanceof JsonResponse ? $result : new JsonResponse($result, $status);
         };
         $this->routes->add($method.$path, new Route('/api/v1'.$path, ['_controller' => $action],

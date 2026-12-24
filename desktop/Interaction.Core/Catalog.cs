@@ -31,12 +31,15 @@ public sealed partial record Catalog(int Version, Dictionary<string, Module> Int
         return catalog is { Version: 1 } ? catalog : throw new InvalidDataException("Invalid interaction catalog");
     }
 
-    [GeneratedRegex(@"[\p{Cc}\u202a-\u202e\u2066-\u2069]", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"[\p{Cc}\p{Zl}\p{Zp}\u061c\u200e\u200f\u202a-\u202e\u2066-\u206f]", RegexOptions.CultureInvariant)]
     private static partial Regex UnsafeCharacters();
+
+    [GeneratedRegex(@"[^\p{Z}\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{M}]", RegexOptions.CultureInvariant)]
+    private static partial Regex VisibleText();
 
     public static bool SafeText(string? text, int max, int min = 1) =>
         !string.IsNullOrWhiteSpace(text) && text.EnumerateRunes().Count() >= min &&
-        text.EnumerateRunes().Count() <= max && !UnsafeCharacters().IsMatch(text);
+        text.EnumerateRunes().Count() <= max && !UnsafeCharacters().IsMatch(text) && VisibleText().IsMatch(text);
 
     public bool Validate(InteractionSpec spec)
     {

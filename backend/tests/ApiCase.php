@@ -101,7 +101,7 @@ abstract class ApiCase extends TestCase
     {
         $payload = compact('generation', 'action');
         if ($result !== null) {
-            $payload['result'] = $result;
+            $payload['result'] = (object) $result;
         }
         return $this->send('POST', "/requests/$id/decision", $payload, $device['token'], $status);
     }

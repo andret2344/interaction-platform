@@ -76,7 +76,7 @@ final readonly class OpenLinks
         $requests = $input->integer('maxRequests', 1, 20, 5);
         $concurrent = $input->integer('maxConcurrent', 1, 3, 1);
         $guests = $input->integer('maxGuests', 1, 30, 5);
-        $pinHash = isset($input->data['pin']) ? Secrets::password($input->pattern('pin', '/^[0-9]{4,10}$/D')) : null;
+        $pinHash = array_key_exists('pin', $input->data) ? Secrets::password($input->pattern('pin', '/^[0-9]{4,10}$/D')) : null;
         return $this->db->transaction(function () use ($actor, $label, $deviceId, $permissions, $expires, $single, $requests, $concurrent, $guests, $pinHash) {
             $this->db->lockUsers($actor->owner);
             $this->auth->current($actor);

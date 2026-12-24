@@ -21,6 +21,15 @@ public sealed class ReceiverTests
     private static StateFrame Frame(DeviceSnapshot state, long seq = 1) => new(1, "state", seq, Now, state);
 
     [Fact]
+    public void LabelsMustContainVisibleContentAndNoDirectionOverrides()
+    {
+        foreach (var value in new[] { "\u200b\u2060", "\u00a0", "A\u061cB", "\tA", "A\u2028B" })
+            Assert.False(Catalog.SafeText(value, 60));
+        Assert.True(Catalog.SafeText("Dzięki 👩‍🚀", 60));
+        Assert.True(Catalog.SafeText("👩‍🚀", 60));
+    }
+
+    [Fact]
     public void EveryCatalogExampleIsValidAndBounded()
     {
         Assert.Equal(13, Catalog.Interactions.Count);

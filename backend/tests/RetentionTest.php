@@ -1,0 +1,81 @@
+<?php
+declare(strict_types=1);
+
+namespace Interaction\Tests;
+
+use Interaction\Maintenance\Retention;
+use Interaction\Support\{Json, Secrets};
+
+final class RetentionTest extends ApiCase
+{
+    public function testDryRunPruningAndDataThatMustSurvive(): void
+    {
+        $db = $this->s->db;
+        self::assertSame(0, $db->value('SELECT COUNT(*) FROM users'),
+            'Run retention tests in a separate, empty test database. Cleanup was not started.');
+        $cleanup = new Retention($db);
+        $owner = $this->member();
+        $contact = $this->member();
+        $other = $this->member();
+        $device = $this->enroll($owner, ['message','task']);
+        $generation = $this->online($device);
+        $old = time() - 31 * 86400;
+        $ownerId = $owner['id'];
+        $auth = $owner['token'];
+        $connectionId = $this->friends($owner, $contact);
+        $permission = $this->send('PUT', "/connections/$connectionId/permission", [
+            'deviceId'=>$device['id'], 'permissions'=>['message','task'], 'expiresIn'=>600, 'allowFlows'=>true,
+        ], $auth);
+        $this->send('POST','/connections',['handle'=>$other['handle']], $auth, 201);
+        $db->execute('UPDATE connections SET created_at = ? WHERE low_id = ? OR high_id = ?', [$old, $ownerId, $ownerId]);
+        $db->execute('UPDATE sessions SET expires_at = ? WHERE user_id = ?', [time()-10, $other['id']]);
+
+        $link = $this->send('POST', '/links', [
+            'deviceId'=>$device['id'], 'label'=>'Keep access record', 'pin'=>'8243',
+            'permissions'=>['message'], 'expiresIn'=>600, 'singleUse'=>false,
+        ], $auth, 201);
+        $guest = $this->send('POST','/guest/access', [
+            'token'=>parse_url($link['url'], PHP_URL_FRAGMENT), 'pin'=>'8243',
+        ], status:201);
+        $id = $this->send('POST','/requests', $this->message(), $guest['token'], 201)['id'];
+        $this->command($id, $device, $generation, 'decline');
+        $this->send('DELETE','/links/'.$link['link']['id'], [], $auth);
+        $db->execute('UPDATE interactions SET updated_at = ? WHERE id = ?', [$old, $id]);
+
+        $graph = Json::decode(file_get_contents(dirname(__DIR__,2).'/contracts/examples/water-break.json'));
+        $flow = $this->send('POST','/flows',['label'=>'Keep template', 'definition'=>$graph], $contact['token'], 201);
+        $run = $this->send('POST','/flows/'.$flow['id'].'/run', [
+            'grantId'=>$permission['id'], 'revision'=>$flow['revision'], 'requestId'=>Secrets::id(),
+        ], $contact['token'], 201);
+        $this->send('POST','/flow-runs/'.$run['id'].'/stop', [], $auth);
+        $db->execute('UPDATE flow_runs SET updated_at = ? WHERE id = ?', [$old, $run['id']]);
+        $db->execute('UPDATE permissions SET expires_at = ? WHERE id = ?', [time()-1, $permission['id']]);
+        $db->execute('INSERT INTO ledger (owner_id,source,source_id,points,label,created_at) VALUES (?,?,?,?,?,?)',
+            [$ownerId, 'manual', Secrets::digest(Secrets::id()), 4, 'Personal credit', $old]);
+        $db->execute('UPDATE audit SET occurred_at = ? WHERE owner_id = ? AND event = ?', [time()-91*86400, $ownerId, 'registered']);
+        $second = $this->enroll($owner);
+        $db->execute('UPDATE devices SET expires_at = ? WHERE id = ?', [$old, $second['id']]);
+        $before = $cleanup->run();
+        foreach (['permissions','interactions','devices','connections','sessions','flow_runs','audit','pin_hashes'] as $name) {
+            self::assertGreaterThanOrEqual(1, $before[$name], $name);
+        }
+        self::assertIsString($db->value('SELECT pin_hash FROM open_links WHERE id = ?', [$link['link']['id']]));
+        self::assertSame($before, $cleanup->run(true));
+        foreach (['interactions','transitions','flow_runs','flow_launches','flow_events','permissions','flow_permissions'] as $table) {
+            self::assertSame(0, $db->value("SELECT COUNT(*) FROM $table"), $table);
+        }
+        self::assertSame(1, $db->value('SELECT COUNT(*) FROM connections WHERE id = ?', [$connectionId]));
+        self::assertSame(1, $db->value('SELECT COUNT(*) FROM devices WHERE owner_id = ?', [$ownerId]));
+        self::assertNull($db->value('SELECT pin_hash FROM open_links WHERE id = ?', [$link['link']['id']]));
+        self::assertSame(1, $db->value('SELECT COUNT(*) FROM guests WHERE id = ?', [$guest['sessionId']]));
+        self::assertSame(4, $this->send('GET','/rewards', [], $auth)['balance']);
+        $this->send('GET','/flows/'.$flow['id'], [], $contact['token']);
+        $this->send('GET','/me', [], $other['token'], 401);
+        self::assertSame(0, array_sum($cleanup->run(true)));
+        $db->execute('UPDATE open_links SET revoked_at = ? WHERE id = ?', [$old, $link['link']['id']]);
+        $db->execute('UPDATE guests SET revoked_at = ? WHERE id = ?', [$old, $guest['sessionId']]);
+        $counts = $cleanup->run(true);
+        self::assertSame(1, $counts['guests']);
+        self::assertSame(1, $counts['open_links']);
+    }
+}
