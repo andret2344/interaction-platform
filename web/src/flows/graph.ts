@@ -25,7 +25,7 @@ export interface Run {
   id: string, flowId: string | null, label: string | null, peer: string, direction: 'incoming' | 'outgoing',
   createdAt: number, updatedAt: number, expiresAt: number, wakeAt: number, steps: number,
   nodeId: string | null, status: 'running' | 'completed' | 'cancelled' | 'failed' | 'expired',
-  waiting: boolean, reason: string | null,
+  waiting: boolean, armed: boolean, reason: string | null,
 }
 export interface RunDetails extends Run {
   events: { nodeId: string | null, event: string, seconds?: number, occurredAt: number }[]

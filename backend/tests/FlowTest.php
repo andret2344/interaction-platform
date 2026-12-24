@@ -94,6 +94,7 @@ final class FlowTest extends ApiCase
         $this->send('POST', "/flow-runs/$id/stop", [], $stranger, 404);
         $this->send('DELETE', $url, [], $this->sender['token'], 409);
         $other = $this->read($id, $this->receiver['token']);
+        self::assertFalse($other['armed']); // Manual launches can have zero executed steps too.
         self::assertNull($other['label']);
         self::assertNull($other['events'][0]['nodeId']);
         $body = ['label' => 'Edited scenario', 'definition' => $flow['definition'], 'revision' => $flow['revision']];
@@ -142,13 +143,19 @@ final class FlowTest extends ApiCase
         ]), $this->sender['token'], 201);
         $before = $task();
         $id = $this->start($this->save('task-reward'))['id'];
+        // An armed trigger is a durable state, even before the first tick or after a polling deadline.
+        self::assertTrue($this->read($id)['armed']);
+        $this->s->db->execute('UPDATE flow_runs SET wake_at = ? WHERE id = ?', [time()-4, $id]);
+        self::assertTrue($this->send('GET', '/flow-runs', [], $this->receiver['token'])['runs'][0]['armed']);
         $this->complete($before['id']);
         self::assertSame(0, $this->tick($id)['steps']);
         self::assertSame([], $this->outstanding());
         $after = $task();
         self::assertSame(0, $this->tick($id)['steps']);
         $this->complete($after['id']);
-        $events = $this->tick($id)['events'];
+        $triggered = $this->tick($id);
+        self::assertFalse($triggered['armed']);
+        $events = $triggered['events'];
         self::assertSame(['armed','task_completed','random_delay'], array_column($events, 'event'));
         self::assertGreaterThanOrEqual(2, $events[2]['seconds']);
         self::assertLessThanOrEqual(6, $events[2]['seconds']);
@@ -201,7 +208,9 @@ final class FlowTest extends ApiCase
         $flow = $this->save('task-reward');
         $id = $this->start($flow)['id'];
         $this->s->db->execute('UPDATE flow_runs SET created_at = ? WHERE id = ?', [time()-601, $id]);
-        self::assertSame('expired', $this->tick($id)['status']);
+        $ended = $this->tick($id);
+        self::assertSame('expired', $ended['status']);
+        self::assertFalse($ended['armed']);
         $second = $this->start($flow)['id'];
         $this->send('PATCH', '/me', ['displayName' => 'Alex', 'locale' => 'en', 'rewardsEnabled' => false], $this->receiver['token']);
         self::assertSame('rewards_disabled', $this->tick($second)['reason']);

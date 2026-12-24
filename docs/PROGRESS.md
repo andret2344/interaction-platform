@@ -185,3 +185,11 @@ Previous checkpoint `8038e2e`.
 * The new job on 8038e2e built the Compose images, ran migrations, confirmed health and pruning, passed the guest and offline PWA checks and all 20 .NET tests including live delivery. The browser-to-tray check then timed out on a fixed-coordinate tray Exit after confirming actual revocation and restoration. The separate Linux test read the Bell label inconsistently. Windows matrix checks were automatically cancelled on Linux failure. The PHP tests passed before a long wait installing the web toolchain.
 * Added the built-in module name to local preview titles without exposing remote content. Assert the exact title in addition to the visual card and playback checks. Use keyboard navigation for the selected effect and Exit. Keep Windows CI independent when a Linux step fails.
 * Clean `dotnet build Interaction.slnx --no-restore` on both targets, `actionlint`, `npm run build` and `npm run typecheck`. Ran `./scripts/verify-tray --playground` locally through the full catalog, three clips, cancellation and offline stop. `./scripts/verify-tray` passed the 11 steps in 12.6 s. Next confirm repeatability on the hosted runners. Debian templates and experimental checks are in progress.
+
+## 23 · Stable task-trigger status
+
+Previous checkpoint `2d85a6c`.
+
+* The 2d85a6c Windows package and both desktop jobs passed, including the hosted Linux Playground. The service job timed out waiting for a browser label when the second flow was armed. The browser was inferring the trigger state from the next worker poll, a timestamp that can be in the past between checks.
+* The run API now reports the actual armed state from the initial event, run status and progress. Both participants see that a flow is waiting for a new task. Tested immediately after launch, with a stale scheduler deadline, after triggering and after expiry. In backend, `composer test -- --filter FlowTest` passed 5 tests / 384 assertions. PHPStan and the web build passed, Vitest 7 passed. The full flow browser case passed in 29.4 s through a private local nginx, FPM and gateway on the test DB.
+* Next checkpoint the conventional deployment and packaged service, rerun the entire browser suite and monitor the fixed workflow. OpenAPI, developer data, remaining documentation and final security checks are pending.

@@ -29,8 +29,8 @@ watch([detailId,revision], async ([id], _old, cleanup) => {
   } catch (e) { if (wanted) detailError.value = message(e) }
 })
 const statusLabel = (item: Run) => ({
-  running: item.waiting ? t('Awaiting completion','Czeka na ukończenie') : item.steps === 0 && item.wakeAt > now.value ?
-    t('Armed', 'Oczekuje') : item.wakeAt > now.value ? t('Waiting','Czeka') + ' ' + (item.wakeAt - now.value) + ' s' : t('Running', 'W toku'),
+  running: item.waiting ? t('Awaiting completion','Czeka na ukończenie') : item.armed ?
+    t('Waiting for a new task', 'Czeka na nowe zadanie') : item.wakeAt > now.value ? t('Waiting','Czeka') + ' ' + (item.wakeAt - now.value) + ' s' : t('Running', 'W toku'),
   cancelled: t('Stopped','Zatrzymano'), completed: t('Completed','Ukończono'),
   expired: t('Expired','Wygasł'), failed: t('Failed','Niepowodzenie'),
 })[item.status]

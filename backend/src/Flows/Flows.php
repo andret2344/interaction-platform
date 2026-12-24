@@ -148,6 +148,8 @@ final readonly class Flows
 
     private const RUNS = "SELECT r.id, r.flow_id, r.sender_id, r.owner_id, r.status, r.steps, r.created_at, r.updated_at,
         r.expires_at, r.wake_at, r.reason, r.waiting_id, r.node_id, s.handle sender, u.handle recipient,
+        r.status = 'running' AND r.steps = 0 AND
+          EXISTS (SELECT 1 FROM flow_events e WHERE e.run_id = r.id AND e.event = 'armed') AS armed,
         JSON_UNQUOTE(JSON_EXTRACT(r.definition,'$.label')) label
         FROM flow_runs r JOIN users s ON s.id = r.sender_id JOIN users u ON u.id = r.owner_id
         WHERE (r.sender_id = ? OR r.owner_id = ?)";
@@ -165,7 +167,8 @@ final readonly class Flows
             'peer' => $sender ? $row['recipient'] : $row['sender'], 'direction' => $sender ? 'outgoing' : 'incoming',
             'status' => $row['status'], 'steps' => $row['steps'], 'reason' => $row['reason'],
             'createdAt' => $row['created_at'], 'updatedAt' => $row['updated_at'], 'expiresAt' => $row['expires_at'],
-            'wakeAt' => $row['wake_at'], 'waiting' => (bool) $row['waiting_id'], 'nodeId' => $sender ? $row['node_id'] : null,
+            'wakeAt' => $row['wake_at'], 'waiting' => (bool) $row['waiting_id'], 'armed' => (bool) $row['armed'],
+            'nodeId' => $sender ? $row['node_id'] : null,
         ];
     }
 
