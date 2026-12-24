@@ -24,10 +24,15 @@ final class Gateway
     public function attach(Worker $worker): void
     {
         $worker->onConnect = function (TcpConnection $connection) use ($worker) {
-            if (count($worker->connections) > 250) {
+            $pending = 0;
+            foreach ($worker->connections as $other) {
+                if (!isset($other->context->peer->actor)) ++$pending;
+            }
+            if (count($worker->connections) > 250 || $pending > 24) {
                 $connection->destroy();
                 return;
             }
+            $connection->protocol = SocketProtocol::class;
             $connection->maxPackageSize = 4096;
             $connection->maxSendBufferSize = 131072;
             $connection->context->peer = new Peer();
@@ -35,13 +40,17 @@ final class Gateway
         };
         $worker->onWebSocketConnect = function (TcpConnection $connection, Request $request) {
             $origin = $request->header('origin');
-            if ($request->uri() !== '/ws' || ($origin !== null && $origin !== $this->config->origin)) {
+            if ($request->method() !== 'GET' || $request->uri() !== '/ws' ||
+                strtolower((string) $request->header('upgrade')) !== 'websocket' ||
+                !in_array('upgrade', array_map('trim', explode(',', strtolower((string) $request->header('connection')))), true) ||
+                ($origin !== null && $origin !== $this->config->origin)) {
                 $connection->close("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n", true);
             }
         };
         $worker->onMessage = function (TcpConnection $connection, string $raw) use ($worker) {
             $this->protect($connection, function () use ($connection, $raw, $worker) {
                 $peer = $connection->context->peer;
+                Fault::require(!$peer->expired(Peer::now()), 'ack_timeout', 409);
                 if ($peer->window !== time()) {
                     $peer->window = time();
                     $peer->frames = 0;
@@ -65,8 +74,7 @@ final class Gateway
                     return;
                 }
                 $body->only('type', 'v', 'seq')->enum('type', ['ack']);
-                $peer->lastAck = $body->integer('seq', $peer->lastAck + 1, $peer->seq);
-                $peer->lastSeen = microtime(true);
+                $peer->acknowledge($body->integer('seq', 1, PHP_INT_MAX), Peer::now());
                 $this->app()->state->acknowledge($peer->actor, $peer->generation);
             });
         };
@@ -81,13 +89,17 @@ final class Gateway
             }
         };
         $worker->onWorkerStart = function (Worker $worker) {
+            // The low-level decoder can print malformed wire buffers. Keep lifecycle logs in the
+            // parent, and use only sanitized error_log entries in this network-facing child.
+            Worker::$outputStream = fopen('/dev/null', 'ab');
+            Worker::$logFile = '/dev/null';
             // This deployment has one gateway. No previously connected device survives a worker restart.
             $this->app()->life->retireConnections();
             Timer::add(0.5, function () use ($worker) {
                 foreach ($worker->connections as $connection) {
                     $peer = $connection->context->peer;
-                    if (microtime(true) - $peer->lastSeen > 5.5) {
-                        $connection->destroy();
+                    if ($peer->expired(Peer::now())) {
+                        SocketProtocol::finish($connection);
                     } elseif ($peer->actor) {
                         $this->protect($connection, fn () => $this->sendState($connection, $peer));
                     }
@@ -108,13 +120,12 @@ final class Gateway
     {
         $data = $this->app()->state->snapshot($peer->actor, $peer->generation);
         $signature = Secrets::digest(Json::encode($data));
-        if ($signature === $peer->lastState && microtime(true) - $peer->sentAt < 1.8) {
+        if ($signature === $peer->lastState && Peer::now() - $peer->sentAt < 1.8) {
             return;
         }
         $peer->lastState = $signature;
-        $peer->sentAt = microtime(true);
         $connection->send(Json::encode([
-            'v' => 1, 'type' => 'state', 'seq' => ++$peer->seq, 'serverTime' => time(), 'data' => $data,
+            'v' => 1, 'type' => 'state', 'seq' => $peer->sent(Peer::now()), 'serverTime' => time(), 'data' => $data,
         ]));
     }
 
@@ -123,7 +134,8 @@ final class Gateway
         try {
             $work();
         } catch (Fault $e) {
-            $connection->close(Json::encode(['v' => 1, 'type' => 'error', 'error' => $e->error]));
+            $connection->send(Json::encode(['v' => 1, 'type' => 'error', 'error' => $e->error]));
+            SocketProtocol::finish($connection);
         } catch (\Throwable $e) {
             $this->failed($e);
             $connection->destroy();

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { test } from 'node:test'
+import { request as upgrade } from 'node:http'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const http = process.env.TEST_API ?? 'http://127.0.0.1:8789/api/v1'
@@ -57,7 +58,59 @@ async function connect(token, rawTicket = null) {
   return { first, wait, ticket, socket }
 }
 
-test('live HTTP and WebSocket lifecycle, concurrency, revocation, disconnect and stop', { timeout: 50000 }, async t => {
+// Exercise the actual upgrade boundary. No ticket, cookie or capability ever goes in the URL.
+function handshake(path, origin) {
+  const url = new URL(ws)
+  assert.equal(url.protocol, 'ws:', 'This service check expects a local worker')
+  assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname))
+  return new Promise((resolve, reject) => {
+    const req = upgrade({
+      host: url.hostname, port: url.port, path,
+      headers: { Origin: origin, Connection: 'Upgrade', Upgrade: 'websocket',
+        'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': randomBytes(16).toString('base64') },
+      signal: AbortSignal.timeout(3500),
+    })
+    req.on('upgrade', (res, socket) => { socket.destroy(); resolve(res.statusCode) })
+    req.on('response', res => { res.resume(); resolve(res.statusCode) })
+    req.on('error', reject)
+    req.end()
+  })
+}
+
+test('WebSocket endpoint requires the exact path and allowed browser origin', async () => {
+  const origin = process.env.APP_ORIGIN || 'http://127.0.0.1:5173'
+  assert.equal(await handshake('/ws', origin), 101)
+  assert.equal(await handshake('/elsewhere', origin), 403)
+  assert.equal(await handshake('/ws?unexpected=1', origin), 403)
+  assert.equal(await handshake('/ws', 'https://other.invalid'), 403)
+  assert.equal(await handshake('/ws', 'null'), 403)
+})
+
+function framesUntilClosed(first, onState = () => {}) {
+  return new Promise((resolve, reject) => {
+    const socket = new WebSocket(ws)
+    const received = []
+    const timer = setTimeout(() => { socket.close(); reject(new Error('Socket did not close')) }, 8200)
+    socket.onopen = () => socket.send(first)
+    socket.onmessage = ({ data }) => {
+      const frame = JSON.parse(data)
+      received.push(frame.type === 'error' ? frame.error : frame.type)
+      if (frame.type === 'state') onState(socket, frame)
+    }
+    socket.onerror = () => { clearTimeout(timer); reject(new Error('Transport failed')) }
+    socket.onclose = () => { clearTimeout(timer); resolve(received) }
+  })
+}
+
+test('WebSocket accepts only a bounded JSON text authentication message', async () => {
+  assert.deepEqual(await framesUntilClosed('[]'), ['invalid_json'])
+  assert.deepEqual(await framesUntilClosed(JSON.stringify({ v: 1, type: 'ack', seq: 1 })), ['unknown_field'])
+  assert.deepEqual(await framesUntilClosed(JSON.stringify({ v: 2, type: 'auth' })), ['invalid_input'])
+  assert.deepEqual(await framesUntilClosed('x'.repeat(1025)), ['rate_limited'])
+  assert.deepEqual(await framesUntilClosed(new TextEncoder().encode('{}')), [])
+})
+
+test('live HTTP and WebSocket lifecycle, concurrency, revocation, disconnect and stop', { timeout: 60000 }, async t => {
   const { cookie } = await request('POST', '/auth/register', { handle, password, displayName: 'Example' }, null, 201)
   t.after(() => request('DELETE', '/me', { password }, cookie))
   const device = await request('POST', '/devices/enroll', { handle, password, label: 'Integration', permissions: ['message'] }, null, 201)
@@ -74,6 +127,19 @@ test('live HTTP and WebSocket lifecycle, concurrency, revocation, disconnect and
   const info = () => request('GET', '/guest/session', null, guest)
   assert.equal((await info()).online, false)
   assert.equal((await request('POST', '/requests', message(), guest, 409)).error, 'device_unavailable')
+  const auth = async token => JSON.stringify({ v: 1, type: 'auth',
+    ticket: (await request('POST', '/socket/ticket', {}, token)).ticket })
+  const unacknowledged = framesUntilClosed(await auth(device.token))
+  t.after(() => unacknowledged.catch(() => {}))
+  await delay(500)
+  assert.equal((await info()).online, false)
+  const wrongAck = await framesUntilClosed(await auth(cookie), (socket, frame) => {
+    socket.send(JSON.stringify({ v: 1, type: 'ack', seq: frame.seq + 1 }))
+  })
+  assert.deepEqual(wrongAck, ['state', 'bad_ack'])
+  const abandoned = await unacknowledged
+  assert.ok(abandoned.length > 0 && abandoned.every(type => type === 'state'))
+  assert.equal((await info()).online, false)
   const desktop = await connect(device.token)
   t.after(() => desktop.socket.close())
   assert.equal(desktop.first.role, 'device')
