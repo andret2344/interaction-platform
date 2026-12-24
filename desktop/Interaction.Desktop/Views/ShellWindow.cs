@@ -118,16 +118,28 @@ internal sealed partial class ShellWindow : Window
 
     public void ShowNotice()
     {
-        _notice.Content = _host.Notice is { } message
-            ? _ui.Card(Columns("*,Auto", 8, _ui.Text(message, 13), _ui.Button(L("Dismiss", "Zamknij"), () => _host.Alert(null), "flat")), 10, _ui.Tint)
-            : null;
+        var notices = Stack(8);
+        if (_host.SettingsUnsaved)
+            notices.Children.Add(_ui.Card(_ui.Text(L("Settings could not be saved. Check your account and desktop permissions before restarting.",
+                "Nie zapisano ustawień. Przed ponownym uruchomieniem sprawdź konto i uprawnienia komputera."), 13), 12, _ui.DangerSoft));
+        if (_host.PendingSafety)
+            notices.Children.Add(_ui.Card(_ui.Text(_host.Attached
+                ? L("Local only. Waiting for the service to confirm. Check Safety Center in your browser before exiting.",
+                    "Tylko lokalnie. Oczekiwanie na potwierdzenie serwera. Przed wyjściem sprawdź Bezpieczeństwo w przeglądarce.")
+                : L("The last account change is unconfirmed. Check Safety Center in your browser.",
+                    "Ostatnia zmiana na koncie nie jest potwierdzona. Sprawdź Bezpieczeństwo w przeglądarce."), 13), 12, _ui.DangerSoft));
+        if (_host.Notice is { } message)
+            notices.Children.Add(_ui.Card(Columns("*,Auto", 8, _ui.Text(message, 13),
+                _ui.Button(L("Dismiss", "Zamknij"), () => _host.Alert(null), "flat")), 10, _ui.Tint));
+        _notice.Content = notices.Children.Count == 0 ? null : notices;
     }
 
     public void Refresh()
     {
         var permissions = string.Join(',', _host.EffectivePermissions);
-        var key = $"{permissions}|{_host.Client?.Gate.ServerLabel}|{_host.Status}|{_host.Paused}|{_host.LinksOff}|{string.Join(',', _host.ActiveWindows.Select(w => w.ActivityKey))}|{_host.Receipts.FirstOrDefault()}|{_host.Device?.Id}";
+        var key = $"{permissions}|{_host.Client?.Gate.ServerLabel}|{_host.Status}|{_host.Paused}|{_host.LinksOff}|{_host.PendingSafety}|{string.Join(',', _host.ActiveWindows.Select(w => w.ActivityKey))}|{_host.Receipts.FirstOrDefault()}|{_host.Device?.Id}";
         if (_lastState == key) return;
+        ShowNotice();
         _status.Content = _ui.Badge("●  " + _host.Status, _host.Connected && !_host.Paused ? _ui.Success : _ui.Muted, _ui.Soft);
         _toolbar.Content = Row(8,
             _ui.Button(_host.Paused ? L("Resume", "Wznów") : L("Pause", "Wstrzymaj"), _host.TogglePause,

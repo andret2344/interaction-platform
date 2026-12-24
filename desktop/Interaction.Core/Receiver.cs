@@ -5,6 +5,9 @@ public enum ConnectionStatus { Offline, Connecting, Online, Retrying, Revoked, I
 public sealed record LocalSafety(bool Paused = false, bool LinksOff = false, bool PendingStop = false,
     bool PendingPause = false, bool PendingSuspend = false)
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Pending => PendingStop || PendingPause || PendingSuspend;
+
     // A local veto can survive a new enrollment. Commands addressed to an old account cannot.
     public LocalSafety ForNewEnrollment() => new(Paused, LinksOff);
 }
@@ -79,23 +82,42 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
         }
     }
 
+    // A 2xx response alone is not confirmation of the requested consent state.
+    private async Task<SafetyState> ConfirmSafetyAsync(string action, CancellationToken ct, long? expected = null)
+    {
+        var before = Gate.SafetyRevision;
+        var state = await api.SafetyAsync(device, action, ct, expected);
+        var confirmed = action switch
+        {
+            "emergency_stop" => state.Paused && state.LinksSuspended,
+            "pause" => state.Paused,
+            "suspend_links" => state.LinksSuspended,
+            "resume" => !state.Paused,
+            "enable_links" => !state.LinksSuspended,
+            _ => false,
+        };
+        if (!confirmed || state.SafetyRevision <= before || (expected != null && state.SafetyRevision != expected + 1))
+            throw new InvalidDataException("Unconfirmed safety change");
+        return state;
+    }
+
     private async Task SynchronizeSafetyAsync(CancellationToken ct)
     {
         var epoch = _safetyEpoch;
         if (Safety.PendingStop)
         {
-            await api.SafetyAsync(device, "emergency_stop", ct);
+            await ConfirmSafetyAsync("emergency_stop", ct);
             if (epoch == _safetyEpoch) SetSafety(new LocalSafety(true, true));
             return;
         }
         if (Safety.PendingPause)
         {
-            await api.SafetyAsync(device, "pause", ct);
+            await ConfirmSafetyAsync("pause", ct);
             if (epoch == _safetyEpoch) SetSafety(Safety with { PendingPause = false });
         }
         if (Safety.PendingSuspend)
         {
-            await api.SafetyAsync(device, "suspend_links", ct);
+            await ConfirmSafetyAsync("suspend_links", ct);
             if (epoch == _safetyEpoch) SetSafety(Safety with { PendingSuspend = false });
         }
     }
@@ -104,10 +126,10 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
     {
         var epoch = _safetyEpoch;
         // Do not fetch a fresh revision on behalf of an older Resume gesture.
-        if (Status != ConnectionStatus.Online || !Gate.Fresh || Safety.PendingStop || Safety.PendingPause || Safety.PendingSuspend)
+        if (Status != ConnectionStatus.Online || !Gate.Fresh || Safety.Pending)
             throw new ServiceException("safety_pending", 409);
         var revision = Gate.SafetyRevision;
-        var state = await api.SafetyAsync(device, links ? "enable_links" : "resume", _shutdown.Token, revision);
+        var state = await ConfirmSafetyAsync(links ? "enable_links" : "resume", _shutdown.Token, revision);
         if (epoch != _safetyEpoch)
         {
             _connection?.Cancel();
@@ -125,6 +147,7 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
     private async Task RunAsync()
     {
         var delay = 500;
+        var firstAttempt = true;
         var stop = _shutdown.Token;
         while (!stop.IsCancellationRequested)
         {
@@ -134,7 +157,9 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
             var terminal = false;
             try
             {
-                Status = ConnectionStatus.Connecting;
+                // Keep the tray menu stable across repeated offline attempts.
+                Status = firstAttempt ? ConnectionStatus.Connecting : ConnectionStatus.Retrying;
+                firstAttempt = false;
                 Changed?.Invoke();
                 await SynchronizeSafetyAsync(ct);
                 await foreach (var frame in api.ReceiveAsync(device, ct))

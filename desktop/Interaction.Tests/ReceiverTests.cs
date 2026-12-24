@@ -249,6 +249,40 @@ public sealed class ReceiverTests
         }
     }
 
+    [Theory]
+    [InlineData(true, false, 1)]
+    [InlineData(false, true, 1)]
+    [InlineData(true, true, 0)]
+    public async Task PartialOrOldEmergencyConfirmationKeepsTheLocalVeto(bool paused, bool suspended, long revision)
+    {
+        var transport = new DelayedTransport { Reply = new SafetyState(paused, suspended, revision) };
+        var enrollment = new Enrollment(Device, "Mine", "test", Now + 500, ["message"]);
+        await using var receiver = new Receiver(transport, enrollment, Catalog, new LocalSafety(true, true, PendingStop: true));
+        receiver.Start();
+        Assert.True(receiver.Safety.Pending);
+        Assert.True(receiver.Gate.Paused);
+        Assert.True(receiver.Gate.LinksOff);
+        Assert.Empty(receiver.Gate.Active);
+        Assert.Equal(ConnectionStatus.InvalidState, receiver.Status);
+        await Assert.ThrowsAsync<ServiceException>(() => receiver.ResumeAsync(false));
+    }
+
+    [Fact]
+    public async Task ResumeNeedsAConfirmedNewerSafetyVersion()
+    {
+        var transport = new DelayedTransport { Reply = new SafetyState(false, false, 0) };
+        var enrollment = new Enrollment(Device, "Mine", "test", Now + 500, ["message"]);
+        await using var receiver = new Receiver(transport, enrollment, Catalog, new LocalSafety(true, true));
+        receiver.Start();
+        await Assert.ThrowsAsync<InvalidDataException>(() => receiver.ResumeAsync(false));
+        Assert.True(receiver.Gate.Paused);
+        transport.Reply = new SafetyState(false, false, 1);
+        await receiver.ResumeAsync(false);
+        Assert.False(receiver.Gate.Paused);
+        Assert.True(receiver.Gate.LinksOff);
+        Assert.Empty(receiver.Gate.Active);
+    }
+
     [Fact]
     public void PendingWithdrawalStaysBoundToTheEnrolledDevice()
     {
@@ -298,6 +332,7 @@ public sealed class ReceiverTests
     {
         public readonly TaskCompletionSource<Decision> Accepted = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public readonly List<string> Actions = [];
+        public SafetyState? Reply { get; set; }
 
         public async IAsyncEnumerable<StateFrame> ReceiveAsync(Enrollment device, [EnumeratorCancellation] CancellationToken ct)
         {
@@ -306,7 +341,7 @@ public sealed class ReceiverTests
         }
 
         public Task<SafetyState> SafetyAsync(Enrollment device, string action, CancellationToken ct = default, long? safetyRevision = null)
-            => Task.FromException<SafetyState>(new HttpRequestException("offline"));
+            => Reply == null ? Task.FromException<SafetyState>(new HttpRequestException("offline")) : Task.FromResult(Reply);
 
         public Task<Decision> DecideAsync(Enrollment device, Delivery request, string action, object? result = null,
             CancellationToken ct = default)

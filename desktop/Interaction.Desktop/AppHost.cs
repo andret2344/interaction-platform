@@ -36,6 +36,8 @@ internal sealed class AppHost
     public bool LinksOff => !Attached || Client!.Gate.LinksOff;
     public string[] EffectivePermissions => Client?.Gate.ServerPermissions is { } available
         ? Prefs.Permissions.Intersect(available).ToArray() : Prefs.Permissions;
+    public bool PendingSafety => (Client?.Safety ?? Prefs.Safety).Pending;
+    public bool SettingsUnsaved { get; private set; }
     public bool Connected => Client?.Status == ConnectionStatus.Online;
     public IEnumerable<InteractionWindow> ActiveWindows => _preview == null ? _remote.Values : _remote.Values.Append(_preview);
     public int Active => _remote.Count + (_preview == null ? 0 : 1);
@@ -81,7 +83,7 @@ internal sealed class AppHost
         _ready = true;
         Main.Render();
         Update();
-        if (!TrayAvailable || !Prefs.StartMinimized || !Prefs.Onboarded || Notice != null) Show();
+        if (!TrayAvailable || !Prefs.StartMinimized || !Prefs.Onboarded || Notice != null || PendingSafety || SettingsUnsaved) Show();
         _visibilityCheck.Tick += (_, _) =>
         {
             if (!Main.IsVisible && !Exiting && !TrayAvailable) Show();
@@ -98,7 +100,11 @@ internal sealed class AppHost
     public void Save()
     {
         Prefs.Onboarded = true;
-        if (!Prefs.Save()) Alert(L("Settings could not be saved.", "Nie udało się zapisać ustawień."));
+        var failed = !Prefs.Save();
+        if (failed == SettingsUnsaved) return;
+        SettingsUnsaved = failed;
+        if (_ready) Main.ShowNotice();
+        if (failed && !Main.IsVisible && _ready && !Exiting) Show();
     }
 
     public void Show(string? page = null)
@@ -125,14 +131,18 @@ internal sealed class AppHost
     private async Task ReportAsync(Func<Task> operation)
     {
         try { await operation(); }
-        catch (Exception e) when (e is ServiceException or HttpRequestException or TaskCanceledException or InvalidOperationException or ArgumentException or IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is ServiceException or HttpRequestException or TaskCanceledException or InvalidOperationException or ArgumentException or IOException or InvalidDataException or System.Text.Json.JsonException or UnauthorizedAccessException)
         {
-            if (!Exiting) Alert(Describe(e));
+            if (Exiting) return;
+            Alert(Describe(e));
+            if (!Main.IsVisible) Show();
         }
     }
 
     public string Describe(Exception error) => error switch
     {
+        InvalidDataException or System.Text.Json.JsonException => L("Unexpected server response. Verify the connection and settings before continuing.",
+            "Nieoczekiwana odpowiedź serwera. Sprawdź połączenie i ustawienia przed kontynuowaniem."),
         ServiceException { Code: "device_changed" } => L("Desktop permissions changed. Review the current selection before saving.",
             "Zmieniono uprawnienia komputera. Sprawdź bieżący wybór przed zapisem."),
         ServiceException { Code: "safety_changed" or "safety_pending" } => L("Wait for the latest safety status, then review your choice.",
@@ -305,7 +315,8 @@ internal sealed class AppHost
                 _tray.Notify(Brand.Name, L("New request. Choose Accept or Decline.", "Nowa prośba. Wybierz, czy ją przyjąć."));
         }
         var color = Paused ? "paused" : Active > 0 ? "active" : Connected ? "ready" : "offline";
-        _tray.Update(new TrayState(color, Status, L("Open application", "Otwórz aplikację"),
+        var trayStatus = PendingSafety ? Status + L(" · Local only", " · Tylko lokalnie") : Status;
+        _tray.Update(new TrayState(color, trayStatus, L("Open application", "Otwórz aplikację"),
             Paused ? L("Resume interactions", "Wznów interakcje") : L("Pause interactions", "Wstrzymaj interakcje"),
             LinksOff ? L("Enable Open Links", "Włącz otwarte linki") : L("Disable Open Links", "Wyłącz otwarte linki"),
             L("Emergency stop", "Zatrzymaj wszystko"), L("Settings", "Ustawienia"), L("Exit application", "Zakończ aplikację"), Attached));
@@ -322,8 +333,9 @@ internal sealed class AppHost
             Update();
             Save();
         }
-        Alert(L("Stopped. Interactions are paused and Open Links are off.", "Zatrzymano. Interakcje wstrzymane, otwarte linki wyłączone."));
-        if (!Main.IsVisible && Prefs.Notifications) _tray.Notify(Brand.Name, L("Emergency stop applied.", "Zatrzymano wszystko."));
+        Alert(L("Stopped on this computer.", "Zatrzymano na tym komputerze."));
+        if (!Main.IsVisible && Prefs.Notifications) _tray.Notify(Brand.Name,
+            L("Stopped here. Check Safety Center for account status.", "Zatrzymano lokalnie. Sprawdź stan konta w sekcji Bezpieczeństwo."));
     }
 
     public void TogglePause()

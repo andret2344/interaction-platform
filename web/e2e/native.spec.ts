@@ -59,12 +59,38 @@ function windowPositions() {
   })
 }
 
-function displayed() {
-  const window = x('search', '--onlyvisible', '--name', '^Invitation.*Interaction Platform$')
+function captureWindow(window: string, crop?: string) {
   const capture = spawnSync('magick', ['-version']).status === 0 ? ['magick', 'import'] : ['import']
-  const image = execFileSync(capture[0], [...capture.slice(1), '-window', window, '-resize', '200%', 'png:-'])
+  const area = crop ? ['-crop', crop, '+repage'] : []
+  return execFileSync(capture[0], [...capture.slice(1), '-window', window, ...area, '-resize', '200%', 'png:-'],
+    { maxBuffer: 8 * 1024 * 1024, timeout: 5000 })
+}
+function containsText(title: string, text: string, crop?: string) {
+  const window = x('search', '--onlyvisible', '--name', title)
+  const image = captureWindow(window, crop)
   const words = execFileSync('tesseract', ['stdin', 'stdout', '-l', 'eng'], { input: image, encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] })
-  return words.toLowerCase().includes('coffee together')
+  return words.toLowerCase().replace(/\s+/g, ' ').includes(text)
+}
+const displayed = () => containsText('^Invitation.*Interaction Platform$', 'coffee together')
+const unconfirmed = () => containsText('^Interaction Platform$', 'waiting for the service', '850x180+215+62')
+async function stopFromTray() {
+  click(1346, 19, 3)
+  // Use the actual panel label. Reconnects and GTK themes can change the menu size and keyboard selection.
+  const locate = () => {
+    const input = captureWindow('root', '354x390+1012+0')
+    const words = execFileSync('tesseract', ['stdin', 'stdout', '-l', 'eng', '--psm', '6', 'tsv'],
+      { input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] })
+    const rows = words.trim().split('\n').map(line => line.split('\t'))
+    const match = rows.find((row, i) => row[11]?.toLowerCase() === 'emergency' &&
+      rows[i + 1]?.[11]?.toLowerCase() === 'stop' && rows[i + 1]?.[4] === row[4])
+    if (!match) return null
+    return { left: 1012 + Math.floor((+match[6] + +match[8] / 2) / 2), top: Math.floor((+match[7] + +match[9] / 2) / 2) }
+  }
+  let target: ReturnType<typeof locate> = null
+  await expect.poll(() => target = locate(), { message: 'Visible tray Emergency stop label' }).not.toBeNull()
+  const position = target as ReturnType<typeof locate>
+  if (!position) throw new Error('Missing tray action')
+  click(position.left, position.top)
 }
 
 test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore and exit', async ({ page, browser }) => {
@@ -155,9 +181,7 @@ test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore a
     await submit()
     await submit()
     await expect.poll(() => new Set(windowPositions()).size, { message: 'Three distinct on-screen windows' }).toBe(3)
-    click(1346, 19, 3)
-    await delay(350)
-    x('key', '--delay', '120', 'End', 'Up', 'Up', 'Return')
+    await stopFromTray()
     await expect.poll(invitation, { message: 'Tray Stop clears local activity' }).toBe(false)
     await expect.poll(async () => (await api(page, '/me')).paused).toBe(true)
     expect((await api(page, '/me')).linksSuspended).toBe(true)
@@ -167,8 +191,24 @@ test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore a
     expect(main()).toBe(false)
     expect(tray()).toBe(true)
     await resumed.context().close()
+
+    // An account resume does not lift the local veto. A second stop must sync after the outage.
+    const online = async () => (await api(page, '/me')).devices[0].online
+    await expect.poll(online).toBe(true)
+    network.cut()
+    await expect.poll(online).toBe(false)
+    const paused = await api(page, '/me')
+    const enabled = await api(page, '/safety', { action: 'resume', safetyRevision: paused.safetyRevision })
+    await api(page, '/safety', { action: 'enable_links', safetyRevision: enabled.safetyRevision })
+    await stopFromTray()
     x('mousemove', '1346', '19', 'click', '--repeat', '2', '--delay', '85', '1')
     await expect.poll(main).toBe(true)
+    await expect.poll(unconfirmed, { message: 'Local-only warning during outage' }).toBe(true)
+    expect(await api(page, '/me')).toMatchObject({ paused: false, linksSuspended: false })
+    network.restore()
+    await expect.poll(online, { timeout: 20000 }).toBe(true)
+    expect(await api(page, '/me')).toMatchObject({ paused: true, linksSuspended: true })
+    await expect.poll(unconfirmed).toBe(false)
     await delay(300)
     click(1346, 19, 3)
     await delay(300)
