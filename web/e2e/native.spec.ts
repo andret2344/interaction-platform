@@ -67,7 +67,8 @@ test('real desktop receives in tray, revocation stops display, restore and exit'
     await delay(300)
     click(1346, 19, 3)
     await delay(300)
-    click(1255, 220)
+    // The final menu item's y coordinate depends on the panel theme and font metrics.
+    x('key', '--delay', '120', 'End', 'Return')
     await expect.poll(() => processUnderTest.exitCode, { message: 'Exit terminates the process' }).toBe(0)
     await expect.poll(tray).toBe(false)
     await expect.poll(async () => (await api(page, '/me')).devices[0].online).toBe(false)

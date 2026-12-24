@@ -110,7 +110,10 @@ def check_preview(kind, target, clip='chime'):
         require('teamwork' in actual, 'Missing reward label')
         click(82, 212, target)
     elif kind == 'sound':
-        require(clip in actual, f'Expected {clip} in the active preview')
+        # Read the exact public effect name from the accessible window title. OCR on a
+        # four-letter string such as "Bell" varies with host fonts and rasterization.
+        title = x('getwindowname', target).lower()
+        require(f' · {clip} · ' in title, f'Expected {clip} in the active preview, saw {title}')
         # Wait for playback through a private, low-latency virtual sink. No speakers are used.
         wait(lambda: 'sound played' in words(target), 'Effect did not play', 3)
         x('key', 'Escape')
@@ -132,13 +135,13 @@ def checks(app):
         select(kind)
         check_preview(kind, launch())
     select('sound')
-    for key, clip in [('Down', 'bell'), ('End', 'pop')]:
+    for keys, clip in [(['Home', 'Down'], 'bell'), (['End'], 'pop')]:
         click(1158, 356)
-        x('key', key, 'Return')
+        x('key', '--delay', '100', *keys, 'Return')
         sleep(.2)
         check_preview('sound', launch(), clip)
     click(1158, 356)
-    x('key', 'Home', 'Return')
+    x('key', '--delay', '100', 'Home', 'Return')
     sleep(.2)
     launch()
     require(active_audio(), 'Missing active audio stream')

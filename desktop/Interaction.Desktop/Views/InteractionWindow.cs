@@ -54,7 +54,9 @@ internal sealed class InteractionWindow : Window
         _spec = spec;
         _invitation = invitation;
         _deadline = invitation?.Request.Deadline ?? long.MaxValue;
-        Title = (invitation == null ? L("Preview", "Podgląd") : L("Invitation", "Zaproszenie")) + " · " + Brand.Name;
+        // Identify private previews for screen readers without putting remote content in a taskbar title.
+        Title = (invitation == null ? L("Preview", "Podgląd") + " · " + ModuleName : L("Invitation", "Zaproszenie"))
+            + " · " + Brand.Name;
         Icon = StatusTray.Icon("app");
         Width = invitation == null && spec.Kind == "overlay" ? 580 : 490;
         Height = invitation == null ? DisplayHeight : 308;
