@@ -37,6 +37,7 @@ internal sealed class AppHost
     public string[] EffectivePermissions => Client?.Gate.ServerPermissions is { } available
         ? Prefs.Permissions.Intersect(available).ToArray() : Prefs.Permissions;
     public bool Connected => Client?.Status == ConnectionStatus.Online;
+    public IEnumerable<InteractionWindow> ActiveWindows => _preview == null ? _remote.Values : _remote.Values.Append(_preview);
     public int Active => _remote.Count + (_preview == null ? 0 : 1);
     public string? Notice { get; private set; }
 
@@ -265,6 +266,7 @@ internal sealed class AppHost
         _preview?.End();
         var resolved = Catalog.ResolveLocal(spec, Prefs.Locale);
         _preview = new InteractionWindow(this, resolved, null);
+        _preview.PlaceBeside(_remote.Values);
         _preview.Show();
         Update();
     }
@@ -296,6 +298,7 @@ internal sealed class AppHost
         {
             if (_remote.ContainsKey(invite.Request.Id)) continue;
             var window = new InteractionWindow(this, invite.Request.Spec, invite);
+            window.PlaceBeside(ActiveWindows);
             _remote[invite.Request.Id] = window;
             window.Show();
             if (Prefs.Notifications && !Main.IsVisible)
@@ -355,8 +358,8 @@ internal sealed class AppHost
 
     public void BringForward()
     {
-        foreach (var window in _remote.Values) window.Activate();
-        _preview?.Activate();
+        if (Active == 1) ActiveWindows.Single().ShowHere();
+        else Show("safety");
     }
 
     private void Dispatch(TrayAction action)

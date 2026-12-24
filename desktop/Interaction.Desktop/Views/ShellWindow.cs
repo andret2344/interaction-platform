@@ -126,7 +126,7 @@ internal sealed partial class ShellWindow : Window
     public void Refresh()
     {
         var permissions = string.Join(',', _host.EffectivePermissions);
-        var key = $"{permissions}|{_host.Client?.Gate.ServerLabel}|{_host.Status}|{_host.Paused}|{_host.LinksOff}|{_host.Active}|{_host.Receipts.FirstOrDefault()}|{_host.Device?.Id}";
+        var key = $"{permissions}|{_host.Client?.Gate.ServerLabel}|{_host.Status}|{_host.Paused}|{_host.LinksOff}|{string.Join(',', _host.ActiveWindows.Select(w => w.ActivityKey))}|{_host.Receipts.FirstOrDefault()}|{_host.Device?.Id}";
         if (_lastState == key) return;
         _status.Content = _ui.Badge("●  " + _host.Status, _host.Connected && !_host.Paused ? _ui.Success : _ui.Muted, _ui.Soft);
         _toolbar.Content = Row(8,
@@ -246,8 +246,8 @@ internal sealed partial class ShellWindow : Window
             _ui.Note(L($"{_host.EffectivePermissions.Length} of 13 allowed locally", $"Lokalnie dozwolone: {_host.EffectivePermissions.Length} z 13")),
             _ui.Button(L("Review permissions", "Sprawdź uprawnienia"), () => Navigate("permissions"), "soft", "permissions")));
         var sessions = _ui.Card(Stack(9, _ui.Title(L("Current activity", "Bieżąca aktywność"), 16),
-            _ui.Note(_host.Active > 0 ? L("A window is open", "Okno jest otwarte") : L("No active interactions", "Brak aktywnych interakcji")),
-            _host.Active > 0 ? _ui.Button(L("Show windows", "Pokaż okna"), _host.BringForward, "accent")
+            _ui.Note(_host.Active > 0 ? L($"Active windows: {_host.Active}", $"Aktywne okna: {_host.Active}") : L("No active interactions", "Brak aktywnych interakcji")),
+            _host.Active > 0 ? _ui.Button(L("Review activity", "Sprawdź aktywność"), _host.BringForward, "accent")
                 : _ui.Button(L("Safety Center", "Bezpieczeństwo"), () => Navigate("safety"), "soft", "shield")));
         var history = Stack(12, _ui.Title(L("This session", "Ta sesja"), 17));
         if (_host.Receipts.Count == 0) history.Children.Add(_ui.Note(L("Finished interactions will appear here.", "Tutaj pojawią się zakończone interakcje.")));

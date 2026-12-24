@@ -24,6 +24,7 @@ internal sealed class InteractionWindow : Window
     private readonly Stopwatch _elapsed = new();
     private readonly ContentControl _body = new();
     private readonly TextBlock _time;
+    private readonly Button? _accept;
     private readonly ProgressBar _progress;
     private long _deadline;
     private TextBlock? _counter;
@@ -35,6 +36,13 @@ internal sealed class InteractionWindow : Window
     private object _result = new { };
     private string L(string en, string pl) => _host.Prefs.L(en, pl);
     private string Field(string key) => _spec.Config.GetProperty(key).GetString()!;
+    public string Summary => ModuleName + " · " + Source;
+    public string Phase => _invitation == null ? L("Preview", "Podgląd") : _executing ? L("In progress", "W toku")
+        : _accepting ? L("Confirming", "Sprawdzanie") : L("Invitation", "Zaproszenie");
+    public string ActivityKey => (_invitation?.Request.Id ?? "preview") + Phase;
+    private string Source => _invitation == null ? L("Local preview", "Podgląd lokalny") :
+        (_invitation.Grant.Source == "link" ? L("Guest via ", "Gość przez ") :
+            _invitation.Request.RunId != null ? L("Flow · @", "Scenariusz · @") : "@") + _invitation.Grant.Sender;
     private string ModuleName => _host.Catalog.Interactions[_spec.Kind].Title.In(_host.Prefs.Locale)
         + (_spec.Kind == "sound" ? " · " + ApprovedAudio.Title(Field("clip"), _host.Prefs) : "");
     private long Now => _host.Client?.Gate.CurrentTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -68,10 +76,7 @@ internal sealed class InteractionWindow : Window
         Foreground = _ui.Ink;
         _time = _ui.Note("");
         _progress = new ProgressBar { Height = 4, Minimum = 0, Maximum = 1, Value = 1, Foreground = _ui.AccentFill };
-        var source = invitation == null ? L("Local preview", "Podgląd lokalny") :
-            (invitation.Grant.Source == "link" ? L("Guest via ", "Gość przez ") :
-                invitation.Request.RunId != null ? L("Flow · @", "Scenariusz · @") : "@") + invitation.Grant.Sender;
-        var heading = Columns("Auto,*,Auto", 10, Logo(26), _ui.Text(source, 13, _ui.Accent, FontWeight.SemiBold), _time);
+        var heading = Columns("Auto,*,Auto", 10, Logo(26), _ui.Text(Source, 13, _ui.Accent, FontWeight.SemiBold), _time);
         var stop = _ui.Button(L("Emergency stop", "Zatrzymaj wszystko"), host.EmergencyStop, "stop", "stop");
         var dismiss = _ui.Button(L("Dismiss", "Zamknij"), Cancel, "soft");
         dismiss.IsCancel = false;
@@ -81,11 +86,13 @@ internal sealed class InteractionWindow : Window
         Content = layout;
         if (invitation != null)
         {
-            var accept = _ui.Button(L("Accept", "Przyjmij"), () => _ = Accept(), "primary", "check");
+            _accept = _ui.Button(L("Accept", "Przyjmij"), () => _ = Accept(), "primary", "check");
+            // Ignore clicks already in motion when an invitation appears. Decline, Stop and X work immediately.
+            _accept.IsEnabled = false;
             var decline = _ui.Button(L("Decline", "Odrzuć"), Cancel);
             var prompt = _ui.Title(ModuleName + $"  ·  {_spec.Duration} s", 21);
             _body.Content = Stack(12, prompt, _ui.Note(L("Would you like to start this interaction?", "Czy chcesz rozpocząć tę interakcję?")),
-                Row(10, accept, decline));
+                Row(10, _accept, decline));
         }
         KeyDown += (_, args) =>
         {
@@ -100,10 +107,55 @@ internal sealed class InteractionWindow : Window
         Opened += (_, _) =>
         {
             if (invitation == null) Begin();
+            else _elapsed.Start();
             _timer.Tick += (_, _) => Tick();
             _timer.Start();
             Tick();
         };
+    }
+
+    public void ShowHere()
+    {
+        if (_closed) return;
+        WindowState = WindowState.Normal;
+        Show();
+        Activate();
+        Focus();
+    }
+
+    /** Keep existing controls still and put subsequent windows where they cover the least existing content. */
+    public void PlaceBeside(IEnumerable<InteractionWindow> others)
+    {
+        var visible = others.Where(w => w.IsVisible && w.WindowState != WindowState.Minimized).ToArray();
+        if (visible.Length == 0) return;
+        var screen = Screens.ScreenFromWindow(visible[0]) ?? Screens.Primary ?? Screens.All.FirstOrDefault();
+        if (screen == null) return;
+        var area = screen.WorkingArea;
+        int Scale(double units) => (int)Math.Ceiling(units * screen.Scaling);
+        var width = Scale(Width + 12);
+        var height = Scale(Height + 48);
+        var left = area.X + Scale(8);
+        var top = area.Y + Scale(8);
+        var right = Math.Max(left, area.Right - width - Scale(8));
+        var bottom = Math.Max(top, area.Bottom - height - Scale(8));
+        var slots = new[] { new PixelPoint(right, top), new PixelPoint(left, bottom),
+            new PixelPoint(left, top), new PixelPoint(right, bottom) };
+        double Covered(PixelPoint candidate) => visible.Sum(w =>
+        {
+            var start = w.Position;
+            var endX = start.X + Scale(w.Width + 12);
+            var endY = start.Y + Scale(w.Height + 48);
+            return (double)Math.Max(0, Math.Min(endX, candidate.X + width) - Math.Max(start.X, candidate.X)) *
+                Math.Max(0, Math.Min(endY, candidate.Y + height) - Math.Max(start.Y, candidate.Y));
+        });
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        var slot = slots.MinBy(Covered);
+        Position = slot;
+        // Some window managers place new windows themselves during the initial map.
+        Opened += (_, _) => Dispatcher.UIThread.Post(() =>
+        {
+            if (!_closed && !_accepting && IsVisible) Position = slot;
+        }, DispatcherPriority.Loaded);
     }
 
     public void Refresh(Invitation current)
@@ -114,8 +166,9 @@ internal sealed class InteractionWindow : Window
 
     private async Task Accept()
     {
-        if (_closed || _accepting || _invitation == null || _host.Client == null || Now >= _deadline) return;
+        if (_closed || _accepting || _accept?.IsEnabled != true || _invitation == null || _host.Client == null || Now >= _deadline) return;
         _accepting = true;
+        _host.Main.Refresh();
         _body.Content = _ui.Note(L("Confirming permission…", "Sprawdzanie uprawnień…"));
         var started = await _host.Client.AcceptAsync(_invitation.Request);
         if (_closed) return;
@@ -128,6 +181,7 @@ internal sealed class InteractionWindow : Window
     {
         _executing = true;
         _elapsed.Restart();
+        if (_invitation != null) _host.Main.Refresh();
         ShowActivated = true;
         if (_invitation != null)
         {
@@ -270,6 +324,8 @@ internal sealed class InteractionWindow : Window
             Cancel();
             return;
         }
+        if (!_executing && !_accepting && _accept is { IsEnabled: false } && _elapsed.ElapsedMilliseconds >= 500)
+            _accept.IsEnabled = true;
         var remaining = _executing ? _spec.Duration - _elapsed.Elapsed.TotalSeconds : _deadline - Now;
         if (_invitation != null) remaining = Math.Min(remaining, _deadline - Now);
         _progress.Value = Math.Clamp(remaining / (_executing ? _spec.Duration : 30.0), 0, 1);
@@ -294,7 +350,7 @@ internal sealed class InteractionWindow : Window
         _host.Receipt(this, _spec.Kind, completed ? L("Completed", "Ukończono") : L("Unconfirmed", "Niepotwierdzone"));
     }
 
-    private void Cancel()
+    public void Cancel()
     {
         if (_closed) return;
         CloseWindow();

@@ -69,7 +69,13 @@ internal sealed partial class ShellWindow
                 "Wstrzymanie interakcji lub linków kończy sesje gości. Wznowienie nie odtwarza próśb.")),
             Columns("*,Auto", 10, _ui.Title(L("Activity", "Aktywność"), 16),
                 _ui.Badge(L($"{_host.Active} active", $"Aktywne: {_host.Active}"))));
-        if (_host.Active != 0) list.Children.Add(_ui.Button(L("Show active windows", "Pokaż aktywne okna"), _host.BringForward));
+        foreach (var window in _host.ActiveWindows)
+        {
+            list.Children.Add(Columns("*,Auto,Auto", 10,
+                Stack(4, _ui.Text(window.Summary, 14), _ui.Note(window.Phase)),
+                _ui.Button(L("Show", "Pokaż"), window.ShowHere, "accent"),
+                _ui.Button(L("Dismiss", "Zamknij"), window.Cancel)));
+        }
         list.Children.Add(_ui.Button(L("Manage sessions and blocks", "Zarządzaj sesjami i blokadami"), () => Web("/safety"), "accent", "arrow"));
         return Stack(16, urgent, _ui.Card(list));
     }
