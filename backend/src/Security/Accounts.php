@@ -132,19 +132,23 @@ final readonly class Accounts
 
     public function update(Principal $actor, Input $input): array
     {
-        $input->only('displayName', 'locale', 'rewardsEnabled');
+        $rewards = array_key_exists('rewardsEnabled', $input->data) ? $input->flag('rewardsEnabled') : null;
+        $input->only('displayName', 'locale', 'rewardsEnabled', ...($rewards ? ['safetyRevision'] : []));
         $name = $input->string('displayName', 1, 60);
         $locale = $input->enum('locale', ['en', 'pl']);
-        $rewards = $input->flag('rewardsEnabled');
-        return $this->db->transaction(function () use ($actor, $name, $locale, $rewards) {
+        $expected = $rewards ? $input->integer('safetyRevision', 0, PHP_INT_MAX) : null;
+        return $this->db->transaction(function () use ($actor, $name, $locale, $rewards, $expected) {
             $this->db->lockUsers($actor->owner);
             $this->auth->current($actor);
-            $withdraw = !$rewards && $this->db->value('SELECT rewards_enabled FROM users WHERE id = ?', [$actor->owner]);
-            $this->db->execute('UPDATE users SET display_name = ?, locale = ?, rewards_enabled = ? WHERE id = ?',
-                [$name, $locale, $rewards, $actor->owner]);
-            if ($withdraw) {
-                $this->life->disableRewards($actor->owner);
-                $this->narrowGrants($actor->owner, ['points']);
+            $this->db->execute('UPDATE users SET display_name = ?, locale = ? WHERE id = ?', [$name, $locale, $actor->owner]);
+            if ($rewards !== null) {
+                $this->life->advanceSafety($actor->owner, $expected);
+                $changed = $this->db->execute('UPDATE users SET rewards_enabled = ? WHERE id = ?', [$rewards, $actor->owner]);
+                if ($changed && !$rewards) {
+                    $this->life->disableRewards($actor->owner);
+                    $this->narrowGrants($actor->owner, ['points']);
+                }
+                $this->db->audit($actor->owner, $rewards ? 'rewards_enabled' : 'rewards_disabled');
             }
             $this->db->audit($actor->owner, 'profile_updated');
             return $this->profile($actor);
@@ -172,7 +176,6 @@ final readonly class Accounts
             $device = $this->db->one('SELECT id, label, permissions, expires_at FROM devices WHERE id = ? AND owner_id = ?', [$id, $actor->owner]);
             Fault::require((bool) $device, 'not_found', 404);
             $event = $settings ? 'device_updated' : 'device_revoked';
-            $this->life->stop('device_id = ?', [$id], $event);
             if ($settings) {
                 Fault::require($device['expires_at'] > time(), 'permission_expired', 410);
                 $existing = Json::decode($device['permissions']);
@@ -187,9 +190,15 @@ final readonly class Accounts
                     $expected = $settings->strings('previousPermissions', 0, 64, 32);
                     Fault::require($expected === $existing, 'device_changed', 409);
                 }
-                $this->narrowGrants($actor->owner, array_diff($existing, $permissions), $id);
+                if ($permissions !== $existing) {
+                    $this->life->advanceSafety($actor->owner);
+                    $this->life->stop('device_id = ?', [$id], $event);
+                    $this->narrowGrants($actor->owner, array_diff($existing, $permissions), $id);
+                }
                 $this->db->execute('UPDATE devices SET label = ?, permissions = ? WHERE id = ?', [$label, Json::encode($permissions), $id]);
             } else {
+                $this->life->advanceSafety($actor->owner);
+                $this->life->stop('device_id = ?', [$id], $event);
                 $this->db->execute('DELETE FROM devices WHERE id = ?', [$id]);
             }
             $this->db->audit($actor->owner, $event, $id);
@@ -241,10 +250,7 @@ final readonly class Accounts
             $this->db->lockUsers($owner);
             $this->auth->current($actor);
             // A resume issued before a later stop must not undo the stop, even if requests arrive out of order.
-            $revision = (int) $this->db->value('SELECT revision FROM safety_versions WHERE owner_id = ?', [$owner]);
-            Fault::require($expected === null || $expected === $revision, 'safety_changed', 409);
-            $this->db->execute('INSERT INTO safety_versions (owner_id, revision) VALUES (?, 1)
-                ON DUPLICATE KEY UPDATE revision = revision + 1', [$owner]);
+            $revision = $this->life->advanceSafety($owner, $expected);
             $pause = in_array($action, ['pause', 'emergency_stop'], true);
             $suspend = in_array($action, ['suspend_links', 'emergency_stop'], true);
             if ($pause || $action === 'resume') {
@@ -262,7 +268,7 @@ final readonly class Accounts
             $this->db->audit($owner, $action, $actor->id);
             $row = $this->db->one('SELECT paused, links_suspended FROM users WHERE id = ?', [$owner]);
             return ['paused' => (bool) $row['paused'], 'linksSuspended' => (bool) $row['links_suspended'],
-                'safetyRevision' => $revision + 1];
+                'safetyRevision' => $revision];
         });
     }
 

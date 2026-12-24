@@ -39,12 +39,13 @@ final readonly class OpenLinks
 
     public function list(Principal $actor): array
     {
+        $revision = $this->life->safetyRevision($actor->owner);
         $rows = $this->db->all(
             'SELECT l.*, (SELECT COUNT(*) FROM guests g WHERE g.link_id = l.id AND g.revoked_at IS NULL AND g.expires_at > ?) active_guests
              FROM open_links l WHERE owner_id = ? ORDER BY (l.revoked_at IS NULL AND l.expires_at > ? AND (l.used_at IS NULL OR active_guests > 0)) DESC, created_at DESC, id LIMIT 200',
             [time(), $actor->owner, time()]
         );
-        return ['links' => array_map($this->present(...), $rows)];
+        return ['safetyRevision' => $revision, 'links' => array_map($this->present(...), $rows)];
     }
 
     public function visits(Principal $actor, string $id): array
@@ -114,7 +115,9 @@ final readonly class OpenLinks
             $link = $this->owned($actor, $id);
             Fault::require(!$link['revoked_at'], 'link_revoked', 410);
             if ($settings) {
-                $enabled = $settings->only('enabled')->flag('enabled');
+                $enabled = $settings->flag('enabled');
+                $settings->only('enabled', ...($enabled ? ['safetyRevision'] : []));
+                $this->life->advanceSafety($actor->owner, $enabled ? $settings->integer('safetyRevision', 0, PHP_INT_MAX) : null);
                 Fault::require($link['expires_at'] > time() && !$link['used_at'], 'link_expired', 410);
                 $this->db->execute('UPDATE open_links SET enabled = ? WHERE id = ?', [$enabled, $id]);
                 $event = $enabled ? 'link_enabled' : 'link_disabled';
@@ -122,6 +125,7 @@ final readonly class OpenLinks
                     $this->life->endLink($id, $event);
                 }
             } else {
+                $this->life->advanceSafety($actor->owner);
                 $event = 'link_revoked';
                 $this->db->execute('UPDATE open_links SET revoked_at = ?, enabled = 0 WHERE id = ?', [time(), $id]);
                 $this->life->endLink($id, $event);

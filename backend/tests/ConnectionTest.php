@@ -26,7 +26,7 @@ final class ConnectionTest extends ApiCase
         self::assertSame('received', $pending['status']);
         self::assertFalse($pending['online']);
         self::assertSame([], $pending['grants']);
-        $grant = ['deviceId' => $device['id'], 'permissions' => ['message'], 'expiresIn' => 1000];
+        $grant = ['deviceId' => $device['id'], 'permissions' => ['message'], 'expiresIn' => 1000, 'safetyRevision' => 0];
         $this->send('PUT', "/connections/$id/permission", $grant, $a['token'], 403);
         $this->send('PATCH', "/connections/$id", ['accept' => true], $a['token'], 403);
         $this->send('PATCH', "/connections/$id", ['accept' => true], $other['token'], 404);
@@ -58,6 +58,8 @@ final class ConnectionTest extends ApiCase
         self::assertSame('member', $snapshot['grants'][0]['source']);
         $this->command($request['id'], $device, $gen, 'accept');
         $this->command($request['id'], $device, $gen, 'start');
+        $this->send('PATCH', '/devices/'.$device['id'], ['label' => 'Home', 'permissions' => ['message']], $a['token']);
+        self::assertSame('executing', $this->s->state->snapshot($this->s->auth->identify($device['token']), $gen)['requests'][0]['status']);
         $replacement = $this->grant($id, $a, $device);
         self::assertNotSame($one, $replacement);
         $this->command($request['id'], $device, $gen, 'complete', [], 409);
@@ -70,6 +72,35 @@ final class ConnectionTest extends ApiCase
         $this->send('POST', '/requests', $this->message(['grantId' => $replacement]), $b['token'], 410);
         self::assertSame([], $this->s->state->snapshot($this->s->auth->identify($device['token']), $gen)['requests']);
         self::assertSame([], $this->contacts($a)['connections'][0]['grants']);
+    }
+
+    public function testDelayedGrantCannotRestoreRevokedPermissions(): void
+    {
+        $owner = $this->member();
+        $friend = $this->member();
+        $auth = $owner['token'];
+        $device = $this->enroll($owner, ['message', 'task']);
+        $connection = $this->friends($owner, $friend);
+        $path = "/connections/$connection/permission";
+        $fields = ['deviceId' => $device['id'], 'permissions' => ['message', 'task'], 'expiresIn' => 600];
+        $this->send('PUT', $path, $fields, $auth, 422);
+        $edit = $fields + ['safetyRevision' => $this->safetyVersion($auth, '/connections')];
+        $id = $this->send('PUT', $path, $edit, $auth)['id'];
+        $this->send('PUT', $path, $edit, $auth, 409);
+        $edit['safetyRevision'] = $this->safetyVersion($auth, '/connections');
+        $this->send('DELETE', "/permissions/$id", [], $friend['token']);
+        self::assertSame('safety_changed', $this->send('PUT', $path, $edit, $auth, 409)['error']);
+        self::assertSame([], $this->contacts($owner)['connections'][0]['grants']);
+        $this->grant($connection, $owner, $device, $fields['permissions']);
+        $edit['safetyRevision'] = $this->safetyVersion($auth, '/connections');
+        $devicePath = '/devices/'.$device['id'];
+        $this->send('PATCH', $devicePath, ['label' => 'Home', 'permissions' => ['message']], $auth);
+        $this->send('PATCH', $devicePath, ['previousPermissions' => ['message'], 'permissions' => $fields['permissions']], $device['token']);
+        $this->send('PUT', $path, $edit, $auth, 409);
+        self::assertSame(['message'], $this->contacts($owner)['connections'][0]['grants'][0]['permissions']);
+        $edit['safetyRevision'] = $this->safetyVersion($auth, '/connections');
+        $this->send('POST', '/safety', ['action' => 'emergency_stop'], $auth);
+        $this->send('PUT', $path, $edit, $auth, 409);
     }
 
     public function testBlockingSeversBothDirectionsAndUnblockingNeverRestores(): void

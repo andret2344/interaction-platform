@@ -83,10 +83,16 @@ abstract class ApiCase extends TestCase
         return $id;
     }
 
+    protected function safetyVersion(string $token, string $resource = '/me'): int
+    {
+        return $this->send('GET', $resource, [], $token)['safetyRevision'];
+    }
+
     protected function grant(string $connection, array $owner, array $device, array $permissions = ['message']): string
     {
         return $this->send('PUT', "/connections/$connection/permission", [
             'deviceId' => $device['id'], 'permissions' => $permissions, 'expiresIn' => 3600,
+            'safetyRevision' => $this->safetyVersion($owner['token'], '/connections'),
         ], $owner['token'])['id'];
     }
 

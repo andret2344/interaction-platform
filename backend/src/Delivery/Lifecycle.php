@@ -12,6 +12,22 @@ final readonly class Lifecycle
 
     public function __construct(private Database $db) {}
 
+    /** Read this before loading a form's data. An intervening write can only make the form stale. */
+    public function safetyRevision(string $owner): int
+    {
+        return (int) $this->db->value('SELECT revision FROM safety_versions WHERE owner_id = ?', [$owner]);
+    }
+
+    /** Caller holds the recipient lock. Withdrawals always win over an earlier opt-in. */
+    public function advanceSafety(string $owner, ?int $expected = null): int
+    {
+        $revision = $this->safetyRevision($owner);
+        Fault::require($expected === null || $expected === $revision, 'safety_changed', 409);
+        $this->db->execute('INSERT INTO safety_versions (owner_id, revision) VALUES (?, 1)
+            ON DUPLICATE KEY UPDATE revision = revision + 1', [$owner]);
+        return $revision + 1;
+    }
+
     /** Caller holds the recipient lock. Terminal transitions scrub submitted content immediately. */
     public function transition(array $row, string $next, ?string $reason = null, ?array $result = null, ?int $deadline = null): void
     {

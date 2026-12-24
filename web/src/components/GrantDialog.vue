@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { ShieldCheck } from '@lucide/vue'
-import { api, useTask, useClock } from '../api'
+import { api, ApiError, useTask, useClock } from '../api'
 import type { Contact } from '../connections'
 import { t } from '../localization'
 import { selectable, validScope, type Kind } from '../models'
@@ -11,7 +11,7 @@ import PermissionPicker from './PermissionPicker.vue'
 import ExpiryField from './ExpiryField.vue'
 import DeviceGuide from './DeviceGuide.vue'
 
-const props = defineProps<{ contact: Contact, device?: string }>()
+const props = defineProps<{ contact: Contact, safetyRevision: number, device?: string }>()
 const emit = defineEmits<{ close: [], changed: [] }>()
 const { busy, error, run } = useTask()
 const now = useClock(5)
@@ -29,9 +29,18 @@ watch(deviceId, () => {
 watch(allowed, kinds => { permissions.value = permissions.value.filter(k => kinds.includes(k)) })
 function save() {
   void run(async () => {
-    await api('/connections/' + props.contact.id + '/permission', 'PUT', {
-      deviceId: deviceId.value, permissions: permissions.value, expiresIn: expiresIn.value, allowFlows: allowFlows.value,
-    })
+    try {
+      await api('/connections/' + props.contact.id + '/permission', 'PUT', {
+        deviceId: deviceId.value, permissions: permissions.value, expiresIn: expiresIn.value, allowFlows: allowFlows.value,
+        safetyRevision: props.safetyRevision,
+      })
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.code !== 'safety_changed') throw e
+      emit('changed')
+      notify(t('Permissions changed. Review the current list before granting access.',
+        'Uprawnienia się zmieniły. Przed przyznaniem dostępu sprawdź aktualną listę.'), true)
+      return
+    }
     notify(t('Permissions saved.', 'Uprawnienia zapisane.'))
     emit('changed')
   })

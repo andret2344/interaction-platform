@@ -59,7 +59,7 @@ final class AuthenticationTest extends ApiCase
         $new = $this->call('POST', '/auth/login', $credentials)->headers->getCookies()[0]->getValue();
         $this->send('DELETE', '/sessions/'.$m['session'], [], $new);
         $this->send('GET', '/me', [], $m['token'], 401);
-        $account = $this->send('PATCH', '/me', ['displayName' => 'Nowa nazwa', 'locale' => 'pl', 'rewardsEnabled' => true], $new);
+        $account = $this->send('PATCH', '/me', ['displayName' => 'Nowa nazwa', 'locale' => 'pl', 'rewardsEnabled' => true, 'safetyRevision' => 0], $new);
         self::assertSame('pl', $account['locale']);
         self::assertCount(1, $account['sessions']);
         $device = $this->enroll($m);

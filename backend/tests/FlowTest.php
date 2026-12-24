@@ -20,7 +20,7 @@ final class FlowTest extends ApiCase
         parent::setUp();
         $this->sender = $this->member();
         $this->receiver = $this->member();
-        $this->send('PATCH', '/me', ['displayName' => 'Alex', 'locale' => 'en', 'rewardsEnabled' => true], $this->receiver['token']);
+        $this->send('PATCH', '/me', ['displayName' => 'Alex', 'locale' => 'en', 'rewardsEnabled' => true, 'safetyRevision' => 0], $this->receiver['token']);
         $this->device = $this->enroll($this->receiver, $this->all);
         $this->connection = $this->friends($this->sender, $this->receiver);
         $this->generation = $this->online($this->device);
@@ -31,7 +31,7 @@ final class FlowTest extends ApiCase
     {
         $this->grantId = $this->send('PUT', "/connections/$this->connection/permission", [
             'deviceId' => $this->device['id'], 'permissions' => $permissions ?? $this->all, 'expiresIn' => 3600,
-            'allowFlows' => $flows,
+            'allowFlows' => $flows, 'safetyRevision' => $this->safetyVersion($this->receiver['token'], '/connections'),
         ], $this->receiver['token'])['id'];
     }
 

@@ -25,6 +25,7 @@ export interface Contact {
 }
 export interface Group { id: string, label: string, connectionIds: string[] }
 export interface Contacts {
+  safetyRevision: number
   blocked: { id: string, handle: string }[]
   connections: Contact[]
   groups: Group[]

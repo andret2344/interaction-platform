@@ -57,6 +57,7 @@ final readonly class Connections
     public function list(Principal $actor): array
     {
         $me = $actor->owner;
+        $safetyRevision = $this->life->safetyRevision($me);
         $now = time();
         $rows = $this->db->all(
             'SELECT c.id, c.inviter_id, c.accepted_at, c.created_at, u.handle, u.display_name,
@@ -106,7 +107,7 @@ final readonly class Connections
             $groups[$row['id']] ??= ['id' => $row['id'], 'label' => $row['label'], 'connectionIds' => []];
             if ($row['connection_id']) $groups[$row['id']]['connectionIds'][] = $row['connection_id'];
         }
-        return compact('connections', 'blocked') + ['groups' => array_values($groups)];
+        return compact('connections', 'blocked', 'safetyRevision') + ['groups' => array_values($groups)];
     }
 
     public function invite(Principal $actor, Input $input): array
@@ -203,12 +204,13 @@ final readonly class Connections
         $owner = $actor->owner;
         $this->limits->take('grant', $owner, 40);
         $peer = $this->connection($connectionId, $owner)['peer'];
-        $input->only('deviceId', 'permissions', 'expiresIn', 'allowFlows');
+        $input->only('deviceId', 'permissions', 'expiresIn', 'allowFlows', 'safetyRevision');
+        $expected = $input->integer('safetyRevision', 0, PHP_INT_MAX);
         $flows = $input->flag('allowFlows', false);
         $deviceId = $input->id('deviceId');
         $permissions = $this->catalog->permissions($input);
         $duration = $input->integer('expiresIn', 60, 30 * 86400);
-        return $this->db->transaction(function () use ($actor, $connectionId, $owner, $peer, $deviceId, $permissions, $duration, $flows) {
+        return $this->db->transaction(function () use ($actor, $connectionId, $owner, $peer, $deviceId, $permissions, $duration, $flows, $expected) {
             $this->lock($actor, $peer);
             Fault::require($this->connection($connectionId, $owner)['accepted_at'] && !$this->blockExists($owner, $peer),
                 'permission_denied', 403);
@@ -218,6 +220,7 @@ final readonly class Connections
             ) ?? throw new Fault('not_found', 404);
             $available = $this->catalog->effective(Json::decode($device['permissions']), $permissions, (bool) $device['rewards_enabled']);
             Fault::require(!array_diff($permissions, $available), 'permission_denied', 403);
+            $this->life->advanceSafety($owner, $expected);
             $old = $this->db->value('SELECT id FROM permissions WHERE connection_id = ? AND device_id = ?', [$connectionId, $deviceId]);
             if ($old) $this->withdraw($old, $owner, $peer);
             $id = Secrets::id();
@@ -242,6 +245,7 @@ final readonly class Connections
             $this->db->lockUsers($candidate['owner_id'], $candidate['sender_id']);
             $this->auth->current($actor);
             $grant = $this->db->one($query, $args) ?? throw new Fault('not_found', 404);
+            $this->life->advanceSafety($grant['owner_id']);
             $this->withdraw($id, $grant['owner_id'], $grant['sender_id']);
             return ['id' => $id];
         });

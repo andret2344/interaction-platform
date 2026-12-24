@@ -35,12 +35,13 @@ test('visual flow editing, transfer, elapsed delays, approval, branch, reward an
   }
   try {
     recipient = await register(peer)
-    await api(peer,'/me',{ displayName:'Alex', locale:'en', rewardsEnabled:true },'PATCH')
+    await api(peer,'/me',{ displayName:'Alex', locale:'en', rewardsEnabled:true, safetyRevision:0 },'PATCH')
     receiver = await liveDevice(peer,recipient,allowed)
     const invitation = await api(page,'/connections',{ handle:recipient.handle })
     await api(peer,'/connections/' + invitation.id,{ accept:true },'PATCH')
     const grant = await api(peer,'/connections/' + invitation.id + '/permission',{
       deviceId:receiver.id, permissions:allowed, expiresIn:3600, allowFlows:true,
+      safetyRevision:(await api(peer,'/connections')).safetyRevision,
     },'PUT')
     await peer.goto('/safety')
     await page.goto('/flows')

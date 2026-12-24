@@ -73,7 +73,7 @@ final class HttpContractTest extends ApiCase
         $second = $login->headers->getCookies()[0]->getValue();
         $session = $this->send('GET', '/me', [], $second)['sessionId'];
         $this->send('DELETE', "/sessions/$session", [], $a);
-        $this->send('PATCH', '/me', ['displayName'=>'Alex', 'locale'=>'en', 'rewardsEnabled'=>true], $a);
+        $this->send('PATCH', '/me', ['displayName'=>'Alex', 'locale'=>'en', 'rewardsEnabled'=>true, 'safetyRevision'=>0], $a);
         $permissions = ['message', 'task'];
         $device = $this->enroll($alex, $permissions);
         $deviceId = $device['id'];
@@ -83,7 +83,7 @@ final class HttpContractTest extends ApiCase
 
         $connection = $this->friends($sam, $alex);
         $target = ['deviceId'=>$deviceId, 'permissions'=>$permissions, 'expiresIn'=>900];
-        $grant = $this->send('PUT', "/connections/$connection/permission", $target + ['allowFlows'=>true], $a)['id'];
+        $grant = $this->send('PUT', "/connections/$connection/permission", $target + ['allowFlows'=>true, 'safetyRevision'=>$this->safetyVersion($a, '/connections')], $a)['id'];
         $group = ['label'=>'Reading club', 'connectionIds'=>[$connection]];
         $groupId = $this->send('POST', '/groups', $group, $s, 201)['id'];
         $this->send('PUT', "/groups/$groupId", ['label'=>'My club'] + $group, $s);

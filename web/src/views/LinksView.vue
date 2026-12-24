@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { Ban, Clock, Eye, KeyRound, Link2, Link2Off, Monitor, Plus, UsersRound } from '@lucide/vue'
-import { api, useTask, useClock } from '../api'
+import { api, ApiError, useTask, useClock } from '../api'
 import { date, t } from '../localization'
 import { selectable, validScope, type Kind, type OpenLink, type Visit } from '../models'
 import { member, notify, revision, safety } from '../state'
@@ -15,7 +15,7 @@ import ExpiryField from '../components/ExpiryField.vue'
 import LoadState from '../components/LoadState.vue'
 
 const now = useClock(5)
-const { data, failure, reload } = useResource<{ links: OpenLink[] }>('/links')
+const { data, failure, reload } = useResource<{ links: OpenLink[], safetyRevision: number }>('/links')
 const { busy, error, run } = useTask()
 const devices = computed(() => member.value?.devices.filter(d => d.expiresAt > now.value) ?? [])
 const device = (id: string) => member.value?.devices.find(d => d.id === id)
@@ -66,7 +66,15 @@ function create() {
 function update(link: OpenLink, revoke = false) {
   void run(async () => {
     if (revoke) await api('/links/' + link.id, 'DELETE')
-    else await api('/links/' + link.id, 'PATCH', { enabled: link.state === 'disabled' })
+    else {
+      const settings = link.state === 'disabled' ? { enabled: true, safetyRevision: data.value?.safetyRevision } : { enabled: false }
+      try {
+        await api('/links/' + link.id, 'PATCH', settings)
+      } catch (e) {
+        if (e instanceof ApiError && e.code === 'safety_changed') await reload()
+        throw e
+      }
+    }
     dialog.value = ''
     notify(revoke ? t('Link revoked and sessions closed.', 'Dostęp cofnięty, sesje zamknięte.') :
       link.state === 'disabled' ? t('Link enabled.', 'Link włączony.') : t('Link disabled and sessions closed.', 'Link wyłączony, sesje zamknięte.'))

@@ -20,6 +20,7 @@ const events = computed<Record<string,string>>(() => ({
   flow_saved: t('Flow saved', 'Zapisano scenariusz'), flow_deleted: t('Flow deleted','Usunięto scenariusz'),
   flow_started: t('Flow started','Uruchomiono scenariusz'), flow_stopped: t('Flow stopped','Zatrzymano scenariusz'),
   registered: t('Account created', 'Utworzono konto'), signed_in: t('Signed in', 'Zalogowano'),
+  rewards_enabled: t('Rewards enabled', 'Włączono nagrody'), rewards_disabled: t('Rewards disabled', 'Wyłączono nagrody'),
   session_revoked: t('Session ended', 'Zakończono sesję'), profile_updated: t('Profile updated', 'Zaktualizowano profil'),
   guest_left: t('Guest left', 'Gość opuścił sesję'), guest_removed: t('Guest session ended', 'Zamknięto sesję gościa'),
   link_narrowed: t('Link permissions reduced', 'Ograniczono uprawnienia linku'),

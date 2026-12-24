@@ -24,7 +24,7 @@ final class RetentionTest extends ApiCase
         $auth = $owner['token'];
         $connectionId = $this->friends($owner, $contact);
         $permission = $this->send('PUT', "/connections/$connectionId/permission", [
-            'deviceId'=>$device['id'], 'permissions'=>['message','task'], 'expiresIn'=>600, 'allowFlows'=>true,
+            'deviceId'=>$device['id'], 'permissions'=>['message','task'], 'expiresIn'=>600, 'allowFlows'=>true, 'safetyRevision'=>0,
         ], $auth);
         $this->send('POST','/connections',['handle'=>$other['handle']], $auth, 201);
         $db->execute('UPDATE connections SET created_at = ? WHERE low_id = ? OR high_id = ?', [$old, $ownerId, $ownerId]);

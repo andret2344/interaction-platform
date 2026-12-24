@@ -267,6 +267,7 @@
         ],
         "operationId": "editProfile",
         "summary": "Update display preferences and reward participation",
+        "description": "Omit rewardsEnabled for display-only changes. Opt-in requires the last observed safetyRevision.",
         "security": [
           {
             "member": []
@@ -819,6 +820,7 @@
         ],
         "operationId": "grant",
         "summary": "Replace a friend’s permission for a single owned device",
+        "description": "Use the safetyRevision from the directory displayed when opening the form. Never retry a stale grant automatically.",
         "security": [
           {
             "member": []
@@ -3060,27 +3062,80 @@
         ]
       },
       "EditProfile": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "displayName": {
-            "$ref": "#/components/schemas/Label"
-          },
-          "locale": {
-            "type": "string",
-            "enum": [
-              "en",
-              "pl"
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "displayName": {
+                "$ref": "#/components/schemas/Label"
+              },
+              "locale": {
+                "type": "string",
+                "enum": [
+                  "en",
+                  "pl"
+                ]
+              }
+            },
+            "required": [
+              "displayName",
+              "locale"
             ]
           },
-          "rewardsEnabled": {
-            "type": "boolean"
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "displayName": {
+                "$ref": "#/components/schemas/Label"
+              },
+              "locale": {
+                "type": "string",
+                "enum": [
+                  "en",
+                  "pl"
+                ]
+              },
+              "rewardsEnabled": {
+                "const": false
+              }
+            },
+            "required": [
+              "displayName",
+              "locale",
+              "rewardsEnabled"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "displayName": {
+                "$ref": "#/components/schemas/Label"
+              },
+              "locale": {
+                "type": "string",
+                "enum": [
+                  "en",
+                  "pl"
+                ]
+              },
+              "rewardsEnabled": {
+                "const": true
+              },
+              "safetyRevision": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "displayName",
+              "locale",
+              "rewardsEnabled",
+              "safetyRevision"
+            ]
           }
-        },
-        "required": [
-          "displayName",
-          "locale",
-          "rewardsEnabled"
         ]
       },
       "DeleteAccount": {
@@ -3381,6 +3436,10 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "safetyRevision": {
+            "type": "integer",
+            "minimum": 0
+          },
           "connections": {
             "type": "array",
             "items": {
@@ -3419,6 +3478,7 @@
           }
         },
         "required": [
+          "safetyRevision",
           "connections",
           "blocked",
           "groups"
@@ -3474,6 +3534,10 @@
             "maximum": 2592000,
             "description": "In seconds. The credential of the target device may expire earlier."
           },
+          "safetyRevision": {
+            "type": "integer",
+            "minimum": 0
+          },
           "allowFlows": {
             "type": "boolean",
             "default": false
@@ -3482,7 +3546,8 @@
         "required": [
           "deviceId",
           "permissions",
-          "expiresIn"
+          "expiresIn",
+          "safetyRevision"
         ]
       },
       "TimedReceipt": {
@@ -3661,10 +3726,15 @@
             },
             "minItems": 0,
             "maxItems": 200
+          },
+          "safetyRevision": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "required": [
-          "links"
+          "links",
+          "safetyRevision"
         ]
       },
       "Visits": {
@@ -6027,15 +6097,36 @@
         ]
       },
       "EnableLink": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "enabled": {
-            "type": "boolean"
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "enabled": {
+                "const": false
+              }
+            },
+            "required": [
+              "enabled"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "enabled": {
+                "const": true
+              },
+              "safetyRevision": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "enabled",
+              "safetyRevision"
+            ]
           }
-        },
-        "required": [
-          "enabled"
         ]
       }
     }

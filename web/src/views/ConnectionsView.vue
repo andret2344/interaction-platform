@@ -17,7 +17,7 @@ const { busy, error, run } = useTask()
 const handle = ref('')
 const tab = ref<'people' | 'groups' | 'blocked'>('people')
 const modal = ref<'invite' | 'permission' | 'group' | 'confirm' | ''>('')
-const selected = ref<Contact>()
+const selected = ref<{ contact: Contact, revision: number }>()
 const device = ref<string>()
 const editing = ref<Group>()
 const pending = computed(() => contacts.value.filter(c => c.status !== 'friends'))
@@ -53,7 +53,8 @@ function invite() {
     t('Invitation sent.', 'Zaproszenie wysłane.'))
 }
 function permission(person: Contact, deviceId?: string) {
-  selected.value = person
+  if (!data.value) return
+  selected.value = { contact: person, revision: data.value.safetyRevision }
   device.value = deviceId
   modal.value = 'permission'
 }
@@ -177,7 +178,7 @@ function block(person: Contact) {
         <button class="primary" :disabled="busy">{{ t('Send invitation', 'Wyślij zaproszenie') }}</button>
       </form>
     </Modal>
-    <GrantDialog v-if="modal === 'permission' && selected" :contact="selected" :device="device" @close="close" @changed="changed" />
+    <GrantDialog v-if="modal === 'permission' && selected" :contact="selected.contact" :safety-revision="selected.revision" :device="device" @close="close" @changed="changed" />
     <GroupDialog v-if="modal === 'group'" :friends="friends" :group="editing" @close="close" @changed="changed" />
     <Modal v-if="modal === 'confirm' && confirmation" :title="confirmation.title" @close="close">
       <div class="form-stack">

@@ -152,14 +152,20 @@ final class OpenLinksTest extends ApiCase
         $this->online($device);
         [$id, $token] = $this->link($owner, $device);
         $guest = $this->join($token);
-        foreach ([false, true] as $enabled) {
-            $this->send('PATCH', "/links/$id", compact('enabled'), $owner['token']);
-        }
+        $auth = $owner['token'];
+        $this->send('PATCH', "/links/$id", ['enabled' => false], $auth);
+        $enable = ['enabled' => true, 'safetyRevision' => $this->safetyVersion($auth, '/links')];
+        $this->send('PATCH', "/links/$id", ['enabled' => false], $auth);
+        $this->send('PATCH', "/links/$id", ['enabled' => true], $auth, 422);
+        self::assertSame('safety_changed', $this->send('PATCH', "/links/$id", $enable, $auth, 409)['error']);
+        $this->send('POST', '/guest/access', compact('token'), status: 403);
+        $enable['safetyRevision'] = $this->safetyVersion($auth, '/links');
+        $this->send('PATCH', "/links/$id", $enable, $auth);
         $this->send('GET', '/guest/session', [], $guest, 410);
         $guest = $this->join($token);
         $this->send('POST', '/requests', $this->message(), $guest, 201);
         $stop = $this->send('POST', '/safety', ['action' => 'emergency_stop'], $device['token']);
-        self::assertSame(['paused' => true, 'linksSuspended' => true, 'safetyRevision' => 1], $stop);
+        self::assertSame(['paused' => true, 'linksSuspended' => true, 'safetyRevision' => $enable['safetyRevision'] + 2], $stop);
         $resume = $this->send('POST', '/safety', ['action' => 'resume', 'safetyRevision' => $stop['safetyRevision']], $owner['token']);
         $this->send('POST', '/guest/access', compact('token'), status: 403);
         $this->send('POST', '/safety', ['action' => 'enable_links', 'safetyRevision' => $resume['safetyRevision']], $owner['token']);

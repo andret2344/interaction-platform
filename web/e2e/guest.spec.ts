@@ -135,6 +135,9 @@ test('PIN and mobile guest, live device, modified payload, acceptance and revoca
     await assertRevoked(visitor,current)
     await expect(page.getByText('Ended',{ exact:true })).toBeVisible()
     await button(page,'Close').click()
+    await entry.getByRole('button', { name: 'Disable', exact: true }).click()
+    await entry.getByRole('button', { name: 'Enable', exact: true }).click()
+    await expect(entry.getByText('Active', { exact: true })).toBeVisible()
     const blocked = await visitor.context().newPage()
     await blocked.addInitScript(() => {
       for (const key of ['localStorage','sessionStorage']) Object.defineProperty(window,key,{

@@ -9,7 +9,34 @@ final class RewardTest extends ApiCase
 {
     private function opt(array $member, bool $enabled): void
     {
-        $this->send('PATCH', '/me', ['displayName' => 'Tester', 'locale' => 'en', 'rewardsEnabled' => $enabled], $member['token']);
+        $fields = ['displayName' => 'Tester', 'locale' => 'en', 'rewardsEnabled' => $enabled];
+        if ($enabled) $fields['safetyRevision'] = $this->safetyVersion($member['token']);
+        $this->send('PATCH', '/me', $fields, $member['token']);
+    }
+
+    public function testDisplayChangesAndLateOptInCannotUndoWithdrawal(): void
+    {
+        $m = $this->member();
+        $token = $m['token'];
+        $profile = ['displayName' => 'Tester', 'locale' => 'pl'];
+        $enable = $profile + ['rewardsEnabled' => true];
+        $this->send('PATCH', '/me', $enable, $token, 422);
+        $enable['safetyRevision'] = $this->safetyVersion($token);
+        $optIn = $this->send('PATCH', '/me', $enable, $token);
+        self::assertTrue($optIn['rewardsEnabled']);
+        $edit = $this->send('PATCH', '/me', $profile, $token);
+        self::assertTrue($edit['rewardsEnabled']);
+        self::assertSame($optIn['safetyRevision'], $edit['safetyRevision']);
+        $this->opt($m, false);
+        $stale = ['displayName' => 'Stale', 'safetyRevision' => $edit['safetyRevision']] + $enable;
+        self::assertSame('safety_changed', $this->send('PATCH', '/me', $stale, $token, 409)['error']);
+        self::assertSame('Tester', $this->send('GET', '/me', [], $token)['displayName']);
+        self::assertFalse($this->send('PATCH', '/me', $profile, $token)['rewardsEnabled']);
+        $stale['safetyRevision'] = $this->safetyVersion($token);
+        $this->opt($m, false);
+        $this->send('PATCH', '/me', $stale, $token, 409);
+        $this->opt($m, true);
+        self::assertTrue($this->send('GET', '/me', [], $token)['rewardsEnabled']);
     }
 
     public function testVoluntaryLedgerReplayCostChangesAndIsolation(): void
@@ -63,7 +90,7 @@ final class RewardTest extends ApiCase
         $d = $this->enroll($a, ['points']);
         $gen = $this->online($d);
         $this->send('PUT', "/connections/$connection/permission",
-            ['deviceId' => $d['id'], 'permissions' => ['points'], 'expiresIn' => 120], $a['token'], 403);
+            ['deviceId' => $d['id'], 'permissions' => ['points'], 'expiresIn' => 120, 'safetyRevision' => 0], $a['token'], 403);
         $this->opt($a, true);
         $grantId = $this->grant($connection, $a, $d, ['points']);
         $payload = $this->message(['grantId' => $grantId, 'kind' => 'points', 'config' => ['label' => 'A small win', 'amount' => 15]]);

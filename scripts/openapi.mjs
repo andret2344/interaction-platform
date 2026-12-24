@@ -56,7 +56,11 @@ const profile = component('Member', record({
 component('SessionStatus', record({ member: nullable(profile) }))
 component('Register', record({ handle, displayName: label, password: { ...password, minLength: 12 }, locale }, ['locale']))
 component('Login', record({ handle, password, label }, ['label']))
-component('EditProfile', record(profileFields))
+component('EditProfile', one(
+  record({ displayName: label, locale }),
+  record({ displayName: label, locale, rewardsEnabled: { const: false } }),
+  record({ displayName: label, locale, rewardsEnabled: { const: true }, safetyRevision: int() }),
+))
 component('DeleteAccount', record({ password }))
 component('Enroll', record({ handle, password, label, permissions: policy }))
 component('Enrollment', record({ id, label, permissions: policy, expires: time, token: token('d') }))
@@ -80,12 +84,12 @@ const contact = component('Connection', record({
 }))
 const group = component('Group', record({ id, label, connectionIds: unique(id, 5) }))
 component('Directory', record({
-  connections: list(contact, 100), blocked: list(record({ id, handle })), groups: list(group, 30),
+  safetyRevision: int(), connections: list(contact, 100), blocked: list(record({ id, handle })), groups: list(group, 30),
 }))
 component('ContactByHandle', record({ handle }))
 component('EditGroup', record({ label, connectionIds: unique(id, 5, 1) }))
 component('EditGrant', record({
-  deviceId: id, permissions: scope, expiresIn, allowFlows: { ...flag, default: false },
+  deviceId: id, permissions: scope, expiresIn, safetyRevision: int(), allowFlows: { ...flag, default: false },
 }, ['allowFlows']))
 component('TimedReceipt', record({ id, expiresAt: time }))
 
@@ -106,7 +110,7 @@ component('NewOpenLink', {
 component('OpenLinkIssued', record({
   link, url: { type: 'string', format: 'uri', description: 'This is the only copy of the complete URL. Keep its fragment private.' },
 }))
-component('OpenLinks', record({ links: list(link, 200) }))
+component('OpenLinks', record({ links: list(link, 200), safetyRevision: int() }))
 component('Visits', record({ visits: list(record({
   id, createdAt: time, expiresAt: time, revokedAt: nullable(time), requestCount: int(),
 }), 100) }))
@@ -200,7 +204,10 @@ component('Ticket', record({ ticket: token('t'), expiresIn: { const: 15 }, versi
 component('Health', record({ version: { const: 1 }, status: { const: 'ready' } }))
 component('Deleted', record({ deleted: { const: true } }))
 component('Respond', record({ accept: flag }))
-component('EnableLink', record({ enabled: flag }))
+component('EnableLink', one(
+  record({ enabled: { const: false } }),
+  record({ enabled: { const: true }, safetyRevision: int() }),
+))
 
 const securitySchemes = {
   member: { type: 'apiKey', in: 'cookie', name: 'ip_session', description: 'Seven-day HttpOnly SameSite Strict browser session. Secure in production.' },
@@ -260,7 +267,8 @@ route('Accounts', 'POST', '/auth/register', 'register', 'Create an account and s
 route('Accounts', 'POST', '/auth/login', 'login', 'Start a browser session', '', 'Login', 'BrowserSessionIssued')
 route('Accounts', 'POST', '/auth/logout', 'logout', 'End the current browser session', member, 'Empty', 'IdReceipt')
 route('Accounts', 'GET', '/me', 'getProfile', 'Read the profile, safety state, sessions and devices', member, null, 'Member')
-route('Accounts', 'PATCH', '/me', 'editProfile', 'Update display preferences and reward participation', member, 'EditProfile', 'Member')
+route('Accounts', 'PATCH', '/me', 'editProfile', 'Update display preferences and reward participation', member, 'EditProfile', 'Member', 200,
+  'Omit rewardsEnabled for display-only changes. Opt-in requires the last observed safetyRevision.')
 route('Accounts', 'DELETE', '/me', 'deleteAccount', 'Confirm the password and erase the account', member, 'DeleteAccount', 'Deleted')
 route('Accounts', 'DELETE', '/sessions/{id}', 'revokeSession', 'Revoke an owned browser session', member, 'Empty', 'IdReceipt')
 route('Desktop', 'POST', '/devices/enroll', 'enroll', 'Enroll a named desktop with account credentials', '', 'Enroll', 'Enrollment', 201)
@@ -272,7 +280,8 @@ route('People', 'GET', '/connections', 'connections', 'Read contacts, directiona
 route('People', 'POST', '/connections', 'invite', 'Invite by exact handle', member, 'ContactByHandle', 'IdReceipt', 201)
 route('People', 'PATCH', '/connections/{id}', 'respond', 'Accept or reject an incoming invitation', member, 'Respond', 'IdReceipt')
 route('People', 'DELETE', '/connections/{id}', 'removeContact', 'End a connection or withdraw an invitation', member, 'Empty', 'IdReceipt')
-route('People', 'PUT', '/connections/{id}/permission', 'grant', 'Replace a friend’s permission for a single owned device', member, 'EditGrant', 'TimedReceipt')
+route('People', 'PUT', '/connections/{id}/permission', 'grant', 'Replace a friend’s permission for a single owned device', member, 'EditGrant', 'TimedReceipt', 200,
+  'Use the safetyRevision from the directory displayed when opening the form. Never retry a stale grant automatically.')
 route('People', 'DELETE', '/permissions/{id}', 'revokeGrant', 'Withdraw a grant', member, 'Empty', 'IdReceipt')
 route('Safety', 'POST', '/blocks', 'block', 'Block a handle and end associated grants', member, 'ContactByHandle', 'IdReceipt', 201)
 route('Safety', 'DELETE', '/blocks/{id}', 'unblock', 'Remove a block without restoring access', member, 'Empty', 'IdReceipt')

@@ -66,7 +66,7 @@ def create():
     pair = sam.call('POST', '/connections', {'handle': accounts[1]['handle']})['id']
     mika.call('PATCH', '/connections/' + pair, {'accept': True})
     sam.call('POST', '/groups', {'label': 'Coffee club', 'connectionIds': [pair]})
-    sam.call('PATCH', '/me', {'displayName': 'Sam', 'locale': 'en', 'rewardsEnabled': True})
+    sam.call('PATCH', '/me', {'displayName': 'Sam', 'locale': 'en', 'rewardsEnabled': True, 'safetyRevision': 0})
     sam.call('POST', '/rewards', {'label': 'Choose a movie', 'cost': 8, 'achievement': False})
     sam.call('POST', '/rewards', {'label': 'First steps', 'cost': 5, 'achievement': True})
     sam.call('POST', '/rewards/points', {'requestId': secrets.token_hex(16), 'amount': 5, 'label': 'Took a walk'})
