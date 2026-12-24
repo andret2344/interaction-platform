@@ -71,7 +71,7 @@ Use the [catalog](../contracts/catalog.v1.json) for exact field lengths, number 
 | `choice` | question, options | 10–300 | Zero-based `index` |
 | `task` | text | 15–1,800 | `{}` on voluntary completion |
 | `points` | amount, label | 5–120 | `{}`. Server credits the approved amount and adds `awarded`. |
-| `random` | pool of 2–4 distinct eligible kinds | 5 | Server resolves a concrete kind, uses its localized example and marks `randomized`. |
+| `random` | pool of 2–4 distinct eligible kinds | 5 | `{}`. The server marks `randomized` and adds the actual kind as `selected` on completion. |
 | `focus` | label | 30–3,600 | `{}` |
 
 Random selection requires both `random` and every member of the requested pool. Only messages, overlays, sounds and reactions qualify. Options are distinct and quiz answers must refer to an existing option. Typed input never leaves the desktop. Each terminal transition removes the active configuration. `GET /activity` returns up to 100 scoped summaries and 100 audit records. Results, generated IDs and timestamps remain subject to the retention policy.

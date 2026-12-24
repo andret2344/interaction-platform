@@ -4522,6 +4522,24 @@
             "required": [
               "awarded"
             ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "selected": {
+                "type": "string",
+                "enum": [
+                  "reaction",
+                  "overlay",
+                  "message",
+                  "sound"
+                ]
+              }
+            },
+            "required": [
+              "selected"
+            ]
           }
         ]
       },

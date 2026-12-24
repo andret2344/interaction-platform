@@ -22,7 +22,7 @@ function cancel(id: string) {
     <li v-for="item in items" :key="item.id" class="record">
       <InteractionIcon :kind="item.kind" />
       <div class="record-title">
-        <strong>{{ modules[item.kind]?.title[language] }}</strong>
+        <strong><template v-if="item.randomized">{{ modules.random.title[language] }} · </template>{{ modules[item.kind]?.title[language] }}</strong>
         <small v-if="'direction' in item && item.direction === 'incoming'">
           <ArrowDownLeft />{{ t('From', 'Od') }} {{ item.linkId ? t('guest via ', 'gościa przez ') : '' }}{{ item.peer }}
         </small>
@@ -31,6 +31,7 @@ function cancel(id: string) {
         <small v-if="'runId' in item && item.runId">{{ t('Flow step','Krok scenariusza') }} #{{ item.runId.slice(-6) }}</small>
         <small v-if="item.result?.index !== undefined">{{ t('Option','Opcja') }} {{ item.result.index + 1 }}
           {{ item.result.correct === undefined ? '' : item.result.correct ? t('· Correct', '· Dobrze') : t('· Incorrect', '· Źle') }}</small>
+        <small v-if="item.result?.count">{{ t('Clicks', 'Kliknięcia') }} · {{ item.result.count }}</small>
         <small v-if="item.result?.awarded">+{{ item.result.awarded }} {{ t('points','pkt') }}</small>
       </div>
       <span class="badge" :class="{ ok: item.status === 'completed', active: isLive(item) }">{{ statusLabel(item.status) }}</span>

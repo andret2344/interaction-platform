@@ -137,7 +137,8 @@ const target = interactions.click.fields.target
 const count = int(target.min, target.max)
 const inputResult = component('DeviceResult', one(empty, record({ index }), record({ count })))
 const result = component('Result', one(empty, record({ index }), record({ index, correct: flag }),
-  record({ count }), record({ awarded: int(1, 100) })))
+  record({ count }), record({ awarded: int(1, 100) }),
+  record({ selected: either(...interactions.random.fields.pool.options) })))
 const summaryFields = {
   id, kind, randomized: flag, status: either('requested', 'accepted', 'executing', 'completed', 'rejected', 'cancelled', 'expired'),
   createdAt: time, updatedAt: time, deadline: time, reason: nullable(str()), result: nullable(result),

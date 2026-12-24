@@ -130,6 +130,34 @@ final class OpenLinksTest extends ApiCase
         self::assertEmpty($this->send('GET', '/guest/session', [], $guest2)['requests']);
     }
 
+    public function testSurpriseRequiresTheWholePoolAndOnlyTheServerReportsTheSelection(): void
+    {
+        $owner = $this->member();
+        $pool = ['message', 'reaction'];
+        $permissions = ['random', ...$pool];
+        $device = $this->enroll($owner, [...$permissions, 'sound']);
+        $generation = $this->online($device);
+        [, $key] = $this->link($owner, $device, compact('permissions'));
+        $guest = $this->join($key);
+        $surprise = ['kind' => 'random', 'duration' => 5];
+        $this->send('POST', '/requests', $this->message($surprise + [
+            'config' => ['pool' => [...$pool, 'sound']],
+        ]), $guest, 403);
+        $request = $this->send('POST', '/requests', $this->message($surprise + ['config' => compact('pool')]), $guest, 201);
+        $id = $request['id'];
+        self::assertTrue($request['randomized']);
+        self::assertContains($request['kind'], $pool);
+        self::assertNull($request['result']);
+        $this->command($id, $device, $generation, 'accept');
+        $this->command($id, $device, $generation, 'start');
+        $this->command($id, $device, $generation, 'complete', ['selected' => 'sound'], 422);
+        $done = $this->command($id, $device, $generation, 'complete', []);
+        $expected = ['selected' => $request['kind']];
+        self::assertSame($expected, $done['result']);
+        self::assertSame($expected, $this->send('GET', '/guest/session', [], $guest)['requests'][0]['result']);
+        self::assertSame($expected, $this->send('GET', '/activity', [], $owner['token'])['interactions'][0]['result']);
+    }
+
     public function testSingleUseIsConsumedOnlyAfterValidRequestAndNeverReplayed(): void
     {
         $owner = $this->member();

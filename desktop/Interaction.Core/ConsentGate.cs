@@ -51,7 +51,7 @@ public sealed class ConsentGate(Catalog catalog, string deviceId, IEnumerable<st
         _allowed.Clear();
         _allowed.UnionWith(allowed);
         foreach (var invitation in Active.ToArray())
-            if (!Permits(_allowed, invitation.Request))
+            if (!Permits(_allowed, invitation.Request) || !AllowedSurprise(invitation.Request, invitation.Grant))
                 Dismiss(invitation.Request.Id);
     }
 
@@ -153,7 +153,10 @@ public sealed class ConsentGate(Catalog catalog, string deviceId, IEnumerable<st
         request.Deadline <= now + (request.Status == "executing" ? request.Duration + 3 : 30) &&
         request.Kind != "random" && Permits(_allowed, request) && Permits(device.Permissions, request) &&
         Permits(grant.Permissions, request) && catalog.Validate(request.Spec) &&
-        (!request.Randomized || catalog.Interactions["random"].Fields["pool"].Options!.Contains(request.Kind));
+        AllowedSurprise(request, grant);
+
+    private bool AllowedSurprise(Delivery request, Grant grant) =>
+        !request.Randomized || catalog.IsApprovedSurprise(request.Spec, _allowed, grant.Permissions);
 
     private static bool Permits(IEnumerable<string> permissions, Delivery request) =>
         permissions.Contains(request.Kind) && (!request.Randomized || permissions.Contains("random"));

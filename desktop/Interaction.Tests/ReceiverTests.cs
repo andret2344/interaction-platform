@@ -23,10 +23,13 @@ public sealed class ReceiverTests
     [Fact]
     public void LabelsMustContainVisibleContentAndNoDirectionOverrides()
     {
-        foreach (var value in new[] { "\u200b\u2060", "\u00a0", "A\u061cB", "\tA", "A\u2028B" })
+        foreach (var value in new[] { "\u200b\u2060", "\u00a0", "A\u061cB", "\tA", "A\u2028B",
+            "\uD800", "\U000E0061", "\U000F0000", "\U000E0100", "\U000E0100\u0307" })
             Assert.False(Catalog.SafeText(value, 60));
         Assert.True(Catalog.SafeText("Dzięki 👩‍🚀", 60));
-        Assert.True(Catalog.SafeText("👩‍🚀", 60));
+        Assert.True(Catalog.SafeText("👩‍🚀", 3));
+        Assert.False(Catalog.SafeText("👩‍🚀", 2));
+        Assert.True(Catalog.SafeText("🌲", 1));
     }
 
     [Fact]
@@ -42,6 +45,31 @@ public sealed class ReceiverTests
             Assert.False(Catalog.Validate(spec with { Duration = module.Duration.Max + 1 }));
             Assert.False(Catalog.Validate(spec with { Duration = module.Duration.Min - 1 }));
         }
+    }
+
+    [Fact]
+    public void SurpriseOnlyAllowsBundledExamplesAndAnEffectivePool()
+    {
+        string[] permission = ["message", "reaction", "random"];
+        var grant = State.Grants[0] with { Permissions = permission };
+        var surprise = Request with { Randomized = true, Duration = 5, Config = Catalog.Interactions["message"].Examples["pl"] };
+        var authorized = State with { Permissions = permission, Grants = [grant], Requests = [surprise] };
+        foreach (var denied in new[]
+        {
+            authorized with { Requests = [surprise with { Config = Request.Config }] },
+            authorized with { Requests = [surprise with { Duration = 6 }] },
+            authorized with { Grants = [grant with { Permissions = ["message", "random"] }] },
+        })
+        {
+            var gate = new ConsentGate(Catalog, Device, permission);
+            gate.Apply(Frame(denied), Now);
+            Assert.Empty(gate.Active);
+        }
+        var allowed = new ConsentGate(Catalog, Device, permission);
+        allowed.Apply(Frame(authorized), Now);
+        Assert.Single(allowed.Active);
+        allowed.SetPermissions(["message", "random"]);
+        Assert.Empty(allowed.Active);
     }
 
     [Fact]

@@ -45,6 +45,19 @@ internal sealed class InteractionWindow : Window
             _invitation.Request.RunId != null ? L("Flow · @", "Scenariusz · @") : "@") + _invitation.Grant.Sender;
     private string ModuleName => _host.Catalog.Interactions[_spec.Kind].Title.In(_host.Prefs.Locale)
         + (_spec.Kind == "sound" ? " · " + ApprovedAudio.Title(Field("clip"), _host.Prefs) : "");
+    private string ConsentNote => _spec.Kind switch
+    {
+        "quiz" or "choice" => L("Your answer will be shared with the sender.", "Twój wybór zostanie przekazany nadawcy."),
+        "typing" => L("What you type stays on this device. Only completion is shared.", "Wpisany tekst zostaje tutaj. Udostępniasz tylko wynik ukończenia."),
+        "click" => L("The sender will see the final click count.", "Nadawca zobaczy końcową liczbę kliknięć."),
+        "points" => L($"You can review and accept +{_spec.Config.GetProperty("amount").GetInt32()} points.",
+            $"Możesz sprawdzić i przyjąć +{_spec.Config.GetProperty("amount").GetInt32()} pkt."),
+        "task" when _invitation is { Grant.AllowFlows: true, Request.RunId: null } =>
+            L("Finishing may start an approved flow. Each new invitation still needs your consent.",
+                "Ukończenie może uruchomić dozwolony scenariusz. Każde zaproszenie wymaga Twojej zgody."),
+        "sound" => L("This will play a short sound at your device volume.", "Usłyszysz krótki dźwięk z głośnością ustawioną na urządzeniu."),
+        _ => L("Would you like to start this interaction?", "Czy chcesz rozpocząć tę interakcję?"),
+    };
     private long Now => _host.Client?.Gate.CurrentTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
     private double DisplayHeight => _spec.Kind switch
@@ -67,7 +80,7 @@ internal sealed class InteractionWindow : Window
             + " · " + Brand.Name;
         Icon = StatusTray.Icon("app");
         Width = invitation == null && spec.Kind == "overlay" ? 580 : 490;
-        Height = invitation == null ? DisplayHeight : 308;
+        Height = invitation == null ? DisplayHeight : _spec.Kind is "task" or "typing" or "sound" ? 344 : 308;
         MinHeight = 260;
         MinWidth = 390;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -90,8 +103,9 @@ internal sealed class InteractionWindow : Window
             // Ignore clicks already in motion when an invitation appears. Decline, Stop and X work immediately.
             _accept.IsEnabled = false;
             var decline = _ui.Button(L("Decline", "Odrzuć"), Cancel);
-            var prompt = _ui.Title(ModuleName + $"  ·  {_spec.Duration} s", 21);
-            _body.Content = Stack(12, prompt, _ui.Note(L("Would you like to start this interaction?", "Czy chcesz rozpocząć tę interakcję?")),
+            var prefix = invitation.Request.Randomized ? L("Surprise · ", "Niespodzianka · ") : "";
+            var prompt = _ui.Title(prefix + ModuleName + $"  ·  {_spec.Duration} s", 21);
+            _body.Content = Stack(12, prompt, _ui.Note(ConsentNote),
                 Row(10, _accept, decline));
         }
         KeyDown += (_, args) =>

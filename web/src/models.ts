@@ -102,7 +102,7 @@ export interface RequestSummary {
   randomized: boolean
   status: 'requested' | 'accepted' | 'executing' | 'completed' | 'cancelled' | 'rejected' | 'expired'
   reason: string | null
-  result: { index?: number, correct?: boolean, count?: number, awarded?: number } | null
+  result: { index?: number, correct?: boolean, count?: number, awarded?: number, selected?: Kind } | null
   deadline: number
   createdAt: number
   updatedAt: number
