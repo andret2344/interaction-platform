@@ -1,0 +1,6 @@
+# Keep Compose scripts, templates and contract generation portable across checkouts.
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.wav binary
+*.webp binary

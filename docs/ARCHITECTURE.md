@@ -1,22 +1,98 @@
 # Architecture
 
-A modular monorepo has one backend domain and two clients. The PHP HTTP entry point and long-lived WebSocket process share validation, authorization and storage. The UI never supplies an authoritative user ID.
+One PHP domain serves two clients. The HTTP kernel and a single WebSocket worker share [domain services](../backend/src/Services.php), MySQL, Redis and the same catalog. Client state is a view of current access. Only the authenticated service can commit changes, and only the recipient can approve execution on the desktop.
 
-* **backend/** uses PHP 8.4 with Symfony 7.4 LTS components and explicit SQL migrations. MySQL 8.4 InnoDB holds durable state. Redis handles bounded, ephemeral coordination. Losing ephemeral state must fail closed.
-* **desktop/** targets .NET 10 LTS and Avalonia. Use an explicit application lifetime separate from the main window. Keep credential storage, notification area support, notifications and startup options at the platform edge. Separate policy and lifecycle logic from UI.
-* **web/** uses Vue 3, TypeScript and Vite. Same-origin API and socket routes. Anonymous panel separate from the signed-in workspace. Cache only public, static assets for the PWA.
-* **contracts/** holds versioned data-driven interaction definitions, flow schema and API contracts. Domain validators only accept enumerated modules. Never evaluate user code.
+## Processes and trust boundaries
 
-## Safety invariant
+```mermaid
+flowchart TB
+    M["Member workspace · Vue"] -->|HTTPS| N["Same-origin nginx"]
+    G["Guest panel · Vue"] -->|HTTPS| N
+    D["Desktop · Avalonia"] -->|HTTPS| N
+    M <-->|WSS| N
+    G <-->|WSS| N
+    D <-->|WSS| N
+    D --- P["Local policy · consent · Playground"]
+    P --- T["Tray · notification · audio adapters"]
+    subgraph private["Private service network"]
+      H["Symfony HTTP kernel"]
+      W["Workerman gateway and flow scheduler"]
+      S["Shared application services"]
+      Q[("MySQL 8.4")]
+      R[("Redis 7")]
+      H --> S
+      W --> S
+      S --> Q
+      S --> R
+    end
+    N -->|"/api/v1"| H
+    N <-->|"/ws"| W
+```
 
-A device can receive only while its session, live connection, account, device and scoped grant all permit it. The device independently validates policy, schema, deadlines and local settings. Presentation requires a user decision. Each delivery belongs to one connection generation. A different socket cannot replay it. Stop clears resident work before any network call. No durable offline delivery queue.
+* **Browser.** Vue 3 and TypeScript run on the application origin. The [entry point](../web/src/main.ts) chooses a member router or an isolated guest application. The guest exchanges a scrubbed URL fragment and optional PIN for a scoped bearer. Its API requests omit member cookies. The installable PWA caches only public static files. Offline user data and deferred changes are unsupported.
+* **Desktop.** [.NET 10 core](../desktop/Interaction.Core) implements the protocol, independent catalog validation, liveness, local vetoes and the receiver state machine. The [application host](../desktop/Interaction.Desktop/AppHost.cs) owns the explicit process lifetime and approved windows. Closing the dashboard can hide it without stopping the receiver. Platform-specific storage, tray, startup, notification, single-instance and approved audio operations stay under [Platform](../desktop/Interaction.Desktop/Platform). The local Playground uses the same catalog and execution windows without requiring a session.
+* **Service.** PHP 8.4 uses Symfony 7.4 LTS components. [HTTP](../backend/src/Http/Api.php) handles versioned reads and all writes. The [gateway](../backend/src/Realtime/Gateway.php) distributes bounded, authenticated snapshots, checks acknowledgments, expires work and advances bounded flows. Neither socket frames nor user data contain executable code.
+* **Hosting.** Development Compose runs a loopback web entry point, a PHP development server, a migration job, gateway and private data services. Conventional Debian uses nginx, private PHP-FPM, systemd and a retention timer. [Deployment](DEPLOYMENT.md) explains the differences. Production requires TLS. The trusted service can read active content. There is no end-to-end encryption claim.
 
-Keep browser and desktop sender operations on the same HTTP handlers. WebSocket is an authenticated state channel with a short-lived first-frame ticket. Bounded snapshots allow recovery from missed updates. Recheck permissions before accepting results. Keep all safety gates independent of any future commercial entitlements.
+## From invitation to completion
 
-## Change propagation
+```mermaid
+sequenceDiagram
+    participant Guest
+    participant API as HTTP domain
+    participant Worker as Gateway
+    participant Desktop
+    participant Owner as Recipient
+    Desktop->>API: Exchange device credential for a one-time ticket
+    Desktop->>Worker: Authenticate new generation
+    Worker-->>Desktop: Send initial policy snapshot
+    Desktop->>Worker: Acknowledge and become available
+    Guest->>API: Exchange link and optional PIN
+    Guest->>API: Request a permitted action with a unique ID
+    API->>API: Lock, validate, check live scope and record request
+    API-->>Guest: Requested
+    Worker-->>Desktop: Current policy and invitation
+    Desktop->>Desktop: Validate grant, local allowlist, payload and deadline
+    Desktop-->>Owner: Offer a visible choice
+    alt Recipient declines
+        Owner->>Desktop: Decline
+        Desktop->>API: Reject request
+    else Recipient accepts
+        Owner->>Desktop: Accept
+        Desktop->>API: Accept and then request start
+        API->>API: Recheck state and permission for both writes
+        API-->>Desktop: Executing with deadline
+        Desktop->>Owner: Present a dismissible interaction
+        Desktop->>API: Send permitted result fields only
+        API->>API: Validate, post any reward and scrub live configuration
+    end
+    Worker-->>Guest: Updated scoped state
+```
 
-The shared composition root wires HTTP and Workerman to the same domain services. Transactions collect affected user IDs and increment durable activity revisions before commit. Redis receives short-lived digests afterward. One gateway uses those hints for faster snapshot checks. It independently refreshes idle clients around every two seconds and active requests around every 400 ms. No business content, authoritative permission or executable command travels in this queue. See [the protocol](REALTIME_PROTOCOL.md).
+The same path handles individual member requests, private group submissions and flow actions. A group locks all affected accounts and submits atomically. Each recipient then decides independently. A flow needs the separate automation permission on its exact grant and rechecks access during execution. Losing authorization, a deadline or a live device ends work. There is no offline queue.
 
-The web client compares the initial session revision to the socket, applies newer safety flags immediately and coalesces overlapping reads. It discards superseded results on navigation and session replacement. At most two background panel reads run at once in a tab. Profile refresh and all mutations use independent requests, so a busy activity list does not hold up Stop. Private responses are never cached by the PWA.
+## Data ownership and consistency
 
-The browser retains only the current authenticated workspace and fetches scoped records on revision changes. The device validates the server's attestations against the local policy and monotonic lease. A local preview uses the same catalog and renderer without opening a session. The flow worker submits actions through the same bounded request service as individual senders. Ledger postings and the corresponding completion event commit together.
+| Module | Durable state and responsibility |
+| --- | --- |
+| [Security](../backend/src/Security) | Users, independent browser sessions, named device credentials, safety revisions and scoped authentication. SQL holds digests for bearer secrets. |
+| [Sharing](../backend/src/Sharing) | Open Links, visits, friendships, blocks, directional grants and private groups. A visit belongs to one link. A member grant belongs to one sender, one owner and one device. |
+| [Delivery](../backend/src/Delivery) | Typed validation, effective scope, requests, transitions and participant history. Every request binds one authorization and device generation. Terminal transitions scrub configuration. |
+| [Flows](../backend/src/Flows) | Versioned definitions, automation permission, launch IDs, active graph copies and event history. Editing a definition cannot modify a running copy. |
+| [Rewards](../backend/src/Rewards) | Voluntary definitions and a private append-only ledger. Completion and its award commit together. Unique sources prevent duplicate credit. |
+| [Realtime](../backend/src/Realtime) | Leases and generation checks, per-role snapshots and post-commit wakeups. Redis also provides expiring rate counters and one-time tickets. |
+
+[SQL migrations](../backend/migrations) use InnoDB. Modifying multiple participants acquires account locks in stable order. Reload authority inside the transaction. Stale safety relaxations fail on a changed revision. Withdrawal never needs a matching revision. Client-generated submission IDs protect against replay. Use [the API guide](API.md) for wire formats and [retention rules](SECURITY.md) for pruning and deletion.
+
+Transactions increment durable activity revisions before commit. Redis receives short-lived digests of affected account IDs afterward. Wakeups are hints. One gateway refreshes idle clients around every two seconds and checks active work around every 400 ms even when notices are missed. An unavailable ticket or required rate counter prevents admission. A new gateway cannot resurrect work bound to an old connection. See [the real-time protocol](REALTIME_PROTOCOL.md).
+
+The web client compares the initial session revision to the socket, applies newer safety flags immediately and coalesces overlapping reads. It discards superseded results on navigation and session replacement. At most two background panel reads run at once in a tab. Profile refresh and all mutations use independent requests. Desktop Stop clears resident work before any network call. An offline veto remains local while the device is waiting for service confirmation.
+
+## Adding an interaction
+
+1. Define the identifier, bilingual labels, bounded fields, duration, example values and output schema in the [catalog](../contracts/catalog.v1.json). Choose a separately grantable permission. Keep the module out of old grants. Preserve old clients' fail-closed behavior.
+2. Use the existing field validators or add a new explicit field type in both clients and the service. Define cross-field checks, server-computed outputs and any compatibility boundary. Do not send typed phrases, executable expressions or file and media URLs.
+3. Add a cancellable renderer to [InteractionWindow](../desktop/Interaction.Desktop/Views/InteractionWindow.cs), the web composer and history presentation. Check both locales and preview. Verify expiration, decline, Stop and loss of permission. Unsupported kinds must fail before presentation.
+4. Regenerate the flow and OpenAPI contracts. Add successful and invalid payloads, wrong-grant, result forgery, old-generation and playback/cancellation checks using [the test guide](TESTING.md). Use a new protocol version for incompatible changes.
+
+See [decisions](DECISIONS.md) and [threat model](THREAT_MODEL.md) for trade-offs and residual risks. Future optional features must stay outside the authorization, local safety and account-deletion paths.

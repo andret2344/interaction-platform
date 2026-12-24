@@ -278,3 +278,11 @@ Previous checkpoint `eaec0a9`.
 * Windows installer run 51635280068 succeeded for eaec0a9. In platform run 51635280091 the hosted tray test timed out waiting for Stop to clear local activity. The OCR region could also contain an invitation's Emergency stop control. Locate only the visible Xfce popup, find its label, click relative to that window and require it to close.
 * The isolated local `./scripts/verify-tray` passed in 29.8 s with both online and offline stops. `cd web && npm run typecheck` passed. On resumption verified the branch against `git ls-remote --heads origin`, the pending menu change, the tray log, local port health and typecheck. Hosted validation pending.
 * README and TESTING are in progress. Next check hosted results, finish guidance and review consent, results, safety and release artifacts.
+
+## 34 · Reproducible setup and acceptance documentation
+
+Previous checkpoint `8a13a17`.
+
+* All five hosted jobs passed for 8a13a17 (51678667376), including the full Compose stack, live .NET receiver and extended native scenario. Added README, test procedures, Windows 10 and 11 acceptance matrix, roadmap, product guide, trust boundaries, request sequence and extension guidance. Use `docs/TESTING.md` for dependencies and concrete commands.
+* Added LF normalization for cross-platform checkouts and exclusive creation of the PowerShell environment file. On a disposable copy ran `./scripts/init-env` twice, confirmed two random credential fields, mode 0600 and unchanged file digest. `docker compose config --quiet`, `actionlint`, `./scripts/check-assets`, `cd web && npm run icons` (no drift), `./scripts/check-docs` (14 documents and 107 links) and `git diff --check` passed. Windows PowerShell verification is in CI and has not run yet.
+* The catalog declares a selected-kind result on Surprise but only the concrete request kind is currently returned. Next align the server result and OpenAPI, clarify consent before approval and review remaining safety issues. Rerun regression and prepare packages. No production deployment or signing.

@@ -21,7 +21,15 @@ jobs:
           tools: composer:v2
           coverage: none
       - run: ./scripts/check-assets
-      - run: ./scripts/init-env && docker compose config --quiet
+      - run: ./scripts/check-docs
+      - name: Verify the development environment
+        run: |
+          ./scripts/init-env
+          first=$(sha256sum .env)
+          ./scripts/init-env
+          test "$first" = "$(sha256sum .env)"
+          test "$(stat -c '%a' .env)" = 600
+          docker compose config --quiet
       - run: |
           cd backend
           composer validate --no-check-publish
@@ -76,6 +84,10 @@ jobs:
           node scripts/openapi.mjs
           git diff --exit-code -- contracts/
       - run: npm ci
+      - name: Rebuild the tray and PWA icons
+        run: |
+          npm run icons
+          git diff --exit-code -- public ../desktop/Interaction.Desktop/Assets
       - run: npm audit --audit-level=high
       - run: npm run typecheck
       - run: npm test
@@ -93,6 +105,18 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.x'
+      - name: Verify Windows setup and reuse of local credentials
+        if: runner.os == 'Windows'
+        working-directory: .
+        shell: powershell
+        run: |
+          .\scripts\init-env.ps1
+          $first = (Get-FileHash .env).Hash
+          $lines = @(Get-Content .env | Where-Object { $_ -cmatch '^MYSQL_(ROOT_)?PASSWORD=[A-F0-9]{64}$' })
+          if ($lines.Count -ne 2 -or $lines[0].Split('=')[1] -eq $lines[1].Split('=')[1]) { throw 'Invalid generated credentials' }
+          if ([IO.File]::ReadAllBytes((Resolve-Path .env)) -contains 13) { throw 'Expected LF for WSL' }
+          .\scripts\init-env.ps1
+          if ($first -ne (Get-FileHash .env).Hash) { throw 'Changed existing environment file' }
       - run: dotnet restore --locked-mode
       - run: dotnet build Interaction.slnx --no-restore -c Release
       - run: dotnet test Interaction.Tests --no-build -c Release

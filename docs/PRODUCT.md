@@ -1,22 +1,47 @@
 # Product specification
 
-Interaction Platform connects people through short invitations to interact. A person can send and receive. The app never asks about relationship roles. A casual reaction, a shared focus timer and an audience quiz use the same permission model.
+Interaction Platform connects people through short invitations. A member can send and receive. The app never asks about relationship roles. A casual reaction, a shared focus timer and an audience quiz use the same permission model.
 
-## Journeys
+## Where to start
 
-1. A member chooses a handle and password. They connect a named desktop, choose allowed interaction types and learn about the visible tray icon, pause, Stop and Exit. Devices begin with no grants.
-2. The owner selects a device, actions, an expiry and limits. They can add a PIN and choose one use. The resulting Open Link is a limited bearer capability. Share it once, optionally sharing the PIN separately. Multiple links can coexist.
-3. A browser visitor opens the link without installing or registering. The panel shows only permitted options, live availability, limits and request status. The receiver can accept, decline, complete or dismiss. No request should start automatically.
-4. Either party can stop a request. Suspension, revocation, expiry, a lost connection or an emergency closes the relevant work. Reconnecting never replays old interactions.
-5. Members can invite one another, grant time-limited access in either direction, organize contacts, block people, run bounded flows and award positive points to willing participants. Local Playground works offline and uses the real desktop renderer.
-6. Members can review recent events, remove individual sessions and devices or delete their account.
+| Goal | Use | Who decides |
+| --- | --- | --- |
+| Try an interaction alone | Desktop **Playground**, even when offline | The person at the keyboard chooses the example and can cancel the preview. No account data or points change. |
+| Invite a guest or an audience | Web **Open Links** | The owner chooses one named desktop, specific types, time, use and traffic limits and an optional PIN. Each visitor receives a separate session. The recipient still decides on every request. |
+| Connect two members | Web **Connections** and **Interactions** | Both accept the friendship. Each grants access separately for each receiving device. A sender can keep a private group of up to five recipients. Each recipient decides locally. |
+| Run a sequence | Web **Flows** | The recipient opts in to automation on one grant. The sender builds and validates a graph. Both can end a run. Every step needs current access and each interaction needs consent. |
+| Maintain a personal points balance | Web **Rewards** | The owner opts in, defines rewards or achievements and can record positive entries. A remote award needs explicit permission and acceptance. |
+| See what happened or withdraw access | **Activity**, **Safety Center**, **Settings** and desktop tray | Review incoming and outgoing records, end a visit, remove permission, block a member, revoke a device or browser, pause or stop. |
 
-## Experience
+## A first visit
 
-Use neutral language, clear sender and recipient labels, an obvious safety control, accessible contrast, keyboard focus, light and dark themes, selectable accents, English and Polish. The desktop remains visible in the notification area while its main window is hidden. Incoming requests have a separate, dismissible surface. Local use does not depend on remote availability.
+1. Register with a handle and password. Connect a named desktop and choose permitted interaction types. Enrollment by itself shares nothing. Review the tray, Stop and Exit instructions.
+2. Select that device on the web. Create a short-lived Open Link and share the full URL with the intended audience. Send the PIN separately. Multiple links can coexist. Only creation reveals the full secret.
+3. A browser visitor opens the URL without installing or registering. The panel shows permitted choices, current availability, limits and request status. The first authorized submission consumes a one-use link. Opening a preview or mistyping the PIN does not spend the use.
+4. The recipient sees the source and an invitation. They can accept or decline, then complete or dismiss. The sender can cancel. A hidden dashboard keeps receiving and every request has a visible local control.
+5. The owner can end an individual visit, disable a link, revoke it permanently or suspend all links. Ending a visit still allows a new visit through a valid reusable URL. Blocking a member does not identify an anonymous visitor.
+6. Stop closes resident work immediately, even offline. The account-wide pause and suspension need service confirmation. Reconnecting never replays interrupted invitations. Resume and enabling links are separate choices.
 
-## Release gate
+See the [hands-on walkthrough](../README.md#send-the-first-invitation) and [full acceptance test](TESTING.md#live-guest-and-tray-acceptance).
 
-Demonstrate registration → device enrollment → scoped Open Link → hide to tray → anonymous browser request → local validation and visible consent → revoke or Stop → no subsequent execution → restore → Exit. Test against the real service. Windows 10 and 11 acceptance includes icon state, minimize, close, restore, receipt while hidden, tray stop, optional launch and minimized start, single instance, interruption, recovery and complete shutdown. Record machine and evidence for each check.
+## Catalog
 
-No paid tiers, payments, remote administration, arbitrary scripts, external media, background surveillance or hidden operation. Safety is unconditional. Replaceable branding and optional future features must stay outside the authorization path.
+The [v1 catalog](../contracts/catalog.v1.json) defines field types, limits, duration ranges, example values, translations and result fields. All modules support local cancellation. A grant allows requesting an interaction. The local user makes the final decision.
+
+| Modules | What the recipient can do | What can leave the desktop |
+| --- | --- | --- |
+| Message, overlay, reaction and sound | Read a note or dismissible banner, view an animation or play a bundled clip. | Lifecycle and completion status. No remote downloads. |
+| Typing and click challenges | Type a phrase inside the app or reach a click target. | Completion, and the final count for a click challenge. Typed input stays local. |
+| Countdown and focus session | Start a voluntary timed activity. Other applications remain usable. | Completion or end state. No attention tracking. |
+| Quiz and decision | Choose an answer from a finite list. | The selected option index. The service computes quiz correctness and a flow can use the selection. |
+| Task | Mark an invitation complete. | Completion can start a separately armed run on the same permission. No files or evidence are requested. |
+| Points | Accept a positive entry in the personal ledger. | The service determines the amount from the approved configuration. |
+| Surprise | Receive a concrete example selected from a permitted pool. | The sender sees which module was selected. Surprise and every candidate require permission. |
+
+## Scenarios and boundaries
+
+Use the [example flows](../contracts/examples) to try a manual sequence, decision and task event. Valid definitions are data. There is no scripting, shell access, global input capture, media URL, screen monitoring or restriction on leaving the app. A decline, revoked permission or lost receiver stops the affected work. See the [API guide](API.md) for graph rules.
+
+The web interface and desktop share neutral language, light and dark themes, selectable accents, English and Polish translations and visible safety state. The PWA caches a public application shell. Network access is required for account data, delivery and changes to sharing. For private offline use, open Playground on the desktop.
+
+The project has no billing, paid tiers or mandatory role labels. Safety remains available to everyone. [Security and retention](SECURITY.md) explains what the service stores and how deletion works. [Roadmap](ROADMAP.md) covers the evidence needed before a pilot.
