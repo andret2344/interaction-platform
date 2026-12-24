@@ -17,11 +17,17 @@ test('sign-in, language, accessible responsive controls and session revocation',
   const other = await browser.newPage({ baseURL: origin })
   try {
     await accessible(page)
+    // Lose exactly one profile read, then rely on an unchanged heartbeat to recover.
+    await expect(page.locator('.presence')).toHaveText('No desktop online')
+    await page.route('**/api/v1/me', route => route.abort('failed'), { times: 1 })
+    await api(page, '/me', { displayName: 'Alex R.', locale: 'en' }, 'PATCH')
+    await expect(page.getByText('Check your internet connection and try again.')).toBeVisible()
+    await expect(page.getByText('Hello, Alex R.!')).toBeVisible({ timeout: 8000 })
     await other.goto('/login')
     await other.getByLabel('Handle').fill(user.handle)
     await other.locator('#password').fill(user.password)
     await button(other, 'Sign in').click()
-    await expect(other.getByText('Hello, Alex!')).toBeVisible()
+    await expect(other.getByText('Hello, Alex R.!')).toBeVisible()
     await button(page, 'Open menu').click()
     await page.getByRole('link', { name: 'Settings' }).click()
     await button(page, 'End session').click()

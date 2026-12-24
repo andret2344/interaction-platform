@@ -2989,22 +2989,35 @@
         ]
       },
       "SessionStatus": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "member": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Member"
-              },
-              {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "member": {
                 "type": "null"
               }
+            },
+            "required": [
+              "member"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "member": {
+                "$ref": "#/components/schemas/Member"
+              },
+              "revision": {
+                "$ref": "#/components/schemas/Revision"
+              }
+            },
+            "required": [
+              "member",
+              "revision"
             ]
           }
-        },
-        "required": [
-          "member"
         ]
       },
       "Register": {

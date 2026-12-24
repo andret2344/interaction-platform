@@ -35,7 +35,7 @@ All timestamps are Unix seconds. IDs except credentials and opaque revisions use
 
 | Role | Contents and use |
 | --- | --- |
-| member | Safety flags and safetyRevision, plus a 64-character opaque revision reflecting private account changes, device status and permitted friend changes. Refresh the relevant REST resources after the revision changes. A revision confers no authority. |
+| member | Safety flags and safetyRevision, plus a 64-character opaque revision reflecting private account changes, device status and permitted friend changes. Refresh the relevant REST resources after the revision changes. An authenticated `GET /auth/session` includes a revision taken before loading the profile. Compare it with the first frame to catch changes during setup. On a failed read, retry on the next heartbeat even when the revision has not changed. A revision confers no authority. |
 | guest | sessionId, permissions, online, expiresAt, singleUse, used, maxRequests, maxConcurrent and up to 15 recent scoped request summaries, with active ones first. A used single-use link still lets its current visitor observe or cancel its accepted submission. |
 | device | deviceId, label, generation, expiresAt, paused, linksSuspended, safetyRevision, permissions, grants and requests. Labels and sender handles are data to display as plain text. None of these fields are executable. |
 

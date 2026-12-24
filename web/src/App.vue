@@ -17,7 +17,7 @@ const reload = () => window.location.reload()
     <p>{{ t('Check your connection. The desktop Playground still works offline.', 'Sprawdź połączenie. Plac zabaw w aplikacji komputerowej działa offline.') }}</p>
     <button class="primary" @click="reload">{{ t('Retry', 'Spróbuj ponownie') }}</button>
   </main>
-  <MemberShell v-else-if="member"><RouterView /></MemberShell>
+  <MemberShell v-else-if="member" :key="member.sessionId"><RouterView /></MemberShell>
   <RouterView v-else-if="route.path === '/login' || route.path === '/register'" />
   <main v-else class="centered-page"><span class="spinner" role="status">{{ t('Loading…', 'Ładowanie…') }}</span></main>
   <Transition name="fade">

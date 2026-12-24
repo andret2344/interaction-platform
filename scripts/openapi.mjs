@@ -53,7 +53,7 @@ const safetyFields = { paused: flag, linksSuspended: flag, safetyRevision: int()
 const profile = component('Member', record({
   id, handle, ...profileFields, ...safetyFields, sessionId: id, devices: list(deviceInfo), sessions: list(session),
 }))
-component('SessionStatus', record({ member: nullable(profile) }))
+component('SessionStatus', one(record({ member: { type: 'null' } }), record({ member: profile, revision: version })))
 component('Register', record({ handle, displayName: label, password: { ...password, minLength: 12 }, locale }, ['locale']))
 component('Login', record({ handle, password, label }, ['label']))
 component('EditProfile', one(

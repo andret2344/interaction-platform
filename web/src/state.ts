@@ -1,6 +1,7 @@
 import { computed, ref, shallowRef } from 'vue'
 import { api, ApiError, bindSession, live, message } from './api'
 import { language, t } from './localization'
+import { latestRead } from './reads'
 import type { Profile } from './models'
 
 export const member = shallowRef<Profile | null>(null)
@@ -11,6 +12,8 @@ export const toastError = ref(false)
 export const safetyBusy = ref(false)
 let toastTimer: number | undefined
 let counter = 0
+let initialRevision = ''
+let readProfile: (() => Promise<void>) | undefined
 let stream: ReturnType<typeof live> | undefined
 
 export function notify(text: string, error = false) {
@@ -23,6 +26,8 @@ export function notify(text: string, error = false) {
 export function reset() {
   counter++
   operation++
+  initialRevision = ''
+  readProfile = undefined
   safetyBusy.value = false
   stopLive()
   bindSession()
@@ -32,29 +37,45 @@ export function reset() {
 
 export async function session() {
   const current = ++counter
-  const { member: profile } = await api<{ member: Profile | null }>('/auth/session')
+  const { member: profile, revision: first } = await api<{ member: Profile | null, revision?: string }>('/auth/session')
   if (current !== counter) return
   bindSession(profile?.sessionId)
+  initialRevision = first ?? ''
+  const id = profile?.sessionId
+  readProfile = profile ? latestRead(() => api<Profile>('/me'), data => {
+    if (data.sessionId !== id || !member.value || data.safetyRevision < member.value.safetyRevision) return
+    member.value = data
+    revision.value++
+  }, () => current === counter && member.value?.sessionId === id) : undefined
   member.value = profile
   if (profile) language.value = profile.locale
 }
 
 export async function refresh() {
-  const current = ++counter
-  const profile = await api<Profile>('/me')
-  if (current === counter && member.value?.sessionId === profile.sessionId && profile.safetyRevision >= member.value.safetyRevision) {
-    member.value = profile
-    revision.value++
-  }
+  await readProfile?.()
 }
 
 export function startLive() {
   stopLive()
-  let previous = ''
-  stream = live<{ role: 'member', revision: string }>('member', data => {
-    if (data.revision !== previous) {
-      previous = data.revision
-      void refresh().catch(e => notify(message(e), true))
+  let previous = initialRevision
+  initialRevision = ''
+  const current = counter
+  type Snapshot = Pick<Profile, 'paused' | 'linksSuspended' | 'safetyRevision'> & { role: 'member', revision: string }
+  stream = live<Snapshot>('member', data => {
+    if (current !== counter || !member.value) return
+    const { revision: next, paused, linksSuspended, safetyRevision } = data
+    if (!/^[0-9a-f]{64}$/.test(next) || !Number.isSafeInteger(safetyRevision) || safetyRevision < 0 ||
+        typeof paused !== 'boolean' || typeof linksSuspended !== 'boolean') throw new ApiError('invalid_snapshot')
+    if (safetyRevision > member.value.safetyRevision) {
+      member.value = { ...member.value, paused, linksSuspended, safetyRevision }
+    }
+    if (next !== previous) {
+      previous = next
+      void refresh().catch(e => {
+        if (current !== counter || next !== previous) return
+        previous = '' // Retry the read on the next heartbeat, even if the server revision stays constant.
+        notify(message(e), true)
+      })
     }
   }, '', () => window.dispatchEvent(new Event('session-ended')))
   return stream.connected

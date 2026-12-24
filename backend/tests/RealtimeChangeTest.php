@@ -44,6 +44,17 @@ final class RealtimeChangeTest extends ApiCase
         self::assertSame([true], array_values(array_unique($hints)));
     }
 
+    public function testInitialSessionHasTheMemberRevisionFromBeforeLoadingResources(): void
+    {
+        $member = $this->member();
+        self::assertSame(['member' => null], $this->send('GET', '/auth/session'));
+        $session = $this->send('GET', '/auth/session', [], $member['token']);
+        self::assertSame($this->revision($member), $session['revision']);
+        $this->send('POST', '/safety', ['action' => 'pause'], $member['token']);
+        self::assertNotSame($this->revision($member), $session['revision']);
+        self::assertSame($this->revision($member), $this->send('GET', '/auth/session', [], $member['token'])['revision']);
+    }
+
     public function testNoticesAndRevisionRespectOuterTransactionRollback(): void
     {
         $member = $this->member();

@@ -17,7 +17,7 @@ The [OpenAPI 3.1 document](../contracts/openapi.v1.json) describes all paths, re
 | Guest | `POST /guest/access` with the secret fragment value and optional PIN | `Authorization: Bearer <guest-token>` without cookies. Never send the original link secret as this bearer. |
 | WebSocket | `POST /socket/ticket` using one of the above | Send the ticket in the first JSON frame at `/ws` within four seconds of connecting. Redemption is single-use. |
 
-An Authorization header takes precedence over cookies. Never supply an empty one. `GET /auth/session` returns `{"member":null}` for an unauthenticated browser. A successful registration returns HTTP 201 and a session expiry. Login returns 200. Read `GET /me` to obtain the profile, session IDs, per-device permission lists and safety revision. Handle `session_changed` by dropping the old workspace and awaiting a fresh sign-in.
+An Authorization header takes precedence over cookies. Never supply an empty one. `GET /auth/session` returns `{"member":null}` for an unauthenticated browser. An authenticated response includes the profile in `member` and a `revision` that can be compared with the first member socket frame. Read the profile again if it differs. A successful registration returns HTTP 201 and a session expiry. Login returns 200. Read `GET /me` to obtain the profile, session IDs, per-device permission lists and safety revision. Handle `session_changed` by dropping the old workspace and awaiting a fresh sign-in.
 
 ## From registration to a guest request
 

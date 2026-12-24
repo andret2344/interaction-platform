@@ -33,9 +33,12 @@ final readonly class Api
             Fault::require($s->db->value('SELECT 1') === 1 && (string) $s->redis->ping() === 'PONG', 'unavailable', 503);
             return ['version' => 1, 'status' => 'ready'];
         });
-        $this->route('GET', '/auth/session', '', function ($a, $b, $id, $ip, Request $request) use ($account) {
+        $this->route('GET', '/auth/session', '', function ($a, $b, $id, $ip, Request $request) use ($account, $s) {
             try {
-                return ['member' => $account->profile($this->actor($request)->require('member'))];
+                $actor = $this->actor($request)->require('member');
+                // Read the revision first. A concurrent change will force a refresh on the first heartbeat.
+                $revision = $s->state->snapshot($actor, '')['revision'];
+                return ['member' => $account->profile($actor), 'revision' => $revision];
             } catch (Fault $error) {
                 if ($error->status !== 401) throw $error;
                 return ['member' => null];
