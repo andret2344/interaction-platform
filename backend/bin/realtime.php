@@ -9,7 +9,8 @@ require dirname(__DIR__).'/vendor/autoload.php';
 
 ini_set('zend.exception_ignore_args', '1');
 ini_set('display_errors', '0');
-$var = dirname(__DIR__).'/var';
+// systemd supplies a private, writable /run directory on read-only deployments.
+$var = getenv('RUNTIME_DIRECTORY') ?: dirname(__DIR__).'/var';
 if (!is_dir($var)) {
     mkdir($var, 0700, true);
 }

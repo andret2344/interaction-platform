@@ -1,0 +1,141 @@
+# Running the service
+
+Use the [README](../README.md) to start development. This guide describes a single-origin, single-gateway deployment. None of the workflows publishes or deploys a service. The examples below assume control of the host, DNS, a certificate and the service data. Run them only on a host designated for this purpose.
+
+## Local containers
+
+Use Docker Engine with Compose v2.40 or newer, Git and OpenSSL. On Windows use Docker Desktop in Linux container mode or an equivalent Linux engine and the PowerShell initializer. From a clean checkout run the following.
+
+```sh
+./scripts/init-env
+docker compose config --quiet
+docker compose build migrate web
+docker compose up -d --wait --wait-timeout 180
+docker compose ps -a
+curl -fsS http://127.0.0.1:5173/api/v1/health
+```
+
+The API, migration and WebSocket services share the local `interaction-platform-service:dev` image. Build it through `migrate` before the first start. The short-lived migration container should exit successfully. The remaining five services should be healthy. The single public entry point on this machine is `http://127.0.0.1:5173`. Use that exact origin, including the port, in every local client. The proxy sends API requests to PHP's development server and upgrades `/ws` to Workerman. Development IP limits are shared at the proxy. The PHP built-in server and plain HTTP are for loopback only.
+
+* The initializer preserves an existing `.env`. Do not copy blank passwords from `.env.example`. Restrict its file permissions to the local user. Avoid printing the resolved Compose config, shell tracing or recording HTTP traffic.
+* MySQL persists in the project volume. Redis state is temporary. Host tools reach MySQL on 33306 and Redis on 36379, both on loopback. Keep this stack off shared or untrusted hosts. Never port-forward it as a public demo.
+* Rebuild after changing source. Stop with `docker compose down`. Preserve the volume and the matching `.env`. Replacing the file alone will not rotate MySQL users. Back up the database before changing it. Avoid volume removal when keeping any data.
+* Use `docker compose exec -T api php bin/prune.php --dry-run` to inspect aggregate cleanup counts. No cleanup schedule is installed in development.
+
+## Conventional Debian deployment
+
+The templates in [infra/debian](../infra/debian) target Debian 13, systemd, nginx, PHP 8.4 CLI and FPM, Oracle MySQL 8.4 LTS and Redis 7 or newer. Use security-patched versions. Do not substitute Debian's default MariaDB packages without a compatibility review. Enable time synchronization, keep clocks within five seconds and allow inbound HTTPS only, plus the required restricted administration and certificate-validation paths. The PHP worker listens on loopback. Never expose its port, FPM socket, MySQL or Redis to the Internet.
+
+### 1. Build on a trusted Linux machine
+
+Use Git, GNU tar, PHP 8.4 with the extensions in [composer.json](../backend/composer.json), Composer 2, Node 24, npm and Python 3.11+. Run tests and dependency audits as described in [TESTING.md](TESTING.md). Use a clean, reviewed commit.
+
+```sh
+python3 scripts/package-service.py
+cd artifacts
+sha256sum --check Interaction-Platform-service-*.tar.gz.sha256
+```
+
+The script reads a limited set of tracked paths at HEAD. It installs production PHP dependencies from the lockfile without plugins or scripts, checks the platform, builds the Vue app from `npm ci` and inspects the archive members. The resulting archive contains `REVISION`, `backend` including vendor and migrations, `contracts`, `infra/debian` and `web/dist`. Keep build dependencies off the runtime host. Verify the SHA-256 against a value obtained through a trusted channel. Checksums do not prove authorship.
+
+### 2. Prepare the machine
+
+The following host commands assume a root shell, except for application services, which always run unprivileged. Use an existing organizational provisioning process for the MySQL 8.4 LTS repository, backups, firewall, TLS and system updates. On a dedicated host install the runtime components. The instance launched by `interaction-api.service` uses its own pool and Unix socket. Disable a default pool only if you know it is unused.
+
+```sh
+apt-get update
+apt-get install --no-install-recommends nginx php8.4-cli php8.4-fpm php8.4-mysql php8.4-mbstring php8.4-xml php8.4-opcache redis-server ca-certificates
+php8.4 -r 'foreach (["pdo_mysql","mbstring","pcntl","posix"] as $e) if (!extension_loaded($e)) exit(1); exit(defined("PASSWORD_ARGON2ID") ? 0 : 1);'
+useradd --system --user-group --no-create-home --shell /usr/sbin/nologin interaction
+useradd --system --user-group --no-create-home --shell /usr/sbin/nologin interaction-migrate
+install -d -o root -g root -m 0755 /srv/interaction-platform/releases
+install -d -o root -g root -m 0700 /etc/interaction-platform
+```
+
+Allocate memory for PHP-FPM concurrency and the database. Each concurrent password operation uses 64 MiB in Argon2id alone. The sample pool has at most six workers. Size it from actual latency and memory measurements. A single gateway admits up to 250 total connections and 24 pending handshakes. Those limits bound admission and do not establish throughput. Keep one gateway per database. Starting another retires the first gateway's live generations.
+
+Create the database with `utf8mb4`. Provision two distinct MySQL users restricted to the application host, with separate generated passwords using your secret manager. Avoid passwords in shell history or SQL logs. For users already provisioned at `127.0.0.1`, the grants for these migrations are as follows.
+
+```sql
+CREATE DATABASE interactions CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+GRANT SELECT, INSERT, UPDATE, DELETE ON interactions.* TO 'interaction'@'127.0.0.1';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES
+    ON interactions.* TO 'interaction_migrate'@'127.0.0.1';
+```
+
+Use local TCP protected by the host boundary. The included PDO settings do not configure remote database TLS. Require a dedicated Redis instance on loopback with access controls, protected mode and no external listeners. Redis holds short-lived tickets, rate limits and wake-up hints. Disable persistence for these keys, limit memory and prefer `noeviction`. Grant only the commands required by Predis and the application, including authentication, SELECT if configured, PING, SETEX, GETDEL, INCR, EXPIRE, TTL, SCARD, SADD, SPOP and EVAL for the built-in atomic operations. Use a URL with percent-encoded credentials if required and verify connectivity under that exact ACL. Redis 7 supports the conditional expiry used here. Loss of Redis invalidates unconsumed tickets and can reset quotas. Keep independent edge abuse controls.
+
+### 3. Stage one version
+
+Copy one reviewed archive to a private staging directory. Set `bundle` to its absolute path and verify it before extraction. No application user should have write access to this tree.
+
+```sh
+base=/srv/interaction-platform
+revision=$(tar -xOf "$bundle" REVISION)
+printf '%s\n' "$revision" | grep -Eq '^[0-9a-f]{40}$' || exit 1
+release="$base/releases/$revision"
+mkdir -m 0755 "$release"
+tar --no-same-owner -xzf "$bundle" -C "$release"
+cd "$release/infra/debian"
+install -m 0644 interaction-*.service interaction-prune.timer /etc/systemd/system/
+install -m 0644 php-fpm.conf /etc/interaction-platform/
+install -m 0644 interaction-platform.nginx /etc/nginx/sites-available/interaction-platform
+```
+
+On first installation create `/etc/interaction-platform/service.env` from `service.env.example`. Set `APP_ENV=prod`, the exact HTTPS origin without a trailing slash, database name, host, port and `SOCKET_LISTEN=127.0.0.1:8790`. Each unit sets its database username. Do not put credentials in this environment file. Set up three root-owned mode 0600 files, one value per file without quotes. A single final newline is fine.
+
+| File under `/etc/interaction-platform/` | Value |
+| --- | --- |
+| `mysql-password` | Normal application database password |
+| `migration-password` | Schema migration user's separate password |
+| `redis-url` | Full private Redis URL, for example `redis://127.0.0.1:6379/0` for a local isolated test |
+
+systemd mounts these with `LoadCredential`. Only the migration unit receives the schema user's password. The API master's group is `www-data` so nginx can reach its mode 0660 socket. PHP-FPM clears the general environment and allows only the settings listed in `php-fpm.conf`. The gateway writes runtime files to its private directory in `/run`. Do not use verbose FPM config dumps in logs.
+
+Replace every instance of `interactions.example.invalid` in nginx with the same hostname as `APP_ORIGIN`. Supply a valid full certificate chain and its protected private key at the configured paths. Check the renewal and reload procedure before enabling HSTS. A dedicated origin keeps unrelated scripts out of the service worker's scope. Use a separate rejecting default virtual host for other names. Adjust IPv6 listeners if unavailable. No inbound Forwarded or X-Forwarded-For value supplies client identity here. With a trusted edge, explicitly restrict nginx real-IP handling to that edge's addresses.
+
+### 4. Migrate and start
+
+Take and verify an encrypted snapshot first. On an upgrade, drain requests, notify clients, take the site out of rotation and stop `interaction-api` and `interaction-realtime` before changing the symlink. Wait for any retention job to finish. Run these commands in order, checking each result before continuing.
+
+```sh
+ln -s "$release" "$base/next"
+mv -Tf "$base/next" "$base/current"
+systemctl daemon-reload
+systemd-analyze verify /etc/systemd/system/interaction-*.service /etc/systemd/system/interaction-prune.timer
+systemctl start interaction-migrate.service
+systemctl enable --now interaction-api.service interaction-realtime.service
+ln -s /etc/nginx/sites-available/interaction-platform /etc/nginx/sites-enabled/interaction-platform
+nginx -t
+systemctl reload nginx
+```
+
+Create the nginx symlink only once. The migration service is a one-shot command. Check its result and the migration checksums before enabling traffic. The CLI acquires a named database lock, applies numbered SQL files in lexical order and rejects changes to an applied file. MySQL DDL may commit each statement. Never edit an applied migration or assume a multi-file rollback.
+
+Check the public health endpoint, the private status of MySQL and Redis, a browser session, a real WebSocket handshake and disconnect, and the 11-step scenario in a staging environment before opening access. The health endpoint checks SQL and Redis. Only a live socket test verifies the gateway. Use a synthetic account. Do not capture request headers, payloads, PINs, fragments or cookies in monitoring.
+
+```sh
+systemctl is-active interaction-api interaction-realtime
+curl --fail --silent --show-error https://interactions.example.invalid/api/v1/health
+systemctl enable --now interaction-prune.timer
+systemctl list-timers interaction-prune.timer
+```
+
+Review [retention](SECURITY.md#data-lifecycle) before enabling the timer. The daily unit applies deletion rules with aggregate-only output. To inspect the counts first, run the following transient one-shot under the same runtime credentials.
+
+```sh
+systemd-run --wait --pipe --collect --uid=interaction --gid=interaction \
+  -p EnvironmentFile=/etc/interaction-platform/service.env \
+  -p Environment=MYSQL_USER=interaction \
+  -p LoadCredential=mysql-password:/etc/interaction-platform/mysql-password \
+  -p LoadCredential=redis-url:/etc/interaction-platform/redis-url \
+  /usr/bin/php8.4 /srv/interaction-platform/current/backend/bin/prune.php --dry-run
+```
+
+### Maintenance and recovery
+
+* Alert on unavailable health, socket failures, worker restarts, high acknowledgment latency, clock drift, exhausted memory, prolonged DB lock waits, failed cleanup and backup age. Track counts without user IDs or contents. Disable access logs, tracing of bodies and debug errors at every upstream. Keep SQL general logs off. Restrict journals and limit their lifetime. Configure human-reviewed IP admission limits that leave safety and account deletion reachable.
+* Rebuild from updated lockfiles and patched runtimes. Stage a new release directory. Restart both services on every switch to clear long-lived PHP state, OPcache and old generations. Do not overlap gateway instances. Maintain the prior hashed web assets during a rolling frontend transition or require open tabs to reload.
+* Roll back by stopping both services, checking schema compatibility and atomically repointing `current` to the previous reviewed directory. Restore matching unit and proxy configuration, reload systemd and nginx, restart, then repeat health and synthetic checks. For incompatible schema changes prefer a forward repair. Never discard newer member or consent records for a quick rollback.
+* Encrypt restricted backups and test restore in isolation. Keep restored systems offline until all post-snapshot deletions, blocks and revocations have been reconciled. If in doubt, revoke restored sessions, devices, links and grants, cancel active requests and runs, and clear the dedicated ephemeral store before opening access. Rotate secrets through the secret manager and restart all consumers. Never use live backup data for routine tests.
+* For an unprivileged local routing test see `scripts/verify-debian` and [TESTING.md](TESTING.md). It exercises the real nginx and PHP-FPM binaries over loopback HTTP. It does not configure DNS, issue certificates, boot systemd services or certify a production deployment.

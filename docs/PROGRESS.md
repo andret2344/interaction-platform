@@ -193,3 +193,12 @@ Previous checkpoint `2d85a6c`.
 * The 2d85a6c Windows package and both desktop jobs passed, including the hosted Linux Playground. The service job timed out waiting for a browser label when the second flow was armed. The browser was inferring the trigger state from the next worker poll, a timestamp that can be in the past between checks.
 * The run API now reports the actual armed state from the initial event, run status and progress. Both participants see that a flow is waiting for a new task. Tested immediately after launch, with a stale scheduler deadline, after triggering and after expiry. In backend, `composer test -- --filter FlowTest` passed 5 tests / 384 assertions. PHPStan and the web build passed, Vitest 7 passed. The full flow browser case passed in 29.4 s through a private local nginx, FPM and gateway on the test DB.
 * Next checkpoint the conventional deployment and packaged service, rerun the entire browser suite and monitor the fixed workflow. OpenAPI, developer data, remaining documentation and final security checks are pending.
+
+## 24 · Conventional Debian deployment
+
+Previous checkpoint `a006740`.
+
+* Added nginx, a private FPM pool, systemd templates for HTTP, one gateway, separate migrations and retention, a service bundle script and the deployment guide. systemd supplies secrets as mounted credentials and a private writable runtime directory. No unit was installed or enabled. DNS, live TLS, hardening under systemd and backups require a designated host.
+* `composer analyse -- --no-progress` passed. `composer test` before the added trigger assertions passed 39 tests / 1732 assertions. `node --test tests/realtime.mjs` passed all 3 against the isolated HTTP pool on 8796 and the gateway on 8797 with a dedicated runtime directory.
+* `./scripts/verify-debian` uses Debian 13 nginx 1.26.3, PHP-FPM 8.4.27 and user-mode systemd unit syntax verification. The first browser run found an empty FastCGI Authorization parameter shadowing cookies. Corrected the template with if_not_empty, removed six synthetic accounts, added successful registration, cookie, invalid bearer, enrollment, ticket and deletion checks and reran successfully. The flow browser case passed with a pool saturation warning during concurrent refresh. Profile capacity before public use.
+* Next build and inspect the service archive from this commit, exercise all browser cases through nginx, provide optional synthetic data and OpenAPI, cover stale consent across tabs and repeat the full test matrix.

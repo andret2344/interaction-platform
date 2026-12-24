@@ -24,6 +24,18 @@ final readonly class Config
             }
             return $default ?? throw new \RuntimeException("Missing environment variable $key");
         };
+        // A systemd unit may mount per-service credentials. Never silently fall
+        // back to process secrets if a configured mount is missing or malformed.
+        $directory = getenv('CREDENTIALS_DIRECTORY');
+        $credential = static function (string $file, string $key) use ($directory, $env): string {
+            if ($directory === false || $directory === '') return $env($key);
+            $secret = str_starts_with($directory, '/') ? @file_get_contents($directory.'/'.$file, length: 4097) : false;
+            $value = $secret === false ? '' : rtrim($secret, "\r\n");
+            if ($value === '' || strlen((string) $secret) > 4096 || strpbrk($value, "\r\n\0") !== false) {
+                throw new \RuntimeException("Invalid service credential $file");
+            }
+            return $value;
+        };
         $origin = $env('APP_ORIGIN');
         $production = $env('APP_ENV', 'prod') !== 'dev' && $env('APP_ENV', 'prod') !== 'test';
         $secure = preg_match('~^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?$~D', $origin);
@@ -39,7 +51,7 @@ final readonly class Config
         }
         return new self(
             $origin, "mysql:host=$host;port=$port;dbname=$name;charset=utf8mb4",
-            $env('MYSQL_USER'), $env('MYSQL_PASSWORD'), $env('REDIS_URL'),
+            $env('MYSQL_USER'), $credential('mysql-password', 'MYSQL_PASSWORD'), $credential('redis-url', 'REDIS_URL'),
             $env('SOCKET_LISTEN', '127.0.0.1:8790'), $production
         );
     }

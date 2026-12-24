@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""Exercise the Debian templates on loopback. Nothing is installed or enabled."""
+from contextlib import closing, contextmanager
+import http.client
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import signal
+import socket
+import subprocess as sp
+import sys
+import tempfile
+from time import monotonic, sleep
+
+root = Path(__file__).resolve().parents[1]
+debian = root / 'infra/debian'
+nginx_files = Path(os.getenv('IP_NGINX_FILES', '/etc/nginx'))
+required = ('php-fpm8.4', 'php8.4', 'nginx', 'systemd-analyze')
+binaries = {name: shutil.which(name, path=os.environ['PATH'] + ':/usr/sbin') for name in required}
+
+
+def require(condition, reason):
+    if not condition:
+        raise SystemExit(reason)
+
+
+def check_templates(tmp):
+    # The per-user verifier parses the original units without requiring a booted
+    # system manager. Map executable paths for unpacked Debian packages.
+    units = []
+    for path in sorted(debian.glob('interaction-*.*')):
+        if path.suffix not in ('.service', '.timer'):
+            continue
+        target = tmp / path.name
+        target.write_text(path.read_text().replace('/usr/sbin/php-fpm8.4', binaries['php-fpm8.4'])
+                          .replace('/usr/bin/php8.4', binaries['php8.4']))
+        units.append(target)
+    require(len(units) == 5, 'Expected four service units and a timer')
+    sp.run([binaries['systemd-analyze'], '--user', '--generators=no', 'verify', *units],
+           check=True, env={**os.environ, 'XDG_RUNTIME_DIR': str(tmp)})
+
+
+def local_site(tmp):
+    # No test certificate. Keep routing, headers and limits identical behind plain local HTTP.
+    text = (debian / 'interaction-platform.nginx').read_text()
+    text = re.sub(r'server \{\s+listen 80;.*?\n}\n', '', text, count=1, flags=re.DOTALL)
+    text = text.replace('listen 443 ssl;', 'listen 127.0.0.1:5173;')
+    text = re.sub(r'^    (?:listen \[::\]|ssl_).*$', '', text, flags=re.MULTILINE)
+    text = text.replace('wss://interactions.example.invalid', 'ws://127.0.0.1:5173')
+    text = text.replace('interactions.example.invalid', '127.0.0.1')
+    text = text.replace('/srv/interaction-platform/current', str(root))
+    text = text.replace('/run/interaction-platform-api', str(tmp))
+    listen = os.getenv('SOCKET_LISTEN', '127.0.0.1:8790')
+    require(re.fullmatch(r'127\.0\.0\.1:[0-9]{1,5}', listen), 'Use a loopback WebSocket worker')
+    text = text.replace('http://127.0.0.1:8790', 'http://' + listen)
+    text = text.replace('include fastcgi_params;', f'include {nginx_files}/fastcgi_params;')
+    require(re.findall(r'\blisten\s+([^;]+);', text) == ['127.0.0.1:5173'], 'Unexpected test listener')
+    paths = '\n'.join(f'{name}_temp_path {tmp}/{name};' for name in
+                      ('client_body', 'proxy', 'fastcgi', 'scgi', 'uwsgi'))
+    (tmp / 'nginx.conf').write_text(f'''daemon off;
+worker_processes 1;
+pid {tmp}/nginx.pid;
+error_log stderr crit;
+events {{ worker_connections 128; }}
+http {{
+include {nginx_files}/mime.types;
+access_log off;
+{paths}
+{text}
+}}
+''')
+    pool = (debian / 'php-fpm.conf').read_text().replace('/run/interaction-platform-api', str(tmp))
+    (tmp / 'fpm.conf').write_text(pool.replace('error_log = syslog', 'error_log = /dev/stderr')
+                                 .replace('php_admin_value[error_log] = syslog', 'php_admin_value[error_log] = /dev/stderr'))
+
+
+@contextmanager
+def process(args, env):
+    sp.run([*args, '-t'], check=True, env=env)
+    with sp.Popen(args, env=env) as child:
+        try:
+            yield child
+        finally:
+            if child.poll() is None:
+                child.send_signal(signal.SIGQUIT)
+                try:
+                    child.wait(timeout=5)
+                except sp.TimeoutExpired:
+                    child.terminate()
+
+
+def verify_session(conn):
+    # A missing FastCGI header must remain absent. In particular an empty
+    # Authorization header takes precedence over a valid browser cookie.
+    def send(method, path, status, payload=None, **extra):
+        headers = {'X-Interaction-Client': '1', 'Content-Type': 'application/json',
+                   'Origin': 'http://127.0.0.1:5173', **extra}
+        conn.request(method, '/api/v1' + path, json.dumps(payload) if payload is not None else None, headers)
+        res = conn.getresponse()
+        data = res.read()
+        require(res.status == status, f'Unexpected HTTP {res.status} for {method} {path}')
+        return json.loads(data), (res.getheader('Set-Cookie') or '').split(';')[0]
+
+    account = {'handle': 'fpm_' + secrets.token_hex(8), 'password': secrets.token_hex(20)}
+    _, cookie = send('POST', '/auth/register', 201, {**account, 'displayName': 'FPM smoke check'})
+    require(cookie.startswith('ip_session='), 'Session cookie missing')
+    try:
+        profile, _ = send('GET', '/me', 200, Cookie=cookie)
+        require(profile['handle'] == account['handle'], 'Unexpected authenticated account')
+        send('GET', '/me', 401, Cookie=cookie, Authorization='Bearer invalid')
+        device, _ = send('POST', '/devices/enroll', 201, {**account, 'label': 'Test', 'permissions': []})
+        send('POST', '/socket/ticket', 200, {}, Authorization='Bearer ' + device['token'])
+    finally:
+        send('DELETE', '/me', 200, {'password': account['password']}, Cookie=cookie)
+    send('GET', '/me', 401, Cookie=cookie)
+
+
+def verify(nginx, fpm):
+    end = monotonic() + 8
+    while True:
+        require(nginx.poll() is None and fpm.poll() is None, 'Test server exited during startup')
+        try:
+            conn = http.client.HTTPConnection('127.0.0.1', 5173, timeout=5)
+            conn.connect()
+            break
+        except ConnectionRefusedError:
+            require(monotonic() < end, 'Test listener did not start')
+            sleep(.05)
+    with closing(conn):
+        for path, code in [('/api/v1/health', 200), ('/api/v1/me', 401), ('/api/v1/unknown', 404),
+                           ('/guest', 200), ('/sw.js', 200), ('/.env', 404), ('/index.php', 404)]:
+            conn.request('GET', path)
+            response = conn.getresponse()
+            body = response.read()
+            require(response.status == code, f'Unexpected HTTP {response.status} for {path}')
+            require(response.getheader('Content-Security-Policy'), 'CSP missing')
+            if path.startswith('/api/'):
+                require('no-store' in (response.getheader('Cache-Control') or ''), 'Missing no-store')
+            if path.endswith('/health'):
+                require(json.loads(body) == {'version': 1, 'status': 'ready'}, 'Service unavailable')
+        verify_session(conn)
+    print('Debian unit syntax, PHP-FPM, nginx, routing, headers, sessions and device auth passed.', flush=True)
+
+
+require(os.getuid() != 0, 'Run as an ordinary user')
+require(len(sys.argv) == 1 or (len(sys.argv) > 2 and sys.argv[1] == '--'), 'Usage: scripts/verify-debian [-- command ...]')
+require(all(binaries.values()), 'Install Debian 13 nginx, php8.4-cli, php8.4-fpm and systemd-analyze')
+require((root / 'web/dist/sw.js').is_file(), 'Build the web app first')
+require(os.getenv('APP_ENV') in ('dev', 'test') and os.getenv('APP_ORIGIN') == 'http://127.0.0.1:5173',
+        'Load a local dev or test configuration first')
+require(os.getenv('MYSQL_HOST') in ('localhost', '127.0.0.1'), 'A local MySQL instance is required')
+require(all(os.getenv(k) for k in ['MYSQL_DATABASE', 'MYSQL_USER', 'MYSQL_PASSWORD', 'REDIS_URL']),
+        'Missing local database or Redis configuration')
+with socket.socket() as port:
+    port.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    port.bind(('127.0.0.1', 5173))
+
+with tempfile.TemporaryDirectory(prefix='ip-fpm-') as name:
+    temp = Path(name)
+    require(re.fullmatch(r'[/\w.-]+', str(root) + str(temp) + str(nginx_files)), 'Use simple Unix paths for this check')
+    check_templates(temp)
+    local_site(temp)
+    creds = temp / 'credentials'
+    creds.mkdir(mode=0o700)
+    for key, file in [('MYSQL_PASSWORD', 'mysql-password'), ('REDIS_URL', 'redis-url')]:
+        (creds / file).write_text(os.environ[key] + '\n')
+    env = {k: v for k, v in os.environ.items() if k not in ('MYSQL_ROOT_PASSWORD', 'MYSQL_PASSWORD', 'REDIS_URL')}
+    with process([binaries['php-fpm8.4'], '-F', '-y', temp / 'fpm.conf'],
+                 {**env, 'CREDENTIALS_DIRECTORY': str(creds)}) as fpm:
+        end = monotonic() + 5
+        while not (temp / 'api.sock').is_socket():
+            require(fpm.poll() is None and monotonic() < end, 'Missing PHP-FPM socket')
+            sleep(.05)
+        with process([binaries['nginx'], '-e', 'stderr', '-p', temp, '-c', temp / 'nginx.conf'], env) as nginx:
+            verify(nginx, fpm)
+            if len(sys.argv) > 2:
+                raise SystemExit(sp.run(sys.argv[2:], env=env, cwd=root).returncode)

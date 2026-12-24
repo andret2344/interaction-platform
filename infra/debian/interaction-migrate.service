@@ -1,0 +1,28 @@
+[Unit]
+Description=Interaction Platform one-time schema migration
+Wants=network-online.target
+After=network-online.target mysql.service redis-server.service
+
+[Service]
+Type=oneshot
+User=interaction-migrate
+Group=interaction-migrate
+WorkingDirectory=/srv/interaction-platform/current/backend
+EnvironmentFile=/etc/interaction-platform/service.env
+Environment=MYSQL_USER=interaction_migrate
+LoadCredential=mysql-password:/etc/interaction-platform/migration-password
+LoadCredential=redis-url:/etc/interaction-platform/redis-url
+ExecStart=/usr/bin/php8.4 -d zend.exception_ignore_args=1 bin/migrate.php
+TimeoutStartSec=10min
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
