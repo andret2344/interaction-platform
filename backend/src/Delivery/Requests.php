@@ -94,6 +94,8 @@ final readonly class Requests
             $requests = $this->db->value('SELECT COUNT(*) FROM interactions WHERE link_id = ? AND created_at > ?', [$grantId, $now - 60]);
             Fault::require($requests < $scope['max_requests'], 'rate_limited', 429);
         } else {
+            $sending = $this->db->value("SELECT COUNT(*) FROM interactions WHERE sender_id = ? AND $active", [$sender]);
+            Fault::require($sending < 12, 'busy', 409);
             $requests = $this->db->value('SELECT COUNT(*) FROM interactions WHERE sender_id = ? AND created_at > ?', [$sender, $now - 60]);
             Fault::require($requests < 20, 'rate_limited', 429);
         }

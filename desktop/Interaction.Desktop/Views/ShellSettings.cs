@@ -18,12 +18,12 @@ internal sealed partial class ShellWindow
 
         var checks = new Dictionary<string, CheckBox>();
         var section = Stack(12, _ui.Title(L("What can people request?", "O co można poprosić?"), 20),
-            _ui.Note(L("These settings limit all Open Links and friends on this device. Every request still needs your approval.",
-                "Ustawienia ograniczają wszystkie linki i znajomych na tym urządzeniu. Nadal zatwierdzasz każdą prośbę.")));
+            _ui.Note(L("Saving ends current requests and flows. Unchecked types are removed from existing Open Links and friend permissions.",
+                "Zapis kończy bieżące prośby i scenariusze. Odznaczone typy znikną z istniejących linków i uprawnień znajomych.")));
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 18, RowSpacing = 4 };
         foreach (var (kind, module) in _host.Catalog.Interactions)
         {
-            var checkbox = _ui.Check(module.Title.In(_prefs.Locale), _prefs.Permissions.Contains(kind));
+            var checkbox = _ui.Check(module.Title.In(_prefs.Locale), _host.EffectivePermissions.Contains(kind));
             var index = checks.Count;
             checks[kind] = checkbox;
             if (index % 2 == 0) grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));

@@ -1,20 +1,21 @@
 import { ref, watchEffect } from 'vue'
+import { preferences } from './storage'
 import type { Accent, Locale, RequestSummary } from './models'
 
 export const brand = 'Interaction Platform'
-const chosen = localStorage.getItem('ip.language')
+const chosen = preferences.get('ip.language')
 export const language = ref<Locale>(chosen === 'pl' || (!chosen && navigator.language.startsWith('pl')) ? 'pl' : 'en')
-export const dark = ref(localStorage.getItem('ip.theme') === 'dark')
-export const accent = ref<Accent>(['ocean', 'forest'].includes(localStorage.getItem('ip.accent') ?? '')
-  ? localStorage.getItem('ip.accent') as Accent : 'violet')
+export const dark = ref(preferences.get('ip.theme') === 'dark')
+export const accent = ref<Accent>(['ocean', 'forest'].includes(preferences.get('ip.accent') ?? '')
+  ? preferences.get('ip.accent') as Accent : 'violet')
 
 watchEffect(() => {
   document.documentElement.lang = language.value
   document.documentElement.dataset.theme = dark.value ? 'dark' : 'light'
   document.documentElement.dataset.accent = accent.value
-  localStorage.setItem('ip.language', language.value)
-  localStorage.setItem('ip.theme', dark.value ? 'dark' : 'light')
-  localStorage.setItem('ip.accent', accent.value)
+  preferences.set('ip.language', language.value)
+  preferences.set('ip.theme', dark.value ? 'dark' : 'light')
+  preferences.set('ip.accent', accent.value)
 })
 
 export const t = (en: string, pl: string) => language.value === 'pl' ? pl : en
@@ -31,6 +32,7 @@ export const statusLabel = (status: RequestSummary['status']) => ({
 export function errorText(code: string): string {
   const errors: Record<string, [string, string]> = {
     invalid_input: ['Check the highlighted values and try again.', 'Sprawdź wprowadzone dane i spróbuj ponownie.'],
+    desktop_required: ['A desktop permission changed. Reopen this form. Only the desktop can add types.', 'Zmieniono uprawnienia komputera. Otwórz formularz ponownie. Typy możesz dodać tylko na komputerze.'],
     safety_changed: ['Safety settings changed. Review them before resuming.', 'Ustawienia bezpieczeństwa się zmieniły. Sprawdź je przed wznowieniem.'],
     session_changed: ['Another tab switched accounts. Sign in again.', 'Konto zmieniono w innej karcie. Zaloguj się ponownie.'],
     invalid_credentials: ['Check your handle and password.', 'Sprawdź nazwę użytkownika i hasło.'],

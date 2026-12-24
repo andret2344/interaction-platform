@@ -76,10 +76,10 @@ export async function openGuest(browser: Browser, url: string) {
   const external: string[] = []
   page.on('request', request => {
     const target = new URL(request.url())
-    if (target.origin !== origin || target.search.includes('l_') || target.pathname.includes('l_')) external.push(target.origin)
+    if (target.origin !== origin || target.search.includes('l_') || target.pathname.includes('l_') ||
+        target.pathname.startsWith('/api/v1/auth/') || target.pathname === '/api/v1/me') external.push(target.origin)
   })
   // Keep the capability out of the test name, trace and failure diagnostics.
-  await page.goto('/login')
   await page.evaluate(link => location.replace(link), url)
   await page.waitForURL(origin + '/guest')
   await expect.poll(() => page.evaluate(() => location.hash.length)).toBe(0)

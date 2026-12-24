@@ -77,6 +77,8 @@ final class RewardTest extends ApiCase
         $this->opt($a, false);
         $this->command($second['id'], $d, $gen, 'accept', null, 409);
         $this->send('POST', '/requests', ['requestId' => Secrets::id()] + $payload, $b['token'], 403);
+        $this->opt($a, true);
+        $this->send('POST', '/requests', ['requestId' => Secrets::id()] + $payload, $b['token'], 403);
         self::assertSame(15, $this->send('GET', '/rewards', [], $a['token'])['balance']);
         self::assertSame(0, $this->send('GET', '/rewards', [], $b['token'])['balance']);
     }

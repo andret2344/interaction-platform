@@ -53,7 +53,7 @@ final readonly class OpenLinks
         $visits = $this->db->all(
             'SELECT g.id, g.created_at createdAt, g.expires_at expiresAt, g.revoked_at revokedAt,
              (SELECT COUNT(*) FROM interactions i WHERE i.guest_id = g.id) requestCount
-             FROM guests g WHERE g.link_id = ? ORDER BY g.created_at DESC LIMIT 100', [$id]
+             FROM guests g WHERE g.link_id = ? ORDER BY (g.revoked_at IS NULL AND g.expires_at > ?) DESC, g.created_at DESC, g.id LIMIT 100', [$id, time()]
         );
         return ['visits' => $visits];
     }
@@ -81,14 +81,16 @@ final readonly class OpenLinks
             $this->db->lockUsers($actor->owner);
             $this->auth->current($actor);
             $device = $this->db->one(
-                'SELECT d.permissions, u.rewards_enabled FROM devices d JOIN users u ON u.id = d.owner_id
+                'SELECT d.permissions, d.expires_at, u.rewards_enabled FROM devices d JOIN users u ON u.id = d.owner_id
                  WHERE d.id = ? AND d.owner_id = ? AND d.expires_at > ?', [$deviceId, $actor->owner, time()]
             ) ?? throw new Fault('not_found', 404);
+            $expires = min($expires, $device['expires_at']);
             $effective = $this->catalog->effective(Json::decode($device['permissions']), $permissions, (bool) $device['rewards_enabled']);
             Fault::require(!array_diff($permissions, $effective), 'permission_denied', 403);
             $count = $this->db->value(
-                'SELECT COUNT(*) FROM open_links WHERE owner_id = ? AND expires_at > ? AND revoked_at IS NULL AND used_at IS NULL',
-                [$actor->owner, time()]
+                'SELECT COUNT(*) FROM open_links l WHERE l.owner_id = ? AND l.expires_at > ? AND l.revoked_at IS NULL
+                 AND (l.used_at IS NULL OR EXISTS (SELECT 1 FROM guests g WHERE g.link_id = l.id AND g.revoked_at IS NULL AND g.expires_at > ?))',
+                [$actor->owner, time(), time()]
             );
             Fault::require($count < 50, 'link_limit', 409);
             $id = Secrets::id();
@@ -173,13 +175,24 @@ final readonly class OpenLinks
         });
     }
 
-    public function leave(Principal $actor): array
+    public function endSession(Principal $actor, string $id): array
     {
-        return $this->db->transaction(function () use ($actor) {
+        Fault::require($actor->kind === 'member' || ($actor->kind === 'guest' && $actor->id === $id), 'not_found', 404);
+        return $this->db->transaction(function () use ($actor, $id) {
             $this->db->lockUsers($actor->owner);
-            $this->db->execute('UPDATE guests SET revoked_at = ? WHERE id = ?', [time(), $actor->id]);
-            $this->life->stop('guest_id = ?', [$actor->id], 'guest_left', false);
-            return ['id' => $actor->id];
+            $this->auth->current($actor);
+            $link = $this->db->value(
+                'SELECT g.link_id FROM guests g JOIN open_links l ON l.id = g.link_id WHERE g.id = ? AND l.owner_id = ?',
+                [$id, $actor->owner]
+            );
+            Fault::require((bool) $link, 'not_found', 404);
+            $reason = $actor->kind === 'guest' ? 'guest_left' : 'guest_removed';
+            $changed = $this->db->execute('UPDATE guests SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL', [time(), $id]);
+            if ($changed) {
+                $this->life->stop('guest_id = ?', [$id], $reason, false);
+                $this->db->audit($actor->owner, $reason, $link, ['session' => $id]);
+            }
+            return ['id' => $id];
         });
     }
 }

@@ -7,7 +7,6 @@ export const unavailable = ref(false)
 const routes = [
   { path: '/login', component: AuthView },
   { path: '/register', component: AuthView },
-  { path: '/guest', component: () => import('./views/GuestView.vue') },
   { path: '/', component: () => import('./views/HomeView.vue') },
   { path: '/connections', component: () => import('./views/ConnectionsView.vue') },
   { path: '/interactions', component: () => import('./views/InteractionsView.vue') },
@@ -23,7 +22,6 @@ const routes = [
 export const router = createRouter({ history: createWebHistory(), routes, scrollBehavior: () => ({ top: 0 }) })
 let ready = false
 router.beforeEach(async to => {
-  if (to.path === '/guest') return
   if (!ready) {
     try {
       await session()

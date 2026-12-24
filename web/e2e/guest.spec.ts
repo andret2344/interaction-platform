@@ -110,8 +110,51 @@ test('PIN and mobile guest, live device, modified payload, acceptance and revoca
     await button(page, 'Close').click()
     await revoke(page)
     await assertRevoked(visitor, guest)
-    await visitor.context().close()
     await button(page, 'All links').click()
     await expect(page.getByText('Revoked', { exact: true })).toBeVisible()
+
+    const linkFor = async (label: string, permissions: string[]) => (await api(page,'/links',{
+      label, deviceId:desktop.id, permissions, expiresIn:600, singleUse:false, maxGuests:3,
+    })).url as string
+    const first = await linkFor('Notes', ['message'])
+    const second = await linkFor('Confetti', ['reaction'])
+    // Navigations between fragments on /guest use the same mounted document.
+    await visitor.evaluate(url => location.assign(url), first)
+    await expect(visitor.getByLabel('Your message')).toBeVisible()
+    const old = await guestToken(visitor)
+    await visitor.evaluate(url => location.assign(url), second)
+    await expect(button(visitor,'Reaction')).toBeVisible()
+    await expect(visitor.getByLabel('Your message')).toHaveCount(0)
+    expect(await visitor.evaluate(() => location.hash.length)).toBe(0)
+    const closed = await visitor.request.get(origin + '/api/v1/guest/session', { headers:{ Authorization:'Bearer ' + old } })
+    expect(closed.status()).toBe(410)
+    const current = await guestToken(visitor)
+    const entry = page.locator('.link-card').filter({ hasText:'Confetti' })
+    await entry.getByRole('button',{ name:'1/3 guests' }).click()
+    await button(page,'End session').click()
+    await assertRevoked(visitor,current)
+    await expect(page.getByText('Ended',{ exact:true })).toBeVisible()
+    await button(page,'Close').click()
+    const blocked = await visitor.context().newPage()
+    await blocked.addInitScript(() => {
+      for (const key of ['localStorage','sessionStorage']) Object.defineProperty(window,key,{
+        get: () => { throw new DOMException('Denied','SecurityError') },
+      })
+    })
+    await blocked.goto('/guest')
+    await expect(blocked.getByText('Session closed')).toBeVisible()
+    await blocked.evaluate(url => location.replace(url), second)
+    await expect(button(blocked,'Send request')).toBeEnabled()
+    await button(blocked,'Leave session').click()
+    await expect(blocked.getByText('Session closed')).toBeVisible()
+    await visitor.context().close()
+    await page.goto('/settings')
+    await button(page,'Edit').click()
+    const editor = page.getByRole('dialog')
+    await expect(editor.locator('label.scope')).toHaveCount(3)
+    await editor.locator('label.scope').filter({ hasText:'Reaction' }).click()
+    await button(page,'Save desktop').click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect.poll(async () => (await api(page,'/links')).links.find((l:{label:string}) => l.label === 'Confetti')?.state).toBe('revoked')
   } finally { socket?.close(); await user.cleanup() }
 })

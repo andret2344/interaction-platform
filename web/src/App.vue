@@ -11,8 +11,7 @@ const reload = () => window.location.reload()
 </script>
 
 <template>
-  <RouterView v-if="route.path === '/guest'" />
-  <main v-else-if="unavailable" class="centered-page">
+  <main v-if="unavailable" class="centered-page">
     <img src="/mark.svg" height="52" :alt="brand" />
     <h1>{{ t('Can’t reach the service', 'Brak połączenia z serwerem') }}</h1>
     <p>{{ t('Check your connection. The desktop Playground still works offline.', 'Sprawdź połączenie. Plac zabaw w aplikacji komputerowej działa offline.') }}</p>

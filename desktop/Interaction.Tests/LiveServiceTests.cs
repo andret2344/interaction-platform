@@ -36,6 +36,9 @@ public sealed class LiveServiceTests
         try
         {
             var device = await api.EnrollAsync(handle, password, "Receiver", ["message"], ct);
+            await api.UpdateAsync(device, ["message", "quiz"], device.Permissions, ct);
+            var conflict = await Assert.ThrowsAsync<ServiceException>(() => api.UpdateAsync(device, [], device.Permissions, ct));
+            Assert.Equal(409, conflict.Status);
             using var share = await owner.PostAsJsonAsync("links", new
             {
                 label = "Browser", deviceId = device.Id, permissions = new[] { "message" }, expiresIn = 600, singleUse = true,
@@ -88,6 +91,15 @@ public sealed class LiveServiceTests
             await listen;
             var panel = await guest.GetFromJsonAsync<JsonElement>("guest/session", ct);
             Assert.Equal("completed", panel.GetProperty("requests")[0].GetProperty("status").GetString());
+            Assert.Equal("Receiver", gate.ServerLabel);
+            Assert.Equal(new[] { "message", "quiz" }, gate.ServerPermissions);
+            var stop = await api.SafetyAsync(device, "emergency_stop", ct);
+            Assert.True(stop.Paused && stop.LinksSuspended);
+            var failed = await Assert.ThrowsAsync<ServiceException>(() => api.SafetyAsync(device, "resume", ct, stop.SafetyRevision - 1));
+            Assert.Equal("safety_changed", failed.Code);
+            var resume = await api.SafetyAsync(device, "resume", ct, stop.SafetyRevision);
+            Assert.False(resume.Paused);
+            Assert.True(resume.LinksSuspended);
             await api.RevokeAsync(device, ct);
             using var revoked = await guest.GetAsync("guest/session", ct);
             Assert.Equal(HttpStatusCode.Unauthorized, revoked.StatusCode);

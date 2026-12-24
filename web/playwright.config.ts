@@ -5,7 +5,8 @@ export default defineConfig({
   workers: 1,
   timeout: 55_000,
   expect: { timeout: 9_000 },
-  reporter: 'list',
+  reporter: './e2e/reporter.ts',
+  preserveOutput: 'never',
   use: {
     baseURL: 'http://127.0.0.1:5173',
     launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined },

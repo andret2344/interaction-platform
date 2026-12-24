@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { BadgeCheck, Monitor, Moon, Palette, Plus, Sun, Trash2, UserRound } from '@lucide/vue'
 import { api, useTask, useClock } from '../api'
 import { accent, dark, date, language, t } from '../localization'
-import { kinds, validScope, type Device, type Profile, type Session } from '../models'
+import { validScope, type Device, type Kind, type Profile, type Session } from '../models'
 import { member, refresh, reset, notify } from '../state'
 import Modal from '../components/Modal.vue'
 import PermissionPicker from '../components/PermissionPicker.vue'
@@ -17,6 +17,7 @@ const fields = ref({
   displayName: member.value!.displayName, locale: member.value!.locale, rewardsEnabled: member.value!.rewardsEnabled,
 })
 const device = ref<Device>()
+const available = ref<Kind[]>([])
 const prompt = ref<'device' | 'session' | 'delete' | 'guide' | 'edit' | ''>('')
 const session = ref<Session>()
 const password = ref('')
@@ -36,6 +37,7 @@ function save() {
   })
 }
 function select(d: Device, edit: boolean) {
+  available.value = [...d.permissions]
   device.value = { ...d, permissions: [...d.permissions] }
   prompt.value = edit ? 'edit' : 'device'
   error.value = ''
@@ -72,6 +74,7 @@ function confirm() {
           <select v-model="fields.locale"><option value="en">English</option><option value="pl">Polski</option></select>
         </label>
         <label class="checkbox"><input v-model="fields.rewardsEnabled" type="checkbox" />{{ t('Participate in points and rewards', 'Korzystaj z punktów i nagród') }}</label>
+        <small v-if="member.rewardsEnabled && !fields.rewardsEnabled" class="warning">{{ t('Opting out also removes points from existing grants and links.', 'Rezygnacja usuwa też punkty z istniejących uprawnień i linków.') }}</small>
         <p v-if="!prompt && error" class="error" role="alert">{{ error }}</p>
         <button type="submit" class="primary" :disabled="busy">{{ t('Save profile', 'Zapisz profil') }}</button>
       </form>
@@ -135,8 +138,8 @@ function confirm() {
     <Modal v-else-if="prompt === 'edit' && device" wide :title="t('Edit desktop', 'Edytuj komputer')" @close="close">
       <form class="form-stack" @submit.prevent="confirm">
         <label class="field">{{ t('Desktop name', 'Nazwa komputera') }}<input v-model.trim="device.label" required maxlength="60" /></label>
-        <PermissionPicker v-model="device.permissions" :available="kinds" />
-        <p class="warning">{{ t('Saving ends active requests and flows for this desktop. New permissions must also be allowed locally.', 'Zapis kończy aktywne prośby i scenariusze na tym komputerze. Nowe uprawnienia trzeba też włączyć lokalnie.') }}</p>
+        <PermissionPicker v-if="available.length" v-model="device.permissions" :available="available" />
+        <p class="warning">{{ t('Saving ends active requests and flows. Unchecking a type removes it from existing links and friend permissions. To add types, open Permissions on the desktop.', 'Zapis kończy bieżące prośby i scenariusze. Odznaczone typy znikną z linków i uprawnień znajomych. Dodawaj typy w sekcji Uprawnienia na komputerze.') }}</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <button class="primary" :disabled="busy || !validScope(device.permissions)">{{ t('Save desktop', 'Zapisz komputer') }}</button>
       </form>

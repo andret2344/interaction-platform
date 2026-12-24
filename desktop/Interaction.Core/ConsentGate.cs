@@ -14,6 +14,8 @@ public sealed partial class ConsentGate(Catalog catalog, string deviceId, IEnume
     private long _serverClock;
     public bool LocalPause { get; private set; }
     public bool LocalLinksOff { get; private set; }
+    public string? ServerLabel { get; private set; }
+    public string[]? ServerPermissions { get; private set; }
     public long SafetyRevision { get; private set; }
     public bool ServerPaused { get; private set; }
     public bool ServerLinksOff { get; private set; }
@@ -77,9 +79,11 @@ public sealed partial class ConsentGate(Catalog catalog, string deviceId, IEnume
         if (frame.V != 1 || frame.Type != "state" || frame.Seq != _sequence + 1 ||
             frame.ServerTime < now - 30 || frame.ServerTime > now + 30 || frame.ServerTime < _serverClock ||
             data.Role != "device" || data.DeviceId != deviceId || data.ExpiresAt <= frame.ServerTime ||
-            data.SafetyRevision < SafetyRevision ||
+            data.SafetyRevision < SafetyRevision || !Catalog.SafeText(data.Label, 60) ||
             !Identifier().IsMatch(data.Generation) || (_generation != null && data.Generation != _generation) ||
             data.Grants.Length > 256 || data.Requests.Length > 3 || data.Permissions.Length > 64 ||
+            data.Permissions.Any(p => p == null || !catalog.Interactions.ContainsKey(p)) ||
+            data.Permissions.Distinct().Count() != data.Permissions.Length ||
             data.Grants.Any(g => g is null) || data.Requests.Any(r => r is null) ||
             data.Requests.Select(r => r.Id).Distinct().Count() != data.Requests.Length)
             throw new InvalidDataException("Invalid live policy");
@@ -87,6 +91,8 @@ public sealed partial class ConsentGate(Catalog catalog, string deviceId, IEnume
         _sequence = frame.Seq;
         _generation = data.Generation;
         _serverClock = frame.ServerTime;
+        ServerLabel = data.Label;
+        ServerPermissions = data.Permissions;
         SafetyRevision = data.SafetyRevision;
         ServerPaused = data.Paused;
         ServerLinksOff = data.LinksSuspended;

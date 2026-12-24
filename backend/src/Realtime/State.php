@@ -90,7 +90,7 @@ final readonly class State
                 ];
             }
             return [
-                'deviceId' => $actor->id, 'generation' => $generation, 'expiresAt' => $device['expires_at'],
+                'deviceId' => $actor->id, 'label' => $device['label'], 'generation' => $generation, 'expiresAt' => $device['expires_at'],
                 'paused' => (bool) $device['paused'], 'linksSuspended' => (bool) $device['links_suspended'],
                 'safetyRevision' => (int) $device['safety_revision'], 'permissions' => Json::decode($device['permissions']),
                 'grants' => $this->access->rules($device), 'requests' => $requests,

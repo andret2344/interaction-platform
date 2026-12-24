@@ -5,6 +5,7 @@ import { api, ApiError, live, message, useClock, useTask } from '../api'
 import { t, errorText } from '../localization'
 import { isLive, newId, type GuestPanel, type Interaction } from '../models'
 import { takeSecret } from '../guestSecret'
+import { tabStore } from '../storage'
 import Preferences from '../components/Preferences.vue'
 import Brand from '../components/Brand.vue'
 import RequestComposer from '../components/RequestComposer.vue'
@@ -23,7 +24,9 @@ const connected = ref(false)
 const sent = ref('')
 const sessionKey = 'ip.guest'
 let secret = takeSecret()
-let guest = sessionStorage.getItem(sessionKey) ?? ''
+const previous = tabStore.get(sessionKey) ?? ''
+let guest = secret ? '' : previous
+if (secret) tabStore.set(sessionKey, null)
 let socket: ReturnType<typeof live> | undefined
 let generation = 0
 let noticeTimer: number
@@ -35,7 +38,7 @@ const canSend = computed(() => !!panel.value && connected.value && panel.value.o
 function close(reason: string) {
   ++generation
   socket?.close()
-  sessionStorage.removeItem(sessionKey)
+  tabStore.set(sessionKey, null)
   secret = guest = pin.value = ''
   panel.value = undefined
   stage.value = 'closed'
@@ -74,9 +77,12 @@ async function join() {
       if (!/^l_[A-Za-z0-9_-]{43}$/.test(secret)) throw new ApiError('invalid_link')
       const result = await api<{ token: string }>('/guest/access', 'POST',
         { token: secret, ...(pin.value ? { pin: pin.value } : {}) })
-      if (current !== generation) return
+      if (current !== generation) {
+        await release(result.token)
+        return
+      }
       guest = result.token
-      sessionStorage.setItem(sessionKey, guest)
+      tabStore.set(sessionKey, guest)
       secret = pin.value = ''
     }
     const data = await api<GuestPanel>('/guest/session', 'GET', undefined, guest)
@@ -122,7 +128,15 @@ const watchConnection = window.setInterval(() => {
   if (remaining.value <= 0) close(errorText('link_expired'))
   else if (!socket?.connected.value) connected.value = false
 }, 500)
-onMounted(join)
+async function release(token: string) {
+  try { await api('/guest/session', 'DELETE', {}, token) }
+  catch { /* An unreachable old session remains bounded by its expiry. */ }
+}
+onMounted(async () => {
+  // A new capability replaces this tab's prior session. Wait for its slot before exchanging.
+  if (secret && previous) await release(previous)
+  if (generation === 0) await join()
+})
 onUnmounted(() => {
   ++generation
   window.clearInterval(watchConnection)

@@ -16,6 +16,7 @@ internal sealed partial class ShellWindow : Window
     private readonly Preferences _prefs;
     private string _page = "home";
     private string _lastState = "";
+    private string _lastPermissions = "";
     private ContentControl _notice = new();
     private ContentControl _status = new();
     private ContentControl _body = new();
@@ -124,14 +125,17 @@ internal sealed partial class ShellWindow : Window
 
     public void Refresh()
     {
-        var key = $"{_host.Status}|{_host.Paused}|{_host.LinksOff}|{_host.Active}|{_host.Receipts.FirstOrDefault()}|{_host.Device?.Id}";
+        var permissions = string.Join(',', _host.EffectivePermissions);
+        var key = $"{permissions}|{_host.Client?.Gate.ServerLabel}|{_host.Status}|{_host.Paused}|{_host.LinksOff}|{_host.Active}|{_host.Receipts.FirstOrDefault()}|{_host.Device?.Id}";
         if (_lastState == key) return;
         _status.Content = _ui.Badge("●  " + _host.Status, _host.Connected && !_host.Paused ? _ui.Success : _ui.Muted, _ui.Soft);
         _toolbar.Content = Row(8,
             _ui.Button(_host.Paused ? L("Resume", "Wznów") : L("Pause", "Wstrzymaj"), _host.TogglePause,
                 _host.Paused ? "primary" : "soft", _host.Paused ? "play" : "pause"),
             _ui.Button(L("Emergency stop", "Zatrzymaj wszystko"), _host.EmergencyStop, "stop", "stop"));
-        if (_lastState != "" && (_page == "safety" || (_page == "home" && _host.Device != null))) FillBody();
+        if (_lastState != "" && (_page == "safety" || (_page == "home" && _host.Device != null) ||
+            (_page == "permissions" && _lastPermissions != permissions))) FillBody();
+        _lastPermissions = permissions;
         _lastState = key;
     }
 
@@ -232,14 +236,14 @@ internal sealed partial class ShellWindow : Window
             : _ui.Button(L("Manage Open Links", "Zarządzaj linkami"), () => Web("/links"), "primary", "link");
         var hero = _ui.Card(Stack(13,
             _ui.Text(L("THIS COMPUTER", "TEN KOMPUTER"), 11, _ui.Accent, FontWeight.Bold),
-            _ui.Title(device.Label, 28),
+            _ui.Title(_host.Client?.Gate.ServerLabel ?? device.Label, 28),
             _ui.Text(_host.Paused
                 ? L("New invitations are paused.", "Nowe zaproszenia są wstrzymane.")
                 : L("Only approved requests can run. Choose what to allow or try an interaction locally.",
                     "Działają tylko zaakceptowane prośby. Wybierz uprawnienia lub wypróbuj interakcję lokalnie.")),
             Row(10, primary, _ui.Button(L("Playground", "Plac zabaw"), () => Navigate("play"), "soft", "play"))), 25, _ui.Tint);
         var permissions = _ui.Card(Stack(9, _ui.Title(L("Allowed interactions", "Dozwolone interakcje"), 16),
-            _ui.Note(L($"{_prefs.Permissions.Length} of 13 allowed locally", $"Lokalnie dozwolone: {_prefs.Permissions.Length} z 13")),
+            _ui.Note(L($"{_host.EffectivePermissions.Length} of 13 allowed locally", $"Lokalnie dozwolone: {_host.EffectivePermissions.Length} z 13")),
             _ui.Button(L("Review permissions", "Sprawdź uprawnienia"), () => Navigate("permissions"), "soft", "permissions")));
         var sessions = _ui.Card(Stack(9, _ui.Title(L("Current activity", "Bieżąca aktywność"), 16),
             _ui.Note(_host.Active > 0 ? L("A window is open", "Okno jest otwarte") : L("No active interactions", "Brak aktywnych interakcji")),

@@ -138,10 +138,12 @@ final readonly class Accounts
         return $this->db->transaction(function () use ($actor, $name, $locale, $rewards) {
             $this->db->lockUsers($actor->owner);
             $this->auth->current($actor);
+            $withdraw = !$rewards && $this->db->value('SELECT rewards_enabled FROM users WHERE id = ?', [$actor->owner]);
             $this->db->execute('UPDATE users SET display_name = ?, locale = ?, rewards_enabled = ? WHERE id = ?',
                 [$name, $locale, $rewards, $actor->owner]);
-            if (!$rewards) {
+            if ($withdraw) {
                 $this->life->disableRewards($actor->owner);
+                $this->narrowGrants($actor->owner, ['points']);
             }
             $this->db->audit($actor->owner, 'profile_updated');
             return $this->profile($actor);
@@ -166,14 +168,25 @@ final readonly class Accounts
             $this->db->lockUsers($actor->owner);
             $this->auth->current($actor);
             Fault::require($actor->kind === 'member' || $actor->id === $id, 'forbidden', 403);
-            $device = $this->db->one('SELECT id FROM devices WHERE id = ? AND owner_id = ?', [$id, $actor->owner]);
+            $device = $this->db->one('SELECT id, label, permissions, expires_at FROM devices WHERE id = ? AND owner_id = ?', [$id, $actor->owner]);
             Fault::require((bool) $device, 'not_found', 404);
             $event = $settings ? 'device_updated' : 'device_revoked';
             $this->life->stop('device_id = ?', [$id], $event);
             if ($settings) {
-                $settings->only('label', 'permissions');
-                $label = $settings->string('label', 1, 60);
+                Fault::require($device['expires_at'] > time(), 'permission_expired', 410);
+                $existing = Json::decode($device['permissions']);
                 $permissions = $this->catalog->permissions($settings, true);
+                if ($actor->kind === 'member') {
+                    $settings->only('label', 'permissions');
+                    $label = $settings->string('label', 1, 60);
+                    Fault::require(!array_diff($permissions, $existing), 'desktop_required', 403);
+                } else {
+                    $settings->only('permissions', 'previousPermissions');
+                    $label = $device['label'];
+                    $expected = $settings->strings('previousPermissions', 0, 64, 32);
+                    Fault::require($expected === $existing, 'device_changed', 409);
+                }
+                $this->narrowGrants($actor->owner, array_diff($existing, $permissions), $id);
                 $this->db->execute('UPDATE devices SET label = ?, permissions = ? WHERE id = ?', [$label, Json::encode($permissions), $id]);
             } else {
                 $this->db->execute('DELETE FROM devices WHERE id = ?', [$id]);
@@ -181,6 +194,39 @@ final readonly class Accounts
             $this->db->audit($actor->owner, $event, $id);
             return ['id' => $id];
         });
+    }
+
+    /** Withdrawal is durable. Re-enabling a kind later never broadens an old URL or friend grant. */
+    private function narrowGrants(string $owner, array $removed, ?string $deviceId = null): void
+    {
+        if (!$removed) return;
+        $now = time();
+        foreach (['permissions', 'open_links'] as $table) {
+            $links = $table === 'open_links';
+            $rows = $this->db->all(
+                "SELECT id, permissions FROM $table WHERE owner_id = ? AND expires_at > ?
+                  AND (? IS NULL OR device_id = ?)".($links ? ' AND revoked_at IS NULL' : ''),
+                [$owner, $now, $deviceId, $deviceId]
+            );
+            foreach ($rows as $row) {
+                $scope = Json::decode($row['permissions']);
+                if (!array_intersect($scope, $removed)) continue;
+                $remaining = $this->catalog->effective(array_diff($scope, $removed), $scope, true);
+                $id = $row['id'];
+                if ($remaining) {
+                    $this->db->execute("UPDATE $table SET permissions = ? WHERE id = ?", [Json::encode($remaining), $id]);
+                    $this->db->audit($owner, $links ? 'link_narrowed' : 'permission_narrowed', $id);
+                } elseif ($links) {
+                    $this->db->execute('UPDATE open_links SET revoked_at = ?, enabled = 0 WHERE id = ?', [$now, $id]);
+                    $this->life->endLink($id, 'link_revoked');
+                    $this->db->audit($owner, 'link_revoked', $id);
+                } else {
+                    $this->life->stop('grant_id = ?', [$id], 'permission_revoked');
+                    $this->db->execute('DELETE FROM permissions WHERE id = ?', [$id]);
+                    $this->db->audit($owner, 'permission_revoked', $id);
+                }
+            }
+        }
     }
 
     public function safety(Principal $actor, Input $input): array

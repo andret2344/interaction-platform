@@ -75,8 +75,8 @@ public sealed class DeviceApi : IDeviceTransport, IDisposable
         string[] permissions, CancellationToken ct = default) =>
         Send<Enrollment>(HttpMethod.Post, "devices/enroll", new { handle, password, label, permissions }, null, ct);
 
-    public Task UpdateAsync(Enrollment device, string[] permissions, CancellationToken ct = default) =>
-        Send<JsonElement>(HttpMethod.Patch, "devices/" + device.Id, new { device.Label, permissions }, device.Token, ct);
+    public Task UpdateAsync(Enrollment device, string[] permissions, string[] previousPermissions, CancellationToken ct = default) =>
+        Send<JsonElement>(HttpMethod.Patch, "devices/" + device.Id, new { permissions, previousPermissions }, device.Token, ct);
 
     public Task RevokeAsync(Enrollment device, CancellationToken ct = default) =>
         Send<JsonElement>(HttpMethod.Delete, "devices/" + device.Id, new { }, device.Token, ct);

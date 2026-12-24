@@ -23,7 +23,7 @@ final readonly class History
     public function guest(Principal $actor): array
     {
         $rows = $this->db->all(
-            'SELECT * FROM interactions WHERE guest_id = ? ORDER BY created_at DESC, id LIMIT 15', [$actor->id]
+            'SELECT * FROM interactions WHERE guest_id = ? ORDER BY ('.Lifecycle::ACTIVE.') DESC, created_at DESC, id LIMIT 15', [$actor->id]
         );
         return array_map(self::summary(...), $rows);
     }
@@ -34,7 +34,7 @@ final readonly class History
         $rows = $this->db->all(
             'SELECT i.*, o.handle recipient, s.handle sender, l.label link_label FROM interactions i
              JOIN users o ON i.owner_id = o.id LEFT JOIN users s ON i.sender_id = s.id LEFT JOIN open_links l ON l.id = i.link_id
-             WHERE i.owner_id = ? OR i.sender_id = ? ORDER BY i.created_at DESC, i.id LIMIT 100',
+             WHERE i.owner_id = ? OR i.sender_id = ? ORDER BY ('.Lifecycle::ACTIVE.') DESC, i.created_at DESC, i.id LIMIT 100',
             [$owner, $owner]
         );
         $audit = $this->db->all(

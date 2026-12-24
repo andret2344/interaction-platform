@@ -33,6 +33,8 @@ internal sealed class AppHost
     public bool TrayAvailable => _tray.Available;
     public bool Paused => Client?.Gate.Paused ?? _localPause;
     public bool LinksOff => Client?.Gate.LinksOff ?? true;
+    public string[] EffectivePermissions => Client?.Gate.ServerPermissions is { } available
+        ? Prefs.Permissions.Intersect(available).ToArray() : Prefs.Permissions;
     public bool Connected => Client?.Status == ConnectionStatus.Online;
     public int Active => _remote.Count + (_preview == null ? 0 : 1);
     public string? Notice { get; private set; }
@@ -129,6 +131,8 @@ internal sealed class AppHost
 
     public string Describe(Exception error) => error switch
     {
+        ServiceException { Code: "device_changed" } => L("Desktop permissions changed. Review the current selection before saving.",
+            "Zmieniono uprawnienia komputera. Sprawdź bieżący wybór przed zapisem."),
         ServiceException { Code: "safety_changed" or "safety_pending" } => L("Wait for the latest safety status, then review your choice.",
             "Poczekaj na aktualny stan zabezpieczeń i sprawdź swój wybór."),
         ServiceException { Code: "invalid_credentials" } => L("Check your handle and password.", "Sprawdź nazwę i hasło."),
@@ -190,17 +194,35 @@ internal sealed class AppHost
 
     public async Task ApplyPermissions(string[] selected)
     {
-        if (_api == null || Device == null || Client == null) return;
-        var local = Prefs.Permissions.Intersect(selected).ToArray();
-        Client.ChangeLocalPermissions(local);
-        Prefs.Permissions = local;
-        Save();
-        await _api.UpdateAsync(Device, selected);
-        Prefs.Permissions = selected;
-        Client.ChangeLocalPermissions(selected);
-        Save();
-        Main.Render();
-        Alert(L("Permissions saved.", "Zapisano uprawnienia."));
+        if (_api == null || Device == null || Client == null || _busy) return;
+        var client = Client;
+        var previous = client.Gate.ServerPermissions;
+        _busy = true;
+        try
+        {
+            // Withdraw locally before waiting for a network response. Only a confirmed update may add permissions.
+            var local = EffectivePermissions.Intersect(selected).ToArray();
+            Prefs.Permissions = local;
+            client.ChangeLocalPermissions(local);
+            Save();
+            if (previous == null || !Connected) throw new HttpRequestException();
+            await _api.UpdateAsync(Device, selected, previous);
+            if (Exiting || Client != client) return;
+            Prefs.Permissions = selected;
+            client.ChangeLocalPermissions(selected);
+            Save();
+            Main.Render();
+            Alert(L("Permissions saved.", "Zapisano uprawnienia."));
+        }
+        catch (Exception e)
+        {
+            if (Exiting) return;
+            Main.Render();
+            Alert(e is ServiceException { Code: "device_changed" } ? Describe(e) :
+                L("Removed permissions are blocked here. Reconnect and save again to update the service.",
+                    "Usunięte uprawnienia są tu zablokowane. Połącz się i zapisz ponownie, aby zmienić je na serwerze."));
+        }
+        finally { _busy = false; }
     }
 
     public async Task Disconnect(bool revoke)

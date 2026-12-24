@@ -46,6 +46,52 @@ final class OpenLinksTest extends ApiCase
         $this->send('POST', '/requests', $this->message(), $guest, 410);
     }
 
+    public function testLiveRequestRemainsVisibleAheadOfHistoryAndGuestLists(): void
+    {
+        $owner = $this->member();
+        $device = $this->enroll($owner);
+        $this->online($device);
+        [$linkId, $key] = $this->link($owner, $device, ['maxConcurrent'=>2,'maxRequests'=>20]);
+        $guest = $this->join($key);
+        $first = $this->send('POST','/requests', $this->message(), $guest, 201);
+        $this->s->db->execute('UPDATE interactions SET created_at = created_at - 10 WHERE id = ?', [$first['id']]);
+        for ($i = 0; $i < 16; ++$i) {
+            $r = $this->send('POST','/requests', $this->message(), $guest, 201);
+            $this->send('POST','/requests/'.$r['id'].'/cancel', [], $guest);
+        }
+        $panel = $this->send('GET','/guest/session', [], $guest);
+        self::assertCount(15, $panel['requests']);
+        self::assertSame($first['id'], $panel['requests'][0]['id']);
+        self::assertSame($first['id'], $this->send('GET','/activity', [], $owner['token'])['interactions'][0]['id']);
+        $this->send('DELETE','/guest/session', [], $this->join($key));
+        self::assertSame($panel['sessionId'], $this->send('GET',"/links/$linkId/visits", [], $owner['token'])['visits'][0]['id']);
+    }
+
+    public function testOwnerCanEndExactlyOneGuestWithoutInterruptingOthers(): void
+    {
+        $owner = $this->member();
+        $other = $this->member();
+        $device = $this->enroll($owner);
+        $this->online($device);
+        [, $key] = $this->link($owner, $device, ['maxConcurrent'=>2]);
+        $a = $this->join($key);
+        $b = $this->join($key);
+        $visit = $this->send('GET','/guest/session', [], $a)['sessionId'];
+        $request = $this->send('POST','/requests', $this->message(), $a, 201);
+        $this->send('POST','/requests', $this->message(), $b, 201);
+        $url = '/guest-sessions/'.$visit;
+        $this->send('DELETE', $url, [], $other['token'], 404);
+        $this->send('DELETE', $url, [], $b, 403);
+        $this->send('DELETE', $url, [], $owner['token']);
+        $this->send('DELETE', $url, [], $owner['token']);
+        $this->send('GET','/guest/session', [], $a, 410);
+        $this->send('POST','/requests', $this->message(), $a, 410);
+        self::assertSame('guest_removed', $this->s->db->value('SELECT reason FROM interactions WHERE id = ?', [$request['id']]));
+        self::assertSame('requested', $this->send('GET','/guest/session', [], $b)['requests'][0]['status']);
+        $this->send('DELETE','/guest/session', [], $b);
+        self::assertSame(0, $this->send('GET','/links', [], $owner['token'])['links'][0]['activeGuests']);
+    }
+
     public function testScopeIsolationLimitsAndResultHistory(): void
     {
         $owner = $this->member();
@@ -121,6 +167,33 @@ final class OpenLinksTest extends ApiCase
         self::assertSame('cancelled', $this->send('GET', '/activity', [], $owner['token'])['interactions'][0]['status']);
     }
 
+    public function testOnlyLocalExpansionAndNoRestoringOldGrants(): void
+    {
+        $owner = $this->member();
+        $friend = $this->member();
+        $connection = $this->friends($friend, $owner);
+        $initial = ['message','reaction','random'];
+        $device = $this->enroll($owner, $initial);
+        $url = '/devices/'.$device['id'];
+        $this->grant($connection, $owner, $device, $initial);
+        [, $key] = $this->link($owner, $device, ['permissions'=>$initial]);
+        $guest = $this->join($key);
+        $this->send('PATCH', $url, ['label'=>'Studio','permissions'=>['message']], $owner['token']);
+        $this->send('PATCH', $url, ['label'=>'Studio','permissions'=>$initial], $owner['token'], 403);
+        $this->send('PATCH', $url, ['previousPermissions'=>$initial, 'permissions'=>$initial], $device['token'], 409);
+        $this->send('PATCH', $url, ['previousPermissions'=>['message'], 'permissions'=>$initial], $device['token']);
+        $stored = $this->send('GET', '/me', [], $owner['token'])['devices'][0];
+        self::assertSame($initial, $stored['permissions']);
+        self::assertSame('Studio', $stored['label']);
+        self::assertSame(['message'], $this->send('GET','/guest/session', [], $guest)['permissions']);
+        $grants = $this->send('GET','/connections', [], $friend['token'])['connections'][0]['grants'];
+        self::assertSame(['message'], $grants[0]['allowed']);
+        $this->send('PATCH', $url, ['previousPermissions'=>$initial, 'permissions'=>[]], $device['token']);
+        $this->send('GET', '/guest/session', [], $guest, 410);
+        $this->send('POST','/guest/access',['token'=>$key], status:410);
+        self::assertSame([], $this->send('GET','/connections', [], $friend['token'])['connections'][0]['grants']);
+    }
+
     public function testDeviceRevocationAndPermissionChangesDuringExecution(): void
     {
         $owner = $this->member();
@@ -133,7 +206,7 @@ final class OpenLinksTest extends ApiCase
         $this->command($id, $device, $generation, 'start');
         $this->send('PATCH', '/devices/'.$device['id'], ['permissions' => [], 'label' => 'Laptop'], $owner['token']);
         $this->command($id, $device, $generation, 'complete', [], 409);
-        $this->send('POST', '/requests', $this->message(), $guest, 403);
+        $this->send('POST', '/requests', $this->message(), $guest, 410);
         $this->send('DELETE', '/devices/'.$device['id'], [], $owner['token']);
         $this->send('POST', '/requests', $this->message(), $guest, 401);
     }
