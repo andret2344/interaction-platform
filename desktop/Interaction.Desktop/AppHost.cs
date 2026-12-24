@@ -31,8 +31,9 @@ internal sealed class AppHost
     public List<Receipt> Receipts { get; } = [];
     public bool Exiting { get; private set; }
     public bool TrayAvailable => _tray.Available;
-    public bool Paused => Client?.Gate.Paused ?? _localPause;
-    public bool LinksOff => Client?.Gate.LinksOff ?? true;
+    public bool Attached => Client is { Status: not ConnectionStatus.Revoked };
+    public bool Paused => Attached ? Client!.Gate.Paused : _localPause;
+    public bool LinksOff => !Attached || Client!.Gate.LinksOff;
     public string[] EffectivePermissions => Client?.Gate.ServerPermissions is { } available
         ? Prefs.Permissions.Intersect(available).ToArray() : Prefs.Permissions;
     public bool Connected => Client?.Status == ConnectionStatus.Online;
@@ -155,6 +156,7 @@ internal sealed class AppHost
             if (Exiting) return;
             Alert(null);
             Prefs.Origin = origin;
+            Prefs.Safety = Prefs.Safety.ForNewEnrollment();
             Prefs.Permissions = allowed;
             try { Prefs.Remember(remember ? device : null); }
             catch (Exception)
@@ -239,6 +241,7 @@ internal sealed class AppHost
             _api = null;
             Prefs.Remember(null);
             Prefs.Permissions = [];
+            Prefs.Safety = Prefs.Safety.ForNewEnrollment();
             Save();
             Main.Navigate("home");
             Update();
@@ -302,14 +305,14 @@ internal sealed class AppHost
         _tray.Update(new TrayState(color, Status, L("Open application", "Otwórz aplikację"),
             Paused ? L("Resume interactions", "Wznów interakcje") : L("Pause interactions", "Wstrzymaj interakcje"),
             LinksOff ? L("Enable Open Links", "Włącz otwarte linki") : L("Disable Open Links", "Wyłącz otwarte linki"),
-            L("Emergency stop", "Zatrzymaj wszystko"), L("Settings", "Ustawienia"), L("Exit application", "Zakończ aplikację"), Client != null));
+            L("Emergency stop", "Zatrzymaj wszystko"), L("Settings", "Ustawienia"), L("Exit application", "Zakończ aplikację"), Attached));
         if (_ready) Main.Refresh();
     }
 
     public void EmergencyStop()
     {
         _localPause = true;
-        if (Client != null) Client.EmergencyStop();
+        if (Attached) Client!.EmergencyStop();
         else
         {
             Prefs.Safety = new LocalSafety(true, true);
@@ -336,7 +339,7 @@ internal sealed class AppHost
 
     public void ToggleLinks()
     {
-        if (Client == null) return;
+        if (!Attached || Client == null) return;
         Alert(null);
         if (LinksOff) Run(() => Client.ResumeAsync(true));
         else Client.SuspendLinks();

@@ -3,19 +3,25 @@ namespace Interaction.Core;
 public enum ConnectionStatus { Offline, Connecting, Online, Retrying, Revoked, InvalidState }
 
 public sealed record LocalSafety(bool Paused = false, bool LinksOff = false, bool PendingStop = false,
-    bool PendingPause = false, bool PendingSuspend = false);
+    bool PendingPause = false, bool PendingSuspend = false)
+{
+    // A local veto can survive a new enrollment. Commands addressed to an old account cannot.
+    public LocalSafety ForNewEnrollment() => new(Paused, LinksOff);
+}
 
 /// <summary>Owned by the UI synchronization context. Local withdrawal always precedes network activity.</summary>
-public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog catalog, LocalSafety local) : IAsyncDisposable
+public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog catalog, LocalSafety local, TimeProvider? clock = null) : IAsyncDisposable
 {
     private readonly CancellationTokenSource _shutdown = new();
     private readonly HashSet<string> _refused = new(StringComparer.Ordinal);
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private CancellationTokenSource? _connection;
+    private CancellationTokenSource? _backoff;
     private readonly HashSet<string> _starting = new(StringComparer.Ordinal);
     private Task? _loop;
     private long _safetyEpoch;
     public ConnectionStatus Status { get; private set; } = ConnectionStatus.Offline;
-    public ConsentGate Gate { get; } = new(catalog, device.Id, device.Permissions);
+    public ConsentGate Gate { get; } = new(catalog, device.Id, device.Permissions, clock);
     public LocalSafety Safety { get; private set; } = local;
     public event Action? Changed;
     public event Action<LocalSafety>? SafetyChanged;
@@ -41,6 +47,7 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
         _safetyEpoch++;
         SetSafety(new LocalSafety(true, true, PendingStop: true));
         _connection?.Cancel();
+        _backoff?.Cancel();
     }
 
     public void Pause()
@@ -48,6 +55,7 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
         _safetyEpoch++;
         SetSafety(Safety with { Paused = true, PendingPause = true });
         _connection?.Cancel();
+        _backoff?.Cancel();
     }
 
     public void SuspendLinks()
@@ -96,7 +104,7 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
     {
         var epoch = _safetyEpoch;
         // Do not fetch a fresh revision on behalf of an older Resume gesture.
-        if (Status != ConnectionStatus.Online || Safety.PendingStop || Safety.PendingPause || Safety.PendingSuspend)
+        if (Status != ConnectionStatus.Online || !Gate.Fresh || Safety.PendingStop || Safety.PendingPause || Safety.PendingSuspend)
             throw new ServiceException("safety_pending", 409);
         var revision = Gate.SafetyRevision;
         var state = await api.SafetyAsync(device, links ? "enable_links" : "resume", _shutdown.Token, revision);
@@ -132,7 +140,7 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
                 await foreach (var frame in api.ReceiveAsync(device, ct))
                 {
                     if (ct.IsCancellationRequested) break;
-                    Gate.Apply(frame, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+                    Gate.Apply(frame, _clock.GetUtcNow().ToUnixTimeSeconds());
                     Status = ConnectionStatus.Online;
                     delay = 500;
                     foreach (var request in frame.Data.Requests)
@@ -165,8 +173,11 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
             }
             if (terminal || stop.IsCancellationRequested) return;
             if (ct.IsCancellationRequested) continue;
-            try { await Task.Delay(delay + Random.Shared.Next(200), stop); }
-            catch (OperationCanceledException) { return; }
+            using var backoff = CancellationTokenSource.CreateLinkedTokenSource(stop);
+            _backoff = backoff;
+            try { await Task.Delay(delay + Random.Shared.Next(200), backoff.Token); }
+            catch (OperationCanceledException) { if (stop.IsCancellationRequested) return; }
+            finally { _backoff = null; }
             delay = Math.Min(15000, delay * 2);
         }
     }
@@ -179,9 +190,12 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
         try
         {
             var accepted = await api.DecideAsync(device, request, "accept", ct: ct);
-            if (!Current() || accepted.Id != request.Id || accepted.Status != "accepted") return null;
+            if (!Current() || accepted.Id != request.Id || accepted.Status != "accepted" ||
+                accepted.Deadline <= Gate.CurrentTime || accepted.Deadline > request.AuthorizedUntil) return null;
             var started = await api.DecideAsync(device, request, "start", ct: ct);
-            return Current() && started.Id == request.Id && started.Status == "executing" ? started : null;
+            return Current() && started.Id == request.Id && started.Status == "executing" &&
+                started.Deadline > Gate.CurrentTime && started.Deadline <= request.AuthorizedUntil &&
+                started.Deadline <= Gate.CurrentTime + request.Duration + 3 ? started : null;
         }
         catch (Exception)
         {
@@ -231,6 +245,7 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
     public async ValueTask DisposeAsync()
     {
         Gate.Disconnect();
+        Changed?.Invoke();
         _shutdown.Cancel();
         if (_loop != null) await _loop;
         _shutdown.Dispose();

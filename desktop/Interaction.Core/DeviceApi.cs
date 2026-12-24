@@ -119,7 +119,7 @@ public sealed class DeviceApi : IDeviceTransport, IDisposable
                 length += result.Count;
             } while (!result.EndOfMessage);
 
-            using var json = JsonDocument.Parse(bytes.AsMemory(0, length), new JsonDocumentOptions { MaxDepth = 16 });
+            using var json = JsonDocument.Parse(bytes.AsMemory(0, length), new JsonDocumentOptions { MaxDepth = 16, AllowDuplicateProperties = false });
             var root = json.RootElement;
             if (root.GetProperty("type").GetString() == "error")
                 throw new ServiceException(root.GetProperty("error").GetString() ?? "unavailable", 409);

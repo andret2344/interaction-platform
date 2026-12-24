@@ -175,6 +175,102 @@ public sealed class ReceiverTests
     [InlineData("file:///C:/")]
     public void DisallowUntrustedServerUris(string uri) => Assert.Throws<ArgumentException>(() => DeviceApi.Origin(uri));
 
+    [Fact]
+    public void ClockRollbackDoesNotRestoreConsentAndStaleHeartbeatsRequireReconnection()
+    {
+        var clock = new ManualClock();
+        var gate = new ConsentGate(Catalog, Device, ["message"], clock);
+        var expires = State with { Requests = [Request with { Deadline = Now + 3 }] };
+        gate.Apply(Frame(expires), Now);
+        clock.Adjust(2, -2);
+        Assert.True(gate.IsCurrent(RequestId, Generation));
+        gate.Apply(Frame(expires, 2) with { ServerTime = Now + 1 }, Now - 2);
+        clock.Adjust(1, 0);
+        Assert.False(gate.IsCurrent(RequestId, Generation));
+        Assert.Equal(Now + 3, gate.CurrentTime);
+        clock.Adjust(4, 4);
+        Assert.False(gate.Fresh);
+        Assert.Throws<InvalidDataException>(() => gate.Apply(Frame(expires, 3) with { ServerTime = Now + 7 }, Now + 2));
+        Assert.Empty(gate.Active);
+        Assert.Null(gate.Generation);
+    }
+
+    [Fact]
+    public void SuspendWithoutAMonotonicClockTickStillExpiresTheLease()
+    {
+        var clock = new ManualClock();
+        var gate = new ConsentGate(Catalog, Device, ["message"], clock);
+        gate.Apply(Frame(State), Now);
+        clock.Adjust(0, 60);
+        Assert.False(gate.IsCurrent(RequestId, Generation));
+        Assert.False(gate.Fresh);
+    }
+
+    [Fact]
+    public void RegressingDeliveryStatesAndExtendedDeadlinesAreDiscarded()
+    {
+        foreach (var update in new[]
+        {
+            Request with { Status = "requested" },
+            Request with { Status = "accepted", Deadline = Now + 5 },
+            Request with { Status = "executing", Deadline = Now + 12 }
+        })
+        {
+            var gate = new ConsentGate(Catalog, Device, ["message"], new ManualClock());
+            gate.Apply(Frame(State), Now);
+            var active = Request with { Status = "executing", Deadline = Now + 10 };
+            gate.Apply(Frame(State with { Requests = [active] }, 2), Now);
+            Assert.Single(gate.Active);
+            gate.Apply(Frame(State with { Requests = [update] }, 3), Now);
+            Assert.Empty(gate.Active);
+        }
+    }
+
+    [Fact]
+    public void PendingWithdrawalStaysBoundToTheEnrolledDevice()
+    {
+        var old = new LocalSafety(true, true, true, true, true);
+        Assert.Equal(new LocalSafety(true, true), old.ForNewEnrollment());
+        var gate = new ConsentGate(Catalog, Device, ["message"], new ManualClock());
+        gate.Apply(Frame(State with { Paused = true, SafetyRevision = 4 }), Now);
+        gate.Disconnect();
+        Assert.Throws<InvalidDataException>(() => gate.Apply(Frame(State with { SafetyRevision = 4 }), Now));
+        Assert.True(gate.Paused);
+    }
+
+    [Fact]
+    public void RejectsDuplicateWireProperties()
+    {
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<SafetyState>(
+            """{"paused":true,"paused":false,"linksSuspended":true,"safetyRevision":2}""", Wire.Json));
+    }
+
+    [Fact]
+    public async Task DelayedAcceptanceAfterHeartbeatLossCannotStartAnInteraction()
+    {
+        var clock = new ManualClock();
+        var transport = new DelayedTransport();
+        var enrollment = new Enrollment(Device, "Mine", "test", Now + 500, ["message"]);
+        await using var receiver = new Receiver(transport, enrollment, Catalog, new LocalSafety(), clock);
+        receiver.Start();
+        var accepting = receiver.AcceptAsync(Request);
+        clock.Adjust(5, 5);
+        transport.Accepted.SetResult(new Decision(RequestId, "accepted", Now + 6));
+        Assert.Null(await accepting.WaitAsync(TimeSpan.FromSeconds(2)));
+        Assert.DoesNotContain("start", transport.Actions);
+        await Assert.ThrowsAsync<ServiceException>(() => receiver.ResumeAsync(false));
+    }
+
+    private sealed class ManualClock : TimeProvider
+    {
+        private long _ticks;
+        private long _utc = Now;
+        public override long TimestampFrequency => 1;
+        public override long GetTimestamp() => _ticks;
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.FromUnixTimeSeconds(_utc);
+        public void Adjust(long elapsed, long wall) { _ticks += elapsed; _utc += wall; }
+    }
+
     private sealed class DelayedTransport : IDeviceTransport
     {
         public readonly TaskCompletionSource<Decision> Accepted = new(TaskCreationOptions.RunContinuationsAsynchronously);

@@ -36,7 +36,7 @@ internal sealed class InteractionWindow : Window
     private string L(string en, string pl) => _host.Prefs.L(en, pl);
     private string Field(string key) => _spec.Config.GetProperty(key).GetString()!;
     private string ModuleName => _host.Catalog.Interactions[_spec.Kind].Title.In(_host.Prefs.Locale);
-    private static long Now => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+    private long Now => _host.Client?.Gate.CurrentTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
     private double DisplayHeight => _spec.Kind switch
     {
@@ -262,7 +262,11 @@ internal sealed class InteractionWindow : Window
     private void Tick()
     {
         if (_closed) return;
-        if ((_invitation != null && Now >= _deadline) || _host.Paused) { Cancel(); return; }
+        if ((_invitation != null && (Now >= _deadline || _host.Client?.Gate.Fresh != true)) || _host.Paused)
+        {
+            Cancel();
+            return;
+        }
         var remaining = _executing ? _spec.Duration - _elapsed.Elapsed.TotalSeconds : _deadline - Now;
         if (_invitation != null) remaining = Math.Min(remaining, _deadline - Now);
         _progress.Value = Math.Clamp(remaining / (_executing ? _spec.Duration : 30.0), 0, 1);

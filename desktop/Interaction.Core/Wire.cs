@@ -8,6 +8,7 @@ public static class Wire
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         MaxDepth = 16,
+        AllowDuplicateProperties = false,
         RespectNullableAnnotations = true,
         RespectRequiredConstructorParameters = true,
     };

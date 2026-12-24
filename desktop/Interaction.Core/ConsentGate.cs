@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace Interaction.Core;
 
 /// <summary>Single-threaded receiver policy. A grant permits presenting an invitation, never starting it.</summary>
-public sealed partial class ConsentGate(Catalog catalog, string deviceId, IEnumerable<string> allowed)
+public sealed partial class ConsentGate(Catalog catalog, string deviceId, IEnumerable<string> allowed, TimeProvider? clock = null)
 {
     private readonly HashSet<string> _allowed = new(allowed, StringComparer.Ordinal);
     private readonly Dictionary<string, Invitation> _active = new(StringComparer.Ordinal);
@@ -12,6 +12,18 @@ public sealed partial class ConsentGate(Catalog catalog, string deviceId, IEnume
     private long _sequence;
     private string? _generation;
     private long _serverClock;
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private long _timeFloor;
+    private long _observedAt;
+    private long _observedUtc;
+    private const int WatchdogSeconds = 5;
+
+    // A wall-clock correction must not extend consent. A suspended device also has to see a fresh generation.
+    private long UtcNow => _clock.GetUtcNow().ToUnixTimeSeconds();
+    private double Elapsed => _clock.GetElapsedTime(_observedAt).TotalSeconds;
+    public long CurrentTime => _generation == null ? UtcNow : Math.Max(UtcNow, _timeFloor + (long)Elapsed);
+    public bool Fresh => _generation != null && Elapsed < WatchdogSeconds && UtcNow - _observedUtc < WatchdogSeconds;
+
     public bool LocalPause { get; private set; }
     public bool LocalLinksOff { get; private set; }
     public string? ServerLabel { get; private set; }
@@ -58,7 +70,8 @@ public sealed partial class ConsentGate(Catalog catalog, string deviceId, IEnume
     public void Dismiss(string id) => _active.Remove(id);
 
     public bool IsCurrent(string id, string generation) =>
-        _generation == generation && !Paused && _active.ContainsKey(id);
+        Fresh && _generation == generation && !Paused && _active.TryGetValue(id, out var item) &&
+        item.Request.Deadline > CurrentTime;
 
     public void Apply(StateFrame frame, long now)
     {
@@ -77,7 +90,10 @@ public sealed partial class ConsentGate(Catalog catalog, string deviceId, IEnume
     {
         var data = frame.Data;
         if (frame.V != 1 || frame.Type != "state" || frame.Seq != _sequence + 1 ||
-            frame.ServerTime < now - 30 || frame.ServerTime > now + 30 || frame.ServerTime < _serverClock ||
+            frame.ServerTime < now - WatchdogSeconds || frame.ServerTime > now + WatchdogSeconds ||
+            frame.ServerTime < _serverClock || (_generation != null && !Fresh) ||
+            (ServerLabel != null && data.SafetyRevision == SafetyRevision &&
+                (data.Paused != ServerPaused || data.LinksSuspended != ServerLinksOff)) ||
             data.Role != "device" || data.DeviceId != deviceId || data.ExpiresAt <= frame.ServerTime ||
             data.SafetyRevision < SafetyRevision || !Catalog.SafeText(data.Label, 60) ||
             !Identifier().IsMatch(data.Generation) || (_generation != null && data.Generation != _generation) ||
@@ -88,9 +104,12 @@ public sealed partial class ConsentGate(Catalog catalog, string deviceId, IEnume
             data.Requests.Select(r => r.Id).Distinct().Count() != data.Requests.Length)
             throw new InvalidDataException("Invalid live policy");
 
+        _timeFloor = Math.Max(frame.ServerTime, _generation == null ? now : CurrentTime);
         _sequence = frame.Seq;
         _generation = data.Generation;
         _serverClock = frame.ServerTime;
+        _observedAt = _clock.GetTimestamp();
+        _observedUtc = now;
         ServerLabel = data.Label;
         ServerPermissions = data.Permissions;
         SafetyRevision = data.SafetyRevision;
@@ -103,7 +122,7 @@ public sealed partial class ConsentGate(Catalog catalog, string deviceId, IEnume
             var first = _seen.Add(request.Id);
             if (!first && !_active.ContainsKey(request.Id)) continue;
             if (Paused || (LinksOff && request.Source == "link") ||
-                !grants.TryGetValue(request.GrantId, out var grant) || !Permitted(request, grant, data, frame.ServerTime))
+                !grants.TryGetValue(request.GrantId, out var grant) || !Permitted(request, grant, data, _timeFloor))
                 continue;
             if (first)
             {
@@ -139,6 +158,8 @@ public sealed partial class ConsentGate(Catalog catalog, string deviceId, IEnume
         permissions.Contains(request.Kind) && (!request.Randomized || permissions.Contains("random"));
 
     private static bool Unchanged(Invitation old, Delivery current, Grant grant) =>
+        (old.Request.Status == current.Status ? current.Deadline <= old.Request.Deadline :
+            old.Request.Status == "requested" || old.Request.Status == "accepted" && current.Status == "executing") &&
         old.Grant.Sender == grant.Sender && old.Grant.Source == grant.Source &&
         old.Request.RunId == current.RunId && old.Request.GrantId == current.GrantId && old.Request.Kind == current.Kind &&
         old.Request.Randomized == current.Randomized && old.Request.Duration == current.Duration &&
