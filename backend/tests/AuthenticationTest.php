@@ -7,6 +7,46 @@ use Interaction\Support\{Fault, Secrets};
 
 final class AuthenticationTest extends ApiCase
 {
+    public function testStaleTabCannotActOnTheReplacementBrowserSession(): void
+    {
+        $old = $this->member();
+        $new = $this->member();
+        $stale = ['HTTP_X_INTERACTION_SESSION' => $old['session']];
+        foreach ([['GET','/me',[]], ['POST','/safety',['action'=>'pause']], ['POST','/socket/ticket',[]]] as [$method,$path,$data]) {
+            $response = $this->call($method, $path, $data, $new['token'], $stale);
+            self::assertSame(401, $response->getStatusCode());
+            self::assertStringContainsString('session_changed', $response->getContent());
+        }
+        $current = $this->call('GET', '/me', [], $new['token'], ['HTTP_X_INTERACTION_SESSION' => $new['session']]);
+        self::assertSame(200, $current->getStatusCode());
+        self::assertFalse($this->send('GET', '/me', [], $new['token'])['paused']);
+    }
+
+    public function testEmergencyStopWinsAgainstDelayedResumeOrLinkReactivation(): void
+    {
+        $m = $this->member();
+        $d = $this->enroll($m);
+        $gen = $this->online($d);
+        $actor = $this->s->auth->identify($d['token']);
+        $pause = $this->send('POST', '/safety', ['action'=>'pause'], $m['token']);
+        $stop = $this->send('POST', '/safety', ['action'=>'emergency_stop'], $d['token']);
+        self::assertGreaterThan($pause['safetyRevision'], $stop['safetyRevision']);
+        foreach (['resume','enable_links'] as $action) {
+            $this->send('POST','/safety', compact('action'), $m['token'], 422);
+            $stale = $this->send('POST','/safety', ['action'=>$action, 'safetyRevision'=>$pause['safetyRevision']], $d['token'], 409);
+            self::assertSame('safety_changed', $stale['error']);
+        }
+        $state = $this->s->state->snapshot($actor, $gen);
+        self::assertTrue($state['paused'] && $state['linksSuspended']);
+        self::assertSame($stop['safetyRevision'], $state['safetyRevision']);
+        $resume = $this->send('POST','/safety', ['action'=>'resume', 'safetyRevision'=>$stop['safetyRevision']], $m['token']);
+        self::assertFalse($resume['paused']);
+        self::assertTrue($resume['linksSuspended']);
+        $this->send('POST','/safety', ['action'=>'enable_links', 'safetyRevision'=>$stop['safetyRevision']], $m['token'], 409);
+        $this->send('POST','/safety', ['action'=>'emergency_stop'], $d['token']);
+        self::assertTrue($this->send('GET', '/me', [], $m['token'])['paused']);
+    }
+
     public function testSessionRevocationAndAccountRemoval(): void
     {
         $m = $this->member();

@@ -103,7 +103,9 @@ final readonly class Accounts
     public function profile(Principal $actor): array
     {
         $user = $this->db->one(
-            'SELECT id, handle, display_name displayName, locale, paused, links_suspended, rewards_enabled FROM users WHERE id = ?',
+            'SELECT id, handle, display_name displayName, locale, paused, links_suspended, rewards_enabled,
+                COALESCE(v.revision, 0) safety_revision
+                FROM users LEFT JOIN safety_versions v ON v.owner_id = users.id WHERE users.id = ?',
             [$actor->owner]
         ) ?? throw new Fault('unauthorized', 401);
         $devices = $this->db->all(
@@ -122,7 +124,8 @@ final readonly class Accounts
         return [
             'id' => $user['id'], 'handle' => $user['handle'], 'displayName' => $user['displayName'],
             'locale' => $user['locale'], 'paused' => (bool) $user['paused'], 'linksSuspended' => (bool) $user['links_suspended'],
-            'rewardsEnabled' => (bool) $user['rewards_enabled'], 'devices' => $devices, 'sessions' => $sessions, 'sessionId' => $actor->id,
+            'safetyRevision' => (int) $user['safety_revision'], 'rewardsEnabled' => (bool) $user['rewards_enabled'],
+            'devices' => $devices, 'sessions' => $sessions, 'sessionId' => $actor->id,
         ];
     }
 
@@ -182,11 +185,19 @@ final readonly class Accounts
 
     public function safety(Principal $actor, Input $input): array
     {
-        $action = $input->only('action')->enum('action', ['pause', 'resume', 'suspend_links', 'enable_links', 'emergency_stop']);
-        return $this->db->transaction(function () use ($actor, $action) {
+        $action = $input->enum('action', ['pause', 'resume', 'suspend_links', 'enable_links', 'emergency_stop']);
+        $relaxes = in_array($action, ['resume', 'enable_links'], true);
+        $input->only('action', ...($relaxes ? ['safetyRevision'] : []));
+        $expected = $relaxes ? $input->integer('safetyRevision', 0, PHP_INT_MAX) : null;
+        return $this->db->transaction(function () use ($actor, $action, $expected) {
             $owner = $actor->owner;
             $this->db->lockUsers($owner);
             $this->auth->current($actor);
+            // A resume issued before a later stop must not undo the stop, even if requests arrive out of order.
+            $revision = (int) $this->db->value('SELECT revision FROM safety_versions WHERE owner_id = ?', [$owner]);
+            Fault::require($expected === null || $expected === $revision, 'safety_changed', 409);
+            $this->db->execute('INSERT INTO safety_versions (owner_id, revision) VALUES (?, 1)
+                ON DUPLICATE KEY UPDATE revision = revision + 1', [$owner]);
             $pause = in_array($action, ['pause', 'emergency_stop'], true);
             $suspend = in_array($action, ['suspend_links', 'emergency_stop'], true);
             if ($pause || $action === 'resume') {
@@ -203,7 +214,8 @@ final readonly class Accounts
             }
             $this->db->audit($owner, $action, $actor->id);
             $row = $this->db->one('SELECT paused, links_suspended FROM users WHERE id = ?', [$owner]);
-            return ['paused' => (bool) $row['paused'], 'linksSuspended' => (bool) $row['links_suspended']];
+            return ['paused' => (bool) $row['paused'], 'linksSuspended' => (bool) $row['links_suspended'],
+                'safetyRevision' => $revision + 1];
         });
     }
 

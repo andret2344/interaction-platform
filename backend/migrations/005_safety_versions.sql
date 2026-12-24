@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS safety_versions (
+    owner_id CHAR(32) PRIMARY KEY,
+    revision BIGINT UNSIGNED NOT NULL,
+    FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;

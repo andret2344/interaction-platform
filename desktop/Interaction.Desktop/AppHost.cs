@@ -129,6 +129,8 @@ internal sealed class AppHost
 
     public string Describe(Exception error) => error switch
     {
+        ServiceException { Code: "safety_changed" or "safety_pending" } => L("Wait for the latest safety status, then review your choice.",
+            "Poczekaj na aktualny stan zabezpieczeń i sprawdź swój wybór."),
         ServiceException { Code: "invalid_credentials" } => L("Check your handle and password.", "Sprawdź nazwę i hasło."),
         ServiceException { Status: 429 } => L("Too many attempts. Try again later.", "Zbyt wiele prób. Spróbuj później."),
         ServiceException { Status: 422 } => L("Check the fields and permissions.", "Sprawdź pola i uprawnienia."),

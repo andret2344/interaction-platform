@@ -73,6 +73,7 @@ export interface Profile {
   displayName: string
   paused: boolean
   linksSuspended: boolean
+  safetyRevision: number
   rewardsEnabled: boolean
   locale: Locale
   devices: Device[]

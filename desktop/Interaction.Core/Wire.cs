@@ -28,11 +28,11 @@ public sealed record Delivery(string Id, string Kind, JsonElement Config, int Du
 }
 
 public sealed record DeviceSnapshot(string Role, string DeviceId, string Generation, long ExpiresAt,
-    bool Paused, bool LinksSuspended, string[] Permissions, Grant[] Grants, Delivery[] Requests);
+    bool Paused, bool LinksSuspended, string[] Permissions, Grant[] Grants, Delivery[] Requests, long SafetyRevision);
 
 public sealed record StateFrame(int V, string Type, long Seq, long ServerTime, DeviceSnapshot Data);
 
 public sealed record Decision(string Id, string Status, long Deadline);
-public sealed record SafetyState(bool Paused, bool LinksSuspended);
+public sealed record SafetyState(bool Paused, bool LinksSuspended, long SafetyRevision);
 public sealed record Invitation(Delivery Request, Grant Grant);
 public sealed record Receipt(string Kind, string Status, DateTimeOffset Time);

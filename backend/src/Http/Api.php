@@ -123,7 +123,11 @@ final readonly class Api
             Fault::require(str_starts_with($authorization, 'Bearer '), 'unauthorized', 401);
             return $this->app->auth->identify(substr($authorization, 7));
         }
-        return $this->app->auth->identify((string) $request->cookies->get(Auth::COOKIE, ''), true);
+        $actor = $this->app->auth->identify((string) $request->cookies->get(Auth::COOKIE, ''), true);
+        // Bind a tab to the session it rendered. Another tab can replace the origin's cookie.
+        $expected = $request->headers->get('X-Interaction-Session');
+        Fault::require($expected === null || $expected === $actor->id, 'session_changed', 401);
+        return $actor;
     }
 
     private function route(string $method, string $path, string $roles, callable $handler, int $status = 200): void

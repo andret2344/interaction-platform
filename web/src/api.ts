@@ -1,6 +1,9 @@
 import { onScopeDispose, ref } from 'vue'
 import { errorText } from './localization'
 
+let expectedSession = ''
+export function bindSession(id = '') { expectedSession = id }
+
 export class ApiError extends Error {
   constructor(public readonly code: string, public readonly status = 0, public readonly field?: string) {
     super(code)
@@ -11,6 +14,9 @@ export const message = (error: unknown) => errorText(error instanceof ApiError ?
 export type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE' | 'PUT'
 export async function api<T>(path: string, method: Method = 'GET', body?: unknown, guest = ''): Promise<T> {
   const headers: Record<string, string> = { 'X-Interaction-Client': '1' }
+  const bound = !guest && !['/auth/session','/auth/login','/auth/register'].includes(path) && !path.startsWith('/guest/')
+    ? expectedSession : ''
+  if (bound) headers['X-Interaction-Session'] = bound
   if (method !== 'GET') headers['Content-Type'] = 'application/json'
   if (guest) headers.Authorization = 'Bearer ' + guest
   let response: Response
@@ -25,7 +31,7 @@ export async function api<T>(path: string, method: Method = 'GET', body?: unknow
   }
   const result = await response.json().catch(() => { throw new ApiError('unavailable', response.status) })
   if (!response.ok) {
-    if (response.status === 401 && !guest && !path.startsWith('/auth/') && !path.startsWith('/guest/'))
+    if (response.status === 401 && bound && expectedSession === bound)
       window.dispatchEvent(new Event('session-ended'))
     throw new ApiError(result.error ?? 'unavailable', response.status, result.field)
   }
@@ -72,7 +78,7 @@ export function live<T extends { role: string }>(role: T['role'], receive: (snap
   }
 
   function fail(code: string) {
-    if (['link_revoked', 'link_suspended', 'link_expired', 'unauthorized', 'invalid_link'].includes(code)) {
+    if (['link_revoked', 'link_suspended', 'link_expired', 'unauthorized', 'invalid_link', 'session_changed'].includes(code)) {
       close()
       terminal(code)
       return true

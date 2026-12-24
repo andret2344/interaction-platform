@@ -13,7 +13,7 @@ public sealed class ServiceException(string code, int status) : Exception("Servi
 
 public interface IDeviceTransport
 {
-    Task<SafetyState> SafetyAsync(Enrollment device, string action, CancellationToken ct = default);
+    Task<SafetyState> SafetyAsync(Enrollment device, string action, CancellationToken ct = default, long? safetyRevision = null);
     Task<Decision> DecideAsync(Enrollment device, Delivery request, string action, object? result = null, CancellationToken ct = default);
     IAsyncEnumerable<StateFrame> ReceiveAsync(Enrollment device, CancellationToken ct);
 }
@@ -81,8 +81,9 @@ public sealed class DeviceApi : IDeviceTransport, IDisposable
     public Task RevokeAsync(Enrollment device, CancellationToken ct = default) =>
         Send<JsonElement>(HttpMethod.Delete, "devices/" + device.Id, new { }, device.Token, ct);
 
-    public Task<SafetyState> SafetyAsync(Enrollment device, string action, CancellationToken ct = default) =>
-        Send<SafetyState>(HttpMethod.Post, "safety", new { action }, device.Token, ct);
+    public Task<SafetyState> SafetyAsync(Enrollment device, string action, CancellationToken ct = default, long? safetyRevision = null) =>
+        Send<SafetyState>(HttpMethod.Post, "safety",
+            safetyRevision.HasValue ? new { action, safetyRevision } : new { action }, device.Token, ct);
 
     public Task<Decision> DecideAsync(Enrollment device, Delivery request, string action, object? result = null,
         CancellationToken ct = default) =>

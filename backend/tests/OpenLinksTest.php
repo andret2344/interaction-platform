@@ -113,10 +113,10 @@ final class OpenLinksTest extends ApiCase
         $guest = $this->join($token);
         $this->send('POST', '/requests', $this->message(), $guest, 201);
         $stop = $this->send('POST', '/safety', ['action' => 'emergency_stop'], $device['token']);
-        self::assertSame(['paused' => true, 'linksSuspended' => true], $stop);
-        $this->send('POST', '/safety', ['action' => 'resume'], $owner['token']);
+        self::assertSame(['paused' => true, 'linksSuspended' => true, 'safetyRevision' => 1], $stop);
+        $resume = $this->send('POST', '/safety', ['action' => 'resume', 'safetyRevision' => $stop['safetyRevision']], $owner['token']);
         $this->send('POST', '/guest/access', compact('token'), status: 403);
-        $this->send('POST', '/safety', ['action' => 'enable_links'], $owner['token']);
+        $this->send('POST', '/safety', ['action' => 'enable_links', 'safetyRevision' => $resume['safetyRevision']], $owner['token']);
         $this->send('GET', '/guest/session', [], $guest, 410);
         self::assertSame('cancelled', $this->send('GET', '/activity', [], $owner['token'])['interactions'][0]['status']);
     }

@@ -190,8 +190,8 @@ final class FlowTest extends ApiCase
         $this->permit();
         $id = $this->start($flow)['id'];
         $this->tick($id);
-        $this->send('POST', '/safety', ['action' => 'emergency_stop'], $this->receiver['token']);
-        $this->send('POST', '/safety', ['action' => 'resume'], $this->receiver['token']);
+        $stop = $this->send('POST', '/safety', ['action' => 'emergency_stop'], $this->receiver['token']);
+        $this->send('POST', '/safety', ['action' => 'resume', 'safetyRevision' => $stop['safetyRevision']], $this->receiver['token']);
         self::assertSame('emergency_stop', $this->tick($id)['reason']);
         self::assertSame([], $this->outstanding());
     }

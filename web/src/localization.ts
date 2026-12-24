@@ -31,6 +31,8 @@ export const statusLabel = (status: RequestSummary['status']) => ({
 export function errorText(code: string): string {
   const errors: Record<string, [string, string]> = {
     invalid_input: ['Check the highlighted values and try again.', 'Sprawdź wprowadzone dane i spróbuj ponownie.'],
+    safety_changed: ['Safety settings changed. Review them before resuming.', 'Ustawienia bezpieczeństwa się zmieniły. Sprawdź je przed wznowieniem.'],
+    session_changed: ['Another tab switched accounts. Sign in again.', 'Konto zmieniono w innej karcie. Zaloguj się ponownie.'],
     invalid_credentials: ['Check your handle and password.', 'Sprawdź nazwę użytkownika i hasło.'],
     unauthorized: ['Your session has ended. Sign in again.', 'Sesja się zakończyła. Zaloguj się ponownie.'],
     contact_unavailable: ['That account is unavailable. Check the handle.', 'To konto jest niedostępne. Sprawdź nazwę.'],

@@ -2,6 +2,8 @@ import { test, expect } from '@playwright/test'
 import { accessible, api, assertRevoked, button, createLink, guestToken, id, openGuest, origin, register, revoke } from './support'
 
 test('sign-in, language, accessible responsive controls and session revocation', async ({ page, browser }) => {
+  const pageErrors: string[] = []
+  page.on('pageerror', e => pageErrors.push(e.name))
   await page.goto('/')
   await expect(page.getByText('Welcome back')).toBeVisible()
   await accessible(page)
@@ -26,6 +28,14 @@ test('sign-in, language, accessible responsive controls and session revocation',
     await button(page, 'Confirm').click()
     await expect(other.getByText('Welcome back')).toBeVisible()
     await accessible(page)
+    await page.goto('/safety')
+    await button(page, 'Emergency stop').click()
+    await expect(button(page,'Resume interactions')).toBeVisible()
+    await button(page, 'Resume interactions').click()
+    await expect(button(page,'Pause interactions')).toBeVisible()
+    await button(page,'Enable links').click()
+    await expect(button(page,'Suspend all links')).toBeVisible()
+    await page.goto('/settings')
     await button(page, 'Ocean').click()
     await page.getByLabel('Display name').fill('Ala')
     await page.getByLabel('Language').selectOption('pl')
@@ -35,6 +45,11 @@ test('sign-in, language, accessible responsive controls and session revocation',
     await expect(page.getByText('Ustawienia konta')).toBeVisible()
     await expect(page.locator('html')).toHaveAttribute('data-accent', 'ocean')
     await accessible(page)
+    // A login in another tab replaces the shared cookie. This page must drop its stale session.
+    await api(page, '/auth/login', { handle:user.handle, password:user.password })
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await expect(page.getByText('Witaj ponownie')).toBeVisible()
+    expect(pageErrors).toEqual([])
   } finally { await other.close(); await user.cleanup() }
 })
 

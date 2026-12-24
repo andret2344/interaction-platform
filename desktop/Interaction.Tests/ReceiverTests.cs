@@ -16,7 +16,7 @@ public sealed class ReceiverTests
     private static readonly Delivery Request = new(RequestId, "message", JsonSerializer.SerializeToElement(new { text = "Hi" }),
         10, false, GrantId, Generation, "link", "requested", Now, Now + 30, Now + 100);
     private static readonly DeviceSnapshot State = new("device", Device, Generation, Now + 500, false, false,
-        ["message"], [new Grant(GrantId, "link", "Label", Now + 200, ["message"])], [Request]);
+        ["message"], [new Grant(GrantId, "link", "Label", Now + 200, ["message"])], [Request], 0);
 
     private static StateFrame Frame(DeviceSnapshot state, long seq = 1) => new(1, "state", seq, Now, state);
 
@@ -33,6 +33,18 @@ public sealed class ReceiverTests
             Assert.False(Catalog.Validate(spec with { Duration = module.Duration.Max + 1 }));
             Assert.False(Catalog.Validate(spec with { Duration = module.Duration.Min - 1 }));
         }
+    }
+
+    [Fact]
+    public void ReplayedPolicyCannotUndoASafetyChangeEvenAfterReconnect()
+    {
+        var gate = new ConsentGate(Catalog, Device, ["message"]);
+        gate.Apply(Frame(State with { Paused = true, SafetyRevision = 3 }), Now);
+        gate.Disconnect();
+        Assert.Throws<InvalidDataException>(() => gate.Apply(Frame(State with { SafetyRevision = 2 }), Now));
+        Assert.True(gate.Paused);
+        Assert.Empty(gate.Active);
+        Assert.Equal(3, gate.SafetyRevision);
     }
 
     [Fact]
@@ -165,7 +177,7 @@ public sealed class ReceiverTests
             await Task.Delay(Timeout.Infinite, ct);
         }
 
-        public Task<SafetyState> SafetyAsync(Enrollment device, string action, CancellationToken ct = default)
+        public Task<SafetyState> SafetyAsync(Enrollment device, string action, CancellationToken ct = default, long? safetyRevision = null)
             => Task.FromException<SafetyState>(new HttpRequestException("offline"));
 
         public Task<Decision> DecideAsync(Enrollment device, Delivery request, string action, object? result = null,

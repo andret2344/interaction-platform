@@ -95,9 +95,11 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
     public async Task ResumeAsync(bool links)
     {
         var epoch = _safetyEpoch;
-        await SynchronizeSafetyAsync(_shutdown.Token);
-        if (epoch != _safetyEpoch) return;
-        var state = await api.SafetyAsync(device, links ? "enable_links" : "resume", _shutdown.Token);
+        // Do not fetch a fresh revision on behalf of an older Resume gesture.
+        if (Status != ConnectionStatus.Online || Safety.PendingStop || Safety.PendingPause || Safety.PendingSuspend)
+            throw new ServiceException("safety_pending", 409);
+        var revision = Gate.SafetyRevision;
+        var state = await api.SafetyAsync(device, links ? "enable_links" : "resume", _shutdown.Token, revision);
         if (epoch != _safetyEpoch)
         {
             _connection?.Cancel();

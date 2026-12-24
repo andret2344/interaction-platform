@@ -65,8 +65,9 @@ final readonly class State
         return $this->db->transaction(function () use ($actor, $generation) {
             $this->db->lockUsers($actor->owner);
             $device = $this->db->one(
-                'SELECT d.*, u.paused, u.links_suspended, u.rewards_enabled FROM devices d
-                 JOIN users u ON u.id = d.owner_id WHERE d.id = ? AND d.generation = ? AND d.expires_at > ?',
+                'SELECT d.*, u.paused, u.links_suspended, u.rewards_enabled, COALESCE(v.revision, 0) safety_revision
+                 FROM devices d JOIN users u ON u.id = d.owner_id LEFT JOIN safety_versions v ON v.owner_id = u.id
+                 WHERE d.id = ? AND d.generation = ? AND d.expires_at > ?',
                 [$actor->id, $generation, time()]
             ) ?? throw new Fault('stale_connection', 409);
             Fault::require($device['live_until'] === 0 || $device['live_until'] > time(), 'stale_connection', 409);
@@ -91,7 +92,7 @@ final readonly class State
             return [
                 'deviceId' => $actor->id, 'generation' => $generation, 'expiresAt' => $device['expires_at'],
                 'paused' => (bool) $device['paused'], 'linksSuspended' => (bool) $device['links_suspended'],
-                'permissions' => Json::decode($device['permissions']),
+                'safetyRevision' => (int) $device['safety_revision'], 'permissions' => Json::decode($device['permissions']),
                 'grants' => $this->access->rules($device), 'requests' => $requests,
             ];
         });
@@ -102,7 +103,8 @@ final readonly class State
         $id = $actor->owner;
         $now = time();
         $user = $this->db->one(
-            'SELECT paused, links_suspended, rewards_enabled FROM users WHERE id = ?', [$id]
+            'SELECT paused, links_suspended, rewards_enabled, COALESCE(v.revision,0) safety_revision
+             FROM users LEFT JOIN safety_versions v ON v.owner_id = users.id WHERE users.id = ?', [$id]
         ) ?? throw new Fault('unauthorized', 401);
         $devices = $this->db->all(
             'SELECT id, live_until > ? AS online FROM devices WHERE owner_id = ? ORDER BY id', [$now, $id]
@@ -130,6 +132,7 @@ final readonly class State
         );
         return [
             'paused' => (bool) $user['paused'], 'linksSuspended' => (bool) $user['links_suspended'],
+            'safetyRevision' => (int) $user['safety_revision'],
             'revision' => Secrets::digest(Json::encode([$user, $devices, $friends, $revision])),
         ];
     }
