@@ -5,7 +5,7 @@ namespace Interaction;
 
 use Interaction\Delivery\{Access, Catalog, History, Lifecycle, Requests};
 use Interaction\Sharing\{Connections, Groups, OpenLinks};
-use Interaction\Realtime\State;
+use Interaction\Realtime\{State, Wakeups};
 use Interaction\Rewards\Rewards;
 use Interaction\Flows\{Flows, Graph, Runner};
 use Interaction\Security\{Accounts, Auth, Limiter};
@@ -17,6 +17,7 @@ final readonly class Services
 {
     public Database $db;
     public Client $redis;
+    public Wakeups $wakeups;
     public Auth $auth;
     public Limiter $limits;
     public Accounts $accounts;
@@ -35,11 +36,12 @@ final readonly class Services
 
     public function __construct(public Config $config)
     {
-        $this->db = new Database($config);
         $this->redis = new Client($config->redisUrl, [
             'prefix' => 'ip:v1:',
             'parameters' => ['timeout' => 2, 'read_write_timeout' => 2]
         ]);
+        $this->wakeups = new Wakeups($this->redis);
+        $this->db = new Database($config, $this->wakeups->publish(...));
         $this->auth = new Auth($this->db, $this->redis);
         $this->limits = new Limiter($this->redis);
         $this->catalog = new Catalog();

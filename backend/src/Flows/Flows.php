@@ -91,6 +91,9 @@ final readonly class Flows
             $this->get($actor, $id);
             $running = $this->db->value("SELECT 1 FROM flow_runs WHERE flow_id = ? AND status = 'running'", [$id]);
             Fault::require(!$running, 'active_flow', 409);
+            foreach ($this->db->all('SELECT DISTINCT owner_id FROM flow_runs WHERE flow_id = ?', [$id]) as $recipient) {
+                $this->db->changed($recipient['owner_id']);
+            }
             $this->db->execute('DELETE FROM flows WHERE owner_id = ? AND id = ?', [$actor->owner, $id]);
             $this->db->audit($actor->owner, 'flow_deleted', $id);
             return ['id' => $id];

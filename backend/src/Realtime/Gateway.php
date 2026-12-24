@@ -13,6 +13,7 @@ use Workerman\Worker;
 final class Gateway
 {
     private ?Services $services = null;
+    private float $retryNoticesAt = 0;
 
     public function __construct(private readonly Config $config) {}
 
@@ -70,6 +71,7 @@ final class Gateway
                     Fault::require($others < 5, 'socket_limit', 429);
                     $peer->generation = $this->app()->state->connect($actor);
                     $peer->actor = $actor;
+                    $peer->ownerKey = Secrets::digest($actor->owner);
                     $this->sendState($connection, $peer);
                     return;
                 }
@@ -95,12 +97,15 @@ final class Gateway
             Worker::$logFile = '/dev/null';
             // This deployment has one gateway. No previously connected device survives a worker restart.
             $this->app()->life->retireConnections();
-            Timer::add(0.5, function () use ($worker) {
+            Timer::add(0.2, function () use ($worker) {
+                if (!$worker->connections) return;
+                $changes = $this->notices();
                 foreach ($worker->connections as $connection) {
                     $peer = $connection->context->peer;
-                    if ($peer->expired(Peer::now())) {
+                    $now = Peer::now();
+                    if ($peer->expired($now)) {
                         SocketProtocol::finish($connection);
-                    } elseif ($peer->actor) {
+                    } elseif ($peer->actor && ($peer->nextCheck <= $now || isset($changes[$peer->ownerKey]))) {
                         $this->protect($connection, fn () => $this->sendState($connection, $peer));
                     }
                 }
@@ -116,11 +121,33 @@ final class Gateway
         };
     }
 
+    /** @return array<string,true> */
+    private function notices(): array
+    {
+        if ($this->retryNoticesAt > Peer::now()) return [];
+        try {
+            return $this->app()->wakeups->take();
+        } catch (\Throwable) {
+            $this->retryNoticesAt = Peer::now() + 10;
+            error_log('Live change notifications unavailable. Using periodic refresh.');
+            return [];
+        }
+    }
+
     private function sendState(TcpConnection $connection, Peer $peer): void
     {
         $data = $this->app()->state->snapshot($peer->actor, $peer->generation);
+        // Idle clients still get authoritative heartbeats if notices are delayed or lost.
+        // Active requests receive faster independent checks.
+        $now = Peer::now();
+        $checkOften = false;
+        foreach ($data['requests'] ?? [] as $delivery) {
+            if (in_array($delivery['status'], ['requested', 'accepted', 'executing'], true)) $checkOften = true;
+        }
+        $peer->nextCheck = $now + ($checkOften ? 0.39 : 1.8);
         $signature = Secrets::digest(Json::encode($data));
-        if ($signature === $peer->lastState && Peer::now() - $peer->sentAt < 1.8) {
+        if ($signature === $peer->lastState && $now - $peer->sentAt < 1.8) {
+            $peer->nextCheck = min($peer->nextCheck, $peer->sentAt + 1.8);
             return;
         }
         $peer->lastState = $signature;

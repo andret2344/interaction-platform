@@ -24,35 +24,42 @@ final readonly class Lifecycle
              $deadline ?? $row['deadline'], $final, $row['id'], $row['status']]
         );
         Fault::require($count === 1, 'state_changed', 409);
-        $this->record($row['id'], $next);
+        $this->record($row['id'], $next, $row['owner_id'], $row['sender_id']);
     }
 
-    public function record(string $id, string $status): void
+    public function record(string $id, string $status, string $owner, ?string $sender): void
     {
+        $this->db->changed($owner, $sender);
         $this->db->execute('INSERT INTO transitions (interaction_id, status, occurred_at) VALUES (?, ?, ?)', [$id, $status, time()]);
     }
 
     /** The filter is fixed by the caller, never supplied by a client. */
     public function stop(string $where, array $params, string $reason, bool $includeRuns = true): void
     {
-        $rows = $this->db->all('SELECT id, deadline, status FROM interactions WHERE '.self::ACTIVE." AND ($where) FOR UPDATE", $params);
+        $rows = $this->db->all('SELECT id, deadline, status, owner_id, sender_id FROM interactions WHERE '.self::ACTIVE." AND ($where) FOR UPDATE", $params);
         foreach ($rows as $row) {
             $this->transition($row, 'cancelled', $reason);
         }
         if ($includeRuns) {
-            $this->db->execute(
-                "UPDATE flow_runs SET status = 'cancelled', reason = ?, updated_at = ?, ".self::SCRUB_RUN." WHERE status = 'running' AND ($where)",
-                [$reason, time(), ...$params]
-            );
+            $this->finishRuns($where, $params, $reason, 'cancelled');
         }
     }
 
     public function stopRun(string $id, ?string $reason, string $status = 'cancelled'): void
     {
         $this->stop('run_id = ?', [$id], $reason ?? 'flow_ended', false);
+        $this->finishRuns('id = ?', [$id], $reason, $status);
+    }
+
+    private function finishRuns(string $where, array $params, ?string $reason, string $status): void
+    {
+        $filter = "status = 'running' AND ($where)";
+        $runs = $this->db->all("SELECT sender_id, owner_id FROM flow_runs WHERE $filter FOR UPDATE", $params);
+        if (!$runs) return;
+        foreach ($runs as $run) $this->db->changed($run['sender_id'], $run['owner_id']);
         $this->db->execute(
-            "UPDATE flow_runs SET status = ?, reason = ?, updated_at = ?, ".self::SCRUB_RUN." WHERE id = ? AND status = 'running'",
-            [$status, $reason, time(), $id]
+            "UPDATE flow_runs SET status = ?, reason = ?, updated_at = ?, ".self::SCRUB_RUN." WHERE $filter",
+            [$status, $reason, time(), ...$params]
         );
     }
 
@@ -84,16 +91,13 @@ final readonly class Lifecycle
     public function expireFor(string $owner, int $now): void
     {
         $rows = $this->db->all(
-            'SELECT id, deadline, status FROM interactions WHERE owner_id = ? AND deadline <= ? AND '.self::ACTIVE.' FOR UPDATE',
+            'SELECT id, deadline, status, owner_id, sender_id FROM interactions WHERE owner_id = ? AND deadline <= ? AND '.self::ACTIVE.' FOR UPDATE',
             [$owner, $now]
         );
         foreach ($rows as $row) {
             $this->transition($row, 'expired', 'deadline');
         }
-        $this->db->execute(
-            "UPDATE flow_runs SET status = 'expired', reason = 'deadline', updated_at = ?, ".self::SCRUB_RUN."
-             WHERE owner_id = ? AND status = 'running' AND expires_at <= ?", [$now, $owner, $now]
-        );
+        $this->finishRuns('owner_id = ? AND expires_at <= ?', [$owner, $now], 'deadline', 'expired');
     }
 
     public function disconnect(string $deviceId, string $generation): void
@@ -104,6 +108,7 @@ final readonly class Lifecycle
                 return;
             }
             $this->db->lockUsers($device['owner_id']);
+            $this->db->changed($device['owner_id']);
             $this->db->execute('UPDATE devices SET generation = NULL, live_until = 0 WHERE id = ? AND generation = ?', [$deviceId, $generation]);
             $this->stop('device_id = ? AND generation = ?', [$deviceId, $generation], 'disconnected');
         });

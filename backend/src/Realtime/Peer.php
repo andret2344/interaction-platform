@@ -10,6 +10,8 @@ final class Peer
 {
     public ?Principal $actor = null;
     public string $generation = '';
+    public string $ownerKey = '';
+    public float $nextCheck = 0;
     public int $seq = 0;
     public float $sentAt = 0;
     public string $lastState = '';

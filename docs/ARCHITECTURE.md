@@ -12,3 +12,9 @@ A modular monorepo has one backend domain and two clients. The PHP HTTP entry po
 A device can receive only while its session, live connection, account, device and scoped grant all permit it. The device independently validates policy, schema, deadlines and local settings. Presentation requires a user decision. Each delivery belongs to one connection generation. A different socket cannot replay it. Stop clears resident work before any network call. No durable offline delivery queue.
 
 Keep browser and desktop sender operations on the same HTTP handlers. WebSocket is an authenticated state channel with a short-lived first-frame ticket. Bounded snapshots allow recovery from missed updates. Recheck permissions before accepting results. Keep all safety gates independent of any future commercial entitlements.
+
+## Change propagation
+
+The shared composition root wires HTTP and Workerman to the same domain services. Transactions collect affected user IDs and increment durable activity revisions before commit. Redis receives short-lived digests afterward. One gateway uses those hints for faster snapshot checks. It independently refreshes idle clients around every two seconds and active requests around every 400 ms. No business content, authoritative permission or executable command travels in this queue. See [the protocol](REALTIME_PROTOCOL.md).
+
+The browser retains only the current authenticated workspace and fetches scoped records on revision changes. The device validates the server's attestations against the local policy and monotonic lease. A local preview uses the same catalog and renderer without opening a session. The flow worker submits actions through the same bounded request service as individual senders. Ledger postings and the corresponding completion event commit together.

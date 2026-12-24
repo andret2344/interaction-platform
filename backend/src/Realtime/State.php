@@ -103,8 +103,9 @@ final readonly class State
         $id = $actor->owner;
         $now = time();
         $user = $this->db->one(
-            'SELECT paused, links_suspended, rewards_enabled, COALESCE(v.revision,0) safety_revision
-             FROM users LEFT JOIN safety_versions v ON v.owner_id = users.id WHERE users.id = ?', [$id]
+            'SELECT paused, links_suspended, rewards_enabled, v.revision AS safety_revision, a.revision AS activity_revision
+             FROM users JOIN activity_versions a ON a.owner_id = users.id
+             LEFT JOIN safety_versions v ON v.owner_id = users.id WHERE users.id = ?', [$id]
         ) ?? throw new Fault('unauthorized', 401);
         $devices = $this->db->all(
             'SELECT id, live_until > ? AS online FROM devices WHERE owner_id = ? ORDER BY id', [$now, $id]
@@ -120,20 +121,10 @@ final readonly class State
              WHERE c.accepted_at IS NOT NULL AND (c.low_id = ? OR c.high_id = ?) ORDER BY c.id, d.id',
             [$now, $id, $now, $now, $id, $id]
         );
-        $revision = $this->db->one(
-            'SELECT (SELECT MAX(id) FROM audit WHERE owner_id = ?) AS audit_id,
-             (SELECT MAX(t.id) FROM transitions t JOIN interactions i ON i.id = t.interaction_id
-              WHERE i.owner_id = ? OR i.sender_id = ?) AS transition_id,
-             (SELECT MAX(id) FROM ledger WHERE owner_id = ?) AS ledger_id,
-             (SELECT COUNT(*) FROM flow_runs WHERE (sender_id = ? OR owner_id = ?) AND status = "running") AS runs,
-             (SELECT MAX(e.id) FROM flow_events e JOIN flow_runs r ON r.id = e.run_id
-                WHERE r.sender_id = ? OR r.owner_id = ?) AS event_id',
-            [$id, $id, $id, $id, $id, $id, $id, $id]
-        );
         return [
             'paused' => (bool) $user['paused'], 'linksSuspended' => (bool) $user['links_suspended'],
             'safetyRevision' => (int) $user['safety_revision'],
-            'revision' => Secrets::digest(Json::encode([$user, $devices, $friends, $revision])),
+            'revision' => Secrets::digest(Json::encode([$user, $devices, $friends])),
         ];
     }
 }

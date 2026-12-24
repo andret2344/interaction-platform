@@ -11,7 +11,11 @@ final class Database
 {
     private PDO $pdo;
 
-    public function __construct(Config $config)
+    /** @var array<string,true> */
+    private array $changed = [];
+
+    /** @param ?\Closure(list<string>):void $postCommit */
+    public function __construct(Config $config, private readonly ?\Closure $postCommit = null)
     {
         $this->pdo = new PDO($config->dsn, $config->user, $config->password, [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
@@ -79,18 +83,38 @@ final class Database
         if ($this->pdo->inTransaction()) {
             return $operation();
         }
+        // The outermost finally resets the change set on both success and rollback.
         $this->pdo->beginTransaction();
         try {
             $result = $operation();
+            $owners = array_keys($this->changed);
+            if ($owners) {
+                // Commit an O(1) change marker with the write instead of scanning a user's entire history on each heartbeat.
+                $ids = implode(',', array_fill(0, count($owners), '?'));
+                $this->execute("UPDATE activity_versions SET revision = revision + 1 WHERE owner_id IN ($ids) ORDER BY owner_id", $owners);
+            }
             $this->pdo->commit();
-            return $result;
         } catch (\Throwable $e) {
             $this->rollbackIfActive();
             if ($e instanceof PDOException && ($e->errorInfo[1] ?? null) === 1062) {
                 throw new Fault('conflict', 409);
             }
             throw $e;
+        } finally {
+            $this->changed = [];
         }
+        // A notification failure cannot turn a committed operation into an ambiguous API error.
+        if ($owners && $this->postCommit) {
+            try { ($this->postCommit)($owners); }
+            catch (\Throwable) { error_log('Live change notification unavailable. Using periodic refresh.'); }
+        }
+        return $result;
+    }
+
+    public function changed(?string ...$owners): void
+    {
+        if (!$this->pdo->inTransaction()) throw new \LogicException('Mark changes inside the transaction');
+        foreach ($owners as $owner) if ($owner !== null) $this->changed[$owner] = true;
     }
 
     private function rollbackIfActive(): void
@@ -103,6 +127,7 @@ final class Database
     /** Context only ever includes identifiers, counts and enumerated actions. */
     public function audit(string $owner, string $event, ?string $subject = null, array $context = []): void
     {
+        $this->changed($owner);
         $this->execute(
             'INSERT INTO audit (owner_id, event, subject_id, context, occurred_at) VALUES (?, ?, ?, ?, ?)',
             [$owner, $event, $subject, Json::encode((object) $context), time()]

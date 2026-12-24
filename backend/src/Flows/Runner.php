@@ -70,6 +70,7 @@ final readonly class Runner
 
     private function log(array $run, string $event, ?int $seconds = null): void
     {
+        $this->db->changed($run['owner_id'], $run['sender_id']);
         $this->db->execute(
             'INSERT INTO flow_events (run_id, node_id, event, seconds, occurred_at) VALUES (?,?,?,?,?)',
             [$run['id'], $run['node_id'], $event, $seconds, time()]

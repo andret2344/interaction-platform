@@ -35,6 +35,7 @@ final readonly class Accounts
                 'INSERT INTO users (id, handle, display_name, locale, password_hash, created_at) VALUES (?,?,?,?,?,?)',
                 [$owner, $handle, $display, $locale, $password, time()]
             );
+            $this->db->execute('INSERT INTO activity_versions (owner_id) VALUES (?)', [$owner]);
             $this->db->audit($owner, 'registered');
             return $this->session($owner, 'Browser');
         });
@@ -275,6 +276,7 @@ final readonly class Accounts
             $this->db->lockUsers($actor->owner);
             $this->auth->current($actor);
             $this->life->stop('owner_id = ? OR sender_id = ?', [$actor->owner, $actor->owner], 'account_deleted');
+            $this->db->changed($actor->owner);
             $this->db->execute('DELETE FROM users WHERE id = ?', [$actor->owner]);
             return ['deleted' => true];
         });

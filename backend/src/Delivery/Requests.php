@@ -76,7 +76,7 @@ final readonly class Requests
              $requestKey, $kind, $resolved['randomized'], Json::encode($resolved['config']), $resolved['duration'],
              $deadline, $scope['expires_at'], $now, $now]
         );
-        $this->life->record($id, 'requested');
+        $this->life->record($id, 'requested', $owner, $senderId);
         return History::summary($this->row($id));
     }
 
