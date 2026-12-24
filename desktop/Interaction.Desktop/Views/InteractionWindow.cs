@@ -48,7 +48,7 @@ internal sealed class InteractionWindow : Window
     private string ConsentNote => _spec.Kind switch
     {
         "quiz" or "choice" => L("Your answer will be shared with the sender.", "Twój wybór zostanie przekazany nadawcy."),
-        "typing" => L("What you type stays on this device. Only completion is shared.", "Wpisany tekst zostaje tutaj. Udostępniasz tylko wynik ukończenia."),
+        "typing" => L("What you type stays on this device. Only completion is shared.", "Wpisany tekst zostaje tutaj. Nadawca widzi tylko, czy zadanie jest ukończone."),
         "click" => L("The sender will see the final click count.", "Nadawca zobaczy końcową liczbę kliknięć."),
         "points" => L($"You can review and accept +{_spec.Config.GetProperty("amount").GetInt32()} points.",
             $"Możesz sprawdzić i przyjąć +{_spec.Config.GetProperty("amount").GetInt32()} pkt."),
@@ -360,8 +360,10 @@ internal sealed class InteractionWindow : Window
 
     private async Task Report(object result)
     {
-        var completed = _invitation == null || (_host.Client != null && await _host.Client.CompleteAsync(_invitation.Request, result));
-        _host.Receipt(this, _spec.Kind, completed ? L("Completed", "Ukończono") : L("Unconfirmed", "Niepotwierdzone"));
+        var receiver = _host.Client;
+        var completed = _invitation == null || (receiver != null && await receiver.CompleteAsync(_invitation.Request, result));
+        if (_host.Client != receiver || _host.Exiting) return;
+        _host.Receipt(this, _spec.Kind, completed ? ReceiptStatus.Completed : ReceiptStatus.Unconfirmed);
     }
 
     public void Cancel()
@@ -369,14 +371,14 @@ internal sealed class InteractionWindow : Window
         if (_closed) return;
         CloseWindow();
         if (_invitation != null) _host.Client?.Dismiss(_invitation.Request, !_executing && !_accepting);
-        _host.Receipt(this, _spec.Kind, L("Dismissed", "Zamknięto"));
+        _host.Receipt(this, _spec.Kind, ReceiptStatus.Dismissed);
     }
 
     public void End()
     {
         if (_closed) return;
         CloseWindow();
-        _host.Receipt(this, _spec.Kind, L("Stopped", "Zatrzymano"));
+        _host.Receipt(this, _spec.Kind, ReceiptStatus.Stopped);
     }
 
     private void CloseWindow()

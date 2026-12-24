@@ -68,13 +68,76 @@ try {
 
     Add-Type -AssemblyName UIAutomationClient
     Add-Type -AssemblyName UIAutomationTypes
-    $root = [System.Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
-    $name = [System.Windows.Automation.AutomationElement]::NameProperty
-    $match = [System.Windows.Automation.PropertyCondition]::new($name, 'Exit application')
-    $exitButton = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $match)
-    if (!$exitButton) { throw 'The accessible Exit action was not found.' }
-    $exitButton.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-    if (!$app.WaitForExit(10000) -or $app.ExitCode -ne 0) { throw 'Explicit Exit failed.' }
+    function Find-InteractionControl([string] $Label, [System.Windows.Automation.ControlType] $Type) {
+        $app.Refresh()
+        if ($app.HasExited -or $app.MainWindowHandle -eq 0) { return }
+        $root = [System.Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
+        $condition = [System.Windows.Automation.AndCondition]::new(
+            [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $Label),
+            [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $Type))
+        $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+    }
+    function Invoke-InteractionButton([string] $Label) {
+        $type = [System.Windows.Automation.ControlType]::Button
+        Wait-InteractionState { Find-InteractionControl $Label $type } "Missing button $Label"
+        $button = Find-InteractionControl $Label $type
+        $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    }
+    function Set-InteractionOption([string] $Label, [bool] $Enabled) {
+        $type = [System.Windows.Automation.ControlType]::CheckBox
+        Wait-InteractionState { Find-InteractionControl $Label $type } "Missing setting $Label"
+        $toggle = (Find-InteractionControl $Label $type).GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
+        $wanted = if ($Enabled) { 'On' } else { 'Off' }
+        if ($toggle.Current.ToggleState.ToString() -eq $wanted) { throw "Unexpected initial state for $Label" }
+        $toggle.Toggle()
+        Wait-InteractionState { $toggle.Current.ToggleState.ToString() -eq $wanted } "Setting failed to change $Label"
+    }
+    function Exit-InteractionApp {
+        Invoke-InteractionButton 'Exit application'
+        if (!$app.WaitForExit(10000) -or $app.ExitCode -ne 0) { throw 'Explicit Exit failed.' }
+    }
+    function Get-InteractionPreference {
+        $path = Join-Path $profileFolder 'preferences.json'
+        if (Test-Path $path) { Get-Content -LiteralPath $path -Raw | ConvertFrom-Json }
+    }
+
+    # Use the packaged app's real accessibility surface on a disposable Windows runner.
+    Invoke-InteractionButton 'Emergency stop'
+    Wait-InteractionState { (Get-InteractionPreference).safety.paused } 'Offline Stop was not persisted.'
+    Invoke-InteractionButton 'Resume'
+    Wait-InteractionState { (Get-InteractionPreference).safety.paused -eq $false } 'Offline resume was not persisted.'
+    Invoke-InteractionButton 'Settings'
+    $startup = 'Launch when I sign in to Windows'
+    Set-InteractionOption $startup $true
+    Wait-InteractionState { (Get-InteractionStartup) -eq ('"' + $exe + '"') } 'Incorrect per-user startup target.'
+    Set-InteractionOption $startup $false
+    Wait-InteractionState { !(Get-InteractionStartup) } 'Startup remained enabled after opt-out.'
+    Write-Output 'Offline Stop, resume and opt-in per-user startup registration passed.'
+    if ($hasTray) {
+        $minimized = 'Start minimized in the tray'
+        $closing = 'Close to the tray instead of exiting'
+        Set-InteractionOption $minimized $true
+        Wait-InteractionState { (Get-InteractionPreference).startMinimized } 'Start minimized preference not saved.'
+        Exit-InteractionApp
+        $app = Start-Process -FilePath $exe -PassThru
+        if (!$app.WaitForInputIdle(12000)) { throw 'The packaged receiver did not start.' }
+        Start-Sleep -Milliseconds 1200
+        $app.Refresh()
+        if ($app.HasExited -or $app.MainWindowHandle -ne 0) { throw 'Start minimized did not hide the main window.' }
+        Restore-InteractionWindow
+        Invoke-InteractionButton 'Settings'
+        Set-InteractionOption $minimized $false
+        Set-InteractionOption $closing $false
+        Wait-InteractionState {
+            $settings = Get-InteractionPreference
+            $settings -and !$settings.startMinimized -and !$settings.closeToTray
+        } 'Close behavior was not saved.'
+        if (!$app.CloseMainWindow() -or !$app.WaitForExit(10000) -or $app.ExitCode -ne 0) { throw 'Close-to-exit failed.' }
+        $app = Start-Process -FilePath $exe -PassThru
+        Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -ne 0 } 'Dashboard did not return after disabling start minimized.'
+        Write-Output 'Start minimized, restoration, close-to-exit and normal relaunch passed.'
+    }
+    Exit-InteractionApp
     if (Get-InteractionStartup) { throw 'Auto-start was enabled without a choice.' }
 } finally {
     if ($app -and !$app.HasExited) { $app.Kill(); $app.WaitForExit() }

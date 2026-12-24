@@ -10,6 +10,7 @@ Install a current .NET 10 SDK and Python 3.11 or newer. From a PowerShell prompt
 dotnet restore desktop/Interaction.slnx --locked-mode
 dotnet build desktop/Interaction.slnx -c Release --no-restore
 dotnet test desktop/Interaction.Tests -c Release --no-build
+dotnet test desktop/Interaction.Windows.Tests -c Release --no-build
 python scripts/check-assets
 python scripts/package-windows.py
 ```
@@ -27,7 +28,7 @@ Expand-Archive -LiteralPath $zip -DestinationPath $destination
 Start-Process (Join-Path $destination 'Interaction.Desktop.exe')
 ```
 
-Keep the entire extracted folder together. Choose a new empty directory for an update. Exit before moving or replacing any files. The app can remember an enrolled credential through DPAPI for the current Windows user, bound to the exact server origin. The local profile also stores language, appearance, per-kind vetoes and safety flags. The default origin points to a local stack at `http://127.0.0.1:5173`. Enter a trusted HTTPS origin for remote use. Never paste an Open Link into the server address field.
+Keep the entire extracted folder together. Choose a new empty directory for an update. Exit before moving or replacing any files. The app can remember an enrolled credential through DPAPI for the current Windows user, bound to the exact server origin. Change **Remember on this PC** at enrollment or while connected in Settings. Without it, Exit discards the only local copy of the bearer. A later sign-in creates a new named enrollment. Review unused devices and their links before removing them in web Settings. Up to 20 unexpired devices can be enrolled. The local profile also stores language, appearance, per-kind vetoes and safety flags. The default origin points to a local stack at `http://127.0.0.1:5173`. Enter a trusted HTTPS origin for remote use. Never paste an Open Link into the server address field.
 
 ## Per-user installer
 
@@ -38,7 +39,7 @@ python scripts/package-windows.py --installer
 Get-FileHash .\artifacts\*-setup.exe -Algorithm SHA256
 ```
 
-Check the installer hash against a trusted value, then open the setup executable and choose English or Polish. It installs under the current user's local Programs folder and adds Start menu shortcuts. Automatic start remains off until the user chooses it in Settings. No signing step runs. The [package workflow](../.github/workflows/windows-package.yml) builds both formats and runs an installation smoke test on a fresh Windows runner. Its short-lived CI artifacts are for review. There is no release publishing step.
+Check the installer hash against a trusted value, then open the setup executable and choose English or Polish. It installs under the current user's local Programs folder and adds Start menu shortcuts. Automatic start remains off until the user chooses it in Settings. No signing step runs. The [package workflow](../.github/workflows/windows-package.yml) builds both formats and runs an installation smoke test on a fresh Windows runner. The smoke test drives the installed UI through Windows UI Automation, including offline safety and startup controls. The machine is discarded. Its short-lived CI artifacts are for review. There is no release publishing step.
 
 ## Use, stop and removal
 

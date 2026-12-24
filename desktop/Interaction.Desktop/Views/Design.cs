@@ -127,7 +127,12 @@ internal sealed class Design(Preferences prefs)
         return Stack(5, Text(title, 13, Ink, FontWeight.SemiBold), input);
     }
 
-    public CheckBox Check(string label, bool value) => new() { Content = label, IsChecked = value, Foreground = Ink };
+    public CheckBox Check(string label, bool value)
+    {
+        var checkbox = new CheckBox { Content = label, IsChecked = value, Foreground = Ink };
+        AutomationProperties.SetName(checkbox, label);
+        return checkbox;
+    }
 
     public static Image Logo(double size)
     {

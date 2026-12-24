@@ -120,6 +120,9 @@ jobs:
       - run: dotnet restore --locked-mode
       - run: dotnet build Interaction.slnx --no-restore -c Release
       - run: dotnet test Interaction.Tests --no-build -c Release
+      - name: Verify credential protection with Windows DPAPI
+        if: runner.os == 'Windows'
+        run: dotnet test Interaction.Windows.Tests --no-build -c Release
       - name: Verify the offline Playground with a private display and audio sink
         if: runner.os == 'Linux'
         working-directory: .

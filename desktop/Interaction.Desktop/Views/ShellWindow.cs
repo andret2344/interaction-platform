@@ -146,6 +146,7 @@ internal sealed partial class ShellWindow : Window
                 _host.Paused ? "primary" : "soft", _host.Paused ? "play" : "pause"),
             _ui.Button(L("Emergency stop", "Zatrzymaj wszystko"), _host.EmergencyStop, "stop", "stop"));
         if (_lastState != "" && (_page == "safety" || (_page == "home" && _host.Device != null) ||
+            (_page == "settings" && _host.Client?.Status == ConnectionStatus.Revoked) ||
             (_page == "permissions" && _lastPermissions != permissions))) FillBody();
         _lastPermissions = permissions;
         _lastState = key;
@@ -266,7 +267,16 @@ internal sealed partial class ShellWindow : Window
         foreach (var item in _host.Receipts)
         {
             var label = _host.Catalog.Interactions[item.Kind].Title.In(_prefs.Locale);
-            history.Children.Add(Columns("*,Auto,Auto", 12, _ui.Text(label), _ui.Note(item.Status), _ui.Note(item.Time.ToString("HH:mm"))));
+            var status = item.Status switch
+            {
+                ReceiptStatus.Completed => L("Completed", "Ukończono"),
+                ReceiptStatus.Dismissed => L("Dismissed", "Zamknięto"),
+                ReceiptStatus.Stopped => L("Stopped", "Zatrzymano"),
+                _ => L("Unconfirmed", "Niepotwierdzone"),
+            };
+            var source = item.Local ? L("Playground", "Plac zabaw") : L("Incoming", "Przychodzące");
+            history.Children.Add(Columns("*,Auto,Auto", 12, Stack(3, _ui.Text(label), _ui.Note(source)),
+                _ui.Note(status), _ui.Note(item.Time.ToString("HH:mm"))));
         }
         return Stack(16, hero, Columns("*,*", 16, permissions, sessions), _ui.Card(history));
     }

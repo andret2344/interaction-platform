@@ -157,7 +157,32 @@ internal sealed partial class ShellWindow
                         "Usuniemy dane połączenia, powiązane linki i historię urządzenia. Kontynuować?")),
                     Row(8, _ui.Button(L("Remove", "Usuń"), () => _host.Run(() => _host.Disconnect(true)), "danger"),
                         _ui.Button(L("Cancel", "Anuluj"), () => confirm.Content = null))), "stop");
-            result.Children.Add(_ui.Card(Stack(10, _ui.Title(_host.Device.Label, 17), _ui.Note(_prefs.Origin), remove, confirm)));
+            var device = Stack(10, _ui.Title(_host.Client?.Gate.ServerLabel ?? _host.Device.Label, 17), _ui.Note(_prefs.Origin));
+            if (Preferences.SupportsStartup && _host.Attached)
+            {
+                var remember = _ui.Check(L("Remember on this PC", "Zapamiętaj na tym komputerze"), _prefs.EncryptedDevice != null);
+                remember.IsCheckedChanged += (_, _) =>
+                {
+                    bool requested = remember.IsChecked == true;
+                    if (requested == (_prefs.EncryptedDevice != null)) return;
+                    try
+                    {
+                        _prefs.Remember(requested ? _host.Device : null);
+                        _host.Save();
+                    }
+                    catch (System.Security.Cryptography.CryptographicException)
+                    {
+                        remember.IsChecked = false;
+                        _host.Alert(L("Windows could not save the device credential.", "Windows nie zapisał danych połączenia."));
+                    }
+                };
+                device.Children.Add(remember);
+            }
+            device.Children.Add(_ui.Note(L("Without a saved sign-in, the next launch needs a new enrollment. Remove unused desktops in web Settings.",
+                "Bez zapisanego logowania następne uruchomienie wymaga nowej rejestracji. Usuń nieużywane komputery w ustawieniach w przeglądarce.")));
+            device.Children.Add(remove);
+            device.Children.Add(confirm);
+            result.Children.Add(_ui.Card(device));
         }
         return result;
     }

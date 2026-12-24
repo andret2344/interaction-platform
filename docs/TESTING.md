@@ -33,6 +33,8 @@ dotnet test desktop/Interaction.Tests --no-build
 
 The asset check verifies approved clip formats, peak levels and durations. Rebuilding the PWA and tray icons from the shared SVG must produce the tracked files. Composer may warn that no final project license has been chosen. Report a registry or tool error separately from a clean audit. The .NET command without `IP_TEST_ORIGIN` **skips** both live transport tests. See below to run them. To additionally validate the OpenAPI 3.1 file in an isolated Python environment with `openapi-spec-validator` installed, use `python3 -m openapi_spec_validator contracts/openapi.v1.json`.
 
+For real current-user DPAPI checks on Windows, run `dotnet test desktop/Interaction.Windows.Tests --no-build` after the solution build. These checks use the Windows preferences code directly with synthetic, in-memory enrollments and skip on other systems. They exercise origin binding, local permission reduction, opt-in and removal, malformed and expired data and protected storage. They do not read real user credentials.
+
 For browser tests install the Playwright browser with `cd web && npx playwright install chromium`, then return to the root. On Linux, an existing compatible Chromium or Chrome can be selected using `export PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="$(command -v chromium)"`. Use a non-root session with the browser's normal protections.
 
 ## Isolated services and a fast development loop
@@ -156,4 +158,4 @@ Use separate, fully patched x64 machines under a standard account. Include an el
 | Explicit Exit while receiving stops audio, closes active windows and ends the process. Verify network presence clears and no automatic restart occurs. | ☐ | ☐ |
 | Uninstall and verify the per-user files and startup entry are removed. Check portable removal separately. Revoke a retained device in web Settings. | ☐ | ☐ |
 
-The hosted Windows job tests setup, launch, close behavior, single-instance handoff, accessible Exit and uninstall on an ephemeral runner. When a taskbar exists it also exercises close-to-tray and minimize restoration. It cannot certify the full matrix above. Record each failure with a minimal synthetic reproduction and retest after fixes.
+The hosted Windows job tests setup, launch, close behavior, single-instance handoff, offline Stop and resume, optional startup registration and removal, accessible Exit and uninstall on an ephemeral runner. When a taskbar exists it also exercises close-to-tray, minimize restoration, start minimized and close-to-exit. Startup registration does not exercise a real sign-out and sign-in. It cannot certify the full matrix above. Record each failure with a minimal synthetic reproduction and retest after fixes.

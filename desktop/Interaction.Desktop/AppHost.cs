@@ -143,6 +143,8 @@ internal sealed class AppHost
     {
         InvalidDataException or System.Text.Json.JsonException => L("Unexpected server response. Verify the connection and settings before continuing.",
             "Nieoczekiwana odpowiedź serwera. Sprawdź połączenie i ustawienia przed kontynuowaniem."),
+        ServiceException { Code: "device_limit" } => L("You have 20 desktops. Remove an unused device in web Settings before connecting.",
+            "Masz już 20 komputerów. Przed połączeniem usuń nieużywany komputer w ustawieniach w przeglądarce."),
         ServiceException { Code: "device_changed" } => L("Desktop permissions changed. Review the current selection before saving.",
             "Zmieniono uprawnienia komputera. Sprawdź bieżący wybór przed zapisem."),
         ServiceException { Code: "safety_changed" or "safety_pending" } => L("Wait for the latest safety status, then review your choice.",
@@ -170,15 +172,14 @@ internal sealed class AppHost
             Prefs.Safety = Prefs.Safety.ForNewEnrollment();
             Prefs.Permissions = allowed;
             try { Prefs.Remember(remember ? device : null); }
-            catch (Exception)
-            {
-                Alert(L("Connected for this session only. Windows credential storage is unavailable.",
-                    "Połączono tylko na tę sesję. Magazyn poświadczeń Windows jest niedostępny."));
-            }
+            catch (System.Security.Cryptography.CryptographicException) { Prefs.Remember(null); }
             Save();
             Attach(api, device with { Permissions = allowed });
             api = null;
             Main.Navigate("home");
+            if (remember && Prefs.EncryptedDevice == null)
+                Alert(L("Connected for this session only. Windows credential storage is unavailable.",
+                    "Połączono tylko na tę sesję. Magazyn poświadczeń Windows jest niedostępny."));
         }
         finally
         {
@@ -189,6 +190,9 @@ internal sealed class AppHost
 
     private void Attach(DeviceApi api, Enrollment device)
     {
+        // Never carry private activity from Playground or a previous enrollment into another account.
+        _preview?.End();
+        Receipts.Clear();
         _api = api;
         Device = device;
         Client = new Receiver(api, device, Catalog, Prefs.Safety);
@@ -247,6 +251,8 @@ internal sealed class AppHost
         try
         {
             await Client.DisposeAsync();
+            _preview?.End();
+            Receipts.Clear();
             Client = null;
             Device = null;
             _api = null;
@@ -281,10 +287,11 @@ internal sealed class AppHost
         Update();
     }
 
-    public void Receipt(InteractionWindow window, string kind, string result)
+    public void Receipt(InteractionWindow window, string kind, ReceiptStatus result)
     {
-        if (_preview == window) _preview = null;
-        Receipts.Insert(0, new Receipt(kind, result, DateTimeOffset.Now));
+        bool local = _preview == window;
+        if (local) _preview = null;
+        Receipts.Insert(0, new Receipt(kind, result, local, DateTimeOffset.Now));
         if (Receipts.Count > 10) Receipts.RemoveAt(10);
         if (!Exiting) Update();
     }
@@ -303,6 +310,15 @@ internal sealed class AppHost
                 window.End();
             }
             else window.Refresh(current);
+        }
+        if (Client?.Status == ConnectionStatus.Revoked)
+        {
+            Receipts.Clear();
+            if (Prefs.EncryptedDevice != null)
+            {
+                Prefs.Remember(null);
+                Save();
+            }
         }
         foreach (var invite in active)
         {
