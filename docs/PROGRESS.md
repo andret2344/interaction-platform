@@ -320,3 +320,10 @@ Previous checkpoint `ba2f67f`.
 * Added explicit checkbox accessibility names. Extended the disposable Windows installer smoke test to invoke offline Stop and resume, configure and remove startup, start minimized, open the existing process and verify configured close-to-exit. Added a Windows test project for opt-in DPAPI protection, origin binding, malformed or expired data and clearing storage without real user credentials.
 * `dotnet restore --locked-mode` and both build targets passed. The new Windows-only project compiled and explicitly skipped all 3 cases on Linux. Web typecheck, actionlint and docs link checks passed. `./scripts/verify-tray --playground` passed all 13 plus all clip choices, cancellation, offline Stop and Exit. `./scripts/verify-tray` passed in 25.8 s. The previous Windows smoke run passed before these additions. Check hosted results for this revision before crediting these cases.
 * Next assess the layout at effective screen sizes typical of scaled laptops, exercise desktop enrollment boundaries, review the guest panel and complete regression, operator checks and release artifacts.
+
+## 39 · Check startup opt-out with an absent registry value
+
+Previous checkpoint `135a350`.
+
+* All five checks passed on 135a350 (51681185245), including 3 Windows DPAPI tests. The expanded Windows packaging job 51681185278 got past install, close, restore and minimize, then failed while checking for an absent InteractionPlatform value in an existing Run key. Windows PowerShell threw despite SilentlyContinue. Read the value with the .NET registry API and an explicit null default. The opt-out assertion remains in place.
+* Rerun the expanded smoke job on Windows to confirm the correction. In parallel, reproduce small work areas with a private Xvfb desktop at 800×500. The original 1080×732 window placed emergency controls and Exit outside the work area. Fit it and check both languages, Settings and Playground before shipping.

@@ -11,9 +11,12 @@ if ((Get-FileHash $setup -Algorithm SHA256).Hash -ne ((Get-Content "$setup.sha25
 }
 $folder = Join-Path $env:RUNNER_TEMP ('interaction-smoke-' + [guid]::NewGuid().ToString('N'))
 $profileFolder = Join-Path $env:LOCALAPPDATA 'InteractionPlatform'
-$startupKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 function Get-InteractionStartup {
-    Get-ItemPropertyValue -Path $startupKey -Name InteractionPlatform -ErrorAction SilentlyContinue
+    # After opt-out the key may exist with no matching value. Windows PowerShell can throw for that case.
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\Run')
+    if ($key) {
+        try { $key.GetValue('InteractionPlatform', $null) } finally { $key.Dispose() }
+    }
 }
 if ((Test-Path $profileFolder) -or (Get-InteractionStartup) -or
     (Get-Process 'Interaction.Desktop' -ErrorAction SilentlyContinue)) {
