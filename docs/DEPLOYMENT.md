@@ -22,6 +22,12 @@ The API, migration and WebSocket services share the local `interaction-platform-
 * Rebuild after changing source. Stop with `docker compose down`. Preserve the volume and the matching `.env`. Replacing the file alone will not rotate MySQL users. Back up the database before changing it. Avoid volume removal when keeping any data.
 * Use `docker compose exec -T api php bin/prune.php --dry-run` to inspect aggregate cleanup counts. No cleanup schedule is installed in development.
 
+## Optional synthetic members
+
+From a personal checkout with Python 3.11+ and the local stack running, use `python3 scripts/demo.py --create`. The script makes two ordinary synthetic accounts through the loopback API, links them as friends, creates a private group and seeds two flows and voluntary rewards for Sam. It never grants access to a device. No desktop or link is created. The two registrations count toward the usual per-IP quota.
+
+Open the ignored `.runtime/demo-accounts.json` in a private editor. It holds generated credentials. Use separate browser profiles for the two members. Do not copy the file to CI logs, tickets or a shared drive. Keep this checkout private, particularly on systems that inherit directory ACLs. Use `python3 scripts/demo.py --remove` on the same local stack to sign in as each generated member and delete their accounts and associated data. This also cleans up a partial setup. Avoid storing anything you want to keep on these accounts. The command cannot delete a user whose generated sign-in has stopped working.
+
 ## Conventional Debian deployment
 
 The templates in [infra/debian](../infra/debian) target Debian 13, systemd, nginx, PHP 8.4 CLI and FPM, Oracle MySQL 8.4 LTS and Redis 7 or newer. Use security-patched versions. Do not substitute Debian's default MariaDB packages without a compatibility review. Enable time synchronization, keep clocks within five seconds and allow inbound HTTPS only, plus the required restricted administration and certificate-validation paths. The PHP worker listens on loopback. Never expose its port, FPM socket, MySQL or Redis to the Internet.
@@ -75,7 +81,7 @@ revision=$(tar -xOf "$bundle" REVISION)
 printf '%s\n' "$revision" | grep -Eq '^[0-9a-f]{40}$' || exit 1
 release="$base/releases/$revision"
 mkdir -m 0755 "$release"
-tar --no-same-owner -xzf "$bundle" -C "$release"
+tar --no-same-owner --same-permissions -xzf "$bundle" -C "$release"
 cd "$release/infra/debian"
 install -m 0644 interaction-*.service interaction-prune.timer /etc/systemd/system/
 install -m 0644 php-fpm.conf /etc/interaction-platform/
