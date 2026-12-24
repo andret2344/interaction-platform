@@ -94,3 +94,37 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends dbus-x11 xfwm4 xfce4-panel xvfb xauth xdotool imagemagick tesseract-ocr tesseract-ocr-eng pulseaudio pulseaudio-utils
           IP_BUILD_CONFIGURATION=Release ./scripts/verify-tray --playground
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Build and start the complete development stack
+        run: |
+          ./scripts/init-env
+          docker compose build migrate web
+          docker compose up -d --wait --wait-timeout 180
+          curl -fsS http://127.0.0.1:5173/api/v1/health
+          docker compose exec -T api php bin/prune.php --dry-run
+      - name: Check PWA and guest access through nginx
+        working-directory: web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          IP_TEST_PWA=1 npm run test:e2e -- e2e/guest.spec.ts e2e/offline.spec.ts
+      - name: Check real desktop transport and browser-to-tray acceptance
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends dbus-x11 xfwm4 xfce4-panel xvfb xauth xdotool imagemagick tesseract-ocr tesseract-ocr-eng
+          dotnet restore desktop/Interaction.slnx --locked-mode
+          dotnet build desktop/Interaction.Desktop --no-restore -f net10.0
+          IP_TEST_ORIGIN=http://127.0.0.1:5173 dotnet test desktop/Interaction.Tests --no-restore
+          ./scripts/verify-tray
+      - if: always()
+        run: docker compose down

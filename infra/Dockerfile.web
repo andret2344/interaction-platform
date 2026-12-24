@@ -1,8 +1,11 @@
 FROM node:24-alpine AS build
 WORKDIR /app/web
-COPY web/package*.json ./
-RUN npm ci
-COPY web/ ./
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-fund --no-audit
+COPY web/src/ ./src/
+COPY web/public/ ./public/
+COPY web/scripts/ ./scripts/
+COPY web/index.html web/tsconfig.json web/vite.config.ts ./
 COPY contracts/ /app/contracts/
 RUN npm run build
 FROM nginx:alpine

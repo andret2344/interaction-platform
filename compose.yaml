@@ -1,10 +1,10 @@
 name: interaction-platform
 
 x-php: &php
-  build:
-    context: .
-    dockerfile: infra/Dockerfile.api
+  image: interaction-platform-service:dev
+  pull_policy: never
   environment:
+    PHP_CLI_SERVER_WORKERS: '4'
     APP_ENV: dev
     APP_ORIGIN: ${APP_ORIGIN:?run scripts/init-env}
     MYSQL_USER: ${MYSQL_USER}
@@ -41,12 +41,20 @@ services:
       retries: 15
   migrate:
     <<: *php
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.api
     command: ["php", "bin/migrate.php"]
     depends_on:
       db: { condition: service_healthy }
   api:
     <<: *php
     command: ["php", "-d", "display_errors=0", "-S", "0.0.0.0:8789", "public/index.php"]
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8789/api/v1/health') === false ? 1 : 0);"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
     depends_on: &ready
       migrate: { condition: service_completed_successfully }
       cache: { condition: service_healthy }
@@ -55,11 +63,23 @@ services:
     command: ["php", "bin/realtime.php", "start"]
     depends_on: *ready
     restart: on-failure
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@fsockopen('127.0.0.1',8790) ? 0 : 1);"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
   web:
     build:
       context: .
       dockerfile: infra/Dockerfile.web
-    depends_on: [api, realtime]
+    depends_on:
+      api: { condition: service_healthy }
+      realtime: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/api/v1/health"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
     ports: ["127.0.0.1:5173:80"]
 volumes:
   mysql-data: {}
