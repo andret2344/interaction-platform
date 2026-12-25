@@ -14,9 +14,9 @@ import subprocess as sp
 import sys
 import tempfile
 from time import monotonic, sleep
+from urllib.parse import urlsplit
 
-root = Path(__file__).resolve().parents[1]
-debian = root / 'infra/debian'
+checkout = Path(__file__).resolve().parents[1]
 nginx_files = Path(os.getenv('IP_NGINX_FILES', '/etc/nginx'))
 required = ('php-fpm8.4', 'php8.4', 'nginx', 'systemd-analyze')
 binaries = {name: shutil.which(name, path=os.environ['PATH'] + ':/usr/sbin') for name in required}
@@ -27,7 +27,7 @@ def require(condition, reason):
         raise SystemExit(reason)
 
 
-def check_templates(tmp):
+def check_templates(tmp, env):
     # The per-user verifier parses the original units without requiring a booted
     # system manager. Map executable paths for unpacked Debian packages.
     units = []
@@ -40,7 +40,7 @@ def check_templates(tmp):
         units.append(target)
     require(len(units) == 5, 'Expected four service units and a timer')
     sp.run([binaries['systemd-analyze'], '--user', '--generators=no', 'verify', *units],
-           check=True, env={**os.environ, 'XDG_RUNTIME_DIR': str(tmp)})
+           check=True, env={**env, 'XDG_RUNTIME_DIR': str(tmp)})
 
 
 def local_site(tmp):
@@ -146,7 +146,23 @@ def verify(nginx, fpm):
 
 
 require(os.getuid() != 0, 'Run as an ordinary user')
-require(len(sys.argv) == 1 or (len(sys.argv) > 2 and sys.argv[1] == '--'), 'Usage: scripts/verify-debian [-- command ...]')
+usage = 'Usage: scripts/verify-debian [--release directory] [-- command ...]'
+args = sys.argv[1:]
+root = checkout
+if args[:1] == ['--release']:
+    require(len(args) >= 2 and args[1] != '--', usage)
+    root = Path(args[1]).resolve()
+    args = args[2:]
+    require((root / 'REVISION').is_file(), 'Use a trusted, extracted service bundle')
+    revision = (root / 'REVISION').read_text(encoding='ascii').strip()
+    require(re.fullmatch(r'[0-9a-f]{40}', revision), 'Invalid release revision')
+    installed = root / 'backend/vendor/composer/installed.json'
+    require(installed.is_file() and (root / 'backend/vendor/autoload.php').is_file()
+            and json.loads(installed.read_text()).get('dev') is False,
+            'Missing production-only Composer installation')
+    print(f'Testing extracted service at {revision}', flush=True)
+require(not args or (len(args) > 1 and args[0] == '--'), usage)
+debian = root / 'infra/debian'
 require(all(binaries.values()), 'Install Debian 13 nginx, php8.4-cli, php8.4-fpm and systemd-analyze')
 require((root / 'web/dist/sw.js').is_file(), 'Build the web app first')
 require(os.getenv('APP_ENV') in ('dev', 'test') and os.getenv('APP_ORIGIN') == 'http://127.0.0.1:5173',
@@ -154,6 +170,12 @@ require(os.getenv('APP_ENV') in ('dev', 'test') and os.getenv('APP_ORIGIN') == '
 require(os.getenv('MYSQL_HOST') in ('localhost', '127.0.0.1'), 'A local MySQL instance is required')
 require(all(os.getenv(k) for k in ['MYSQL_DATABASE', 'MYSQL_USER', 'MYSQL_PASSWORD', 'REDIS_URL']),
         'Missing local database or Redis configuration')
+try:
+    redis = urlsplit(os.environ['REDIS_URL'])
+    require(redis.scheme in ('redis', 'tcp') and redis.hostname in ('localhost', '127.0.0.1'),
+            'A local Redis instance is required')
+except ValueError:
+    raise SystemExit('Invalid local Redis URL') from None
 with socket.socket() as port:
     port.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     port.bind(('127.0.0.1', 5173))
@@ -161,13 +183,14 @@ with socket.socket() as port:
 with tempfile.TemporaryDirectory(prefix='ip-fpm-') as name:
     temp = Path(name)
     require(re.fullmatch(r'[/\w.-]+', str(root) + str(temp) + str(nginx_files)), 'Use simple Unix paths for this check')
-    check_templates(temp)
+    stripped = ('MYSQL_ROOT_PASSWORD', 'MYSQL_PASSWORD', 'REDIS_URL', 'CREDENTIALS_DIRECTORY')
+    env = {k: v for k, v in os.environ.items() if k not in stripped}
+    check_templates(temp, env)
     local_site(temp)
     creds = temp / 'credentials'
     creds.mkdir(mode=0o700)
     for key, file in [('MYSQL_PASSWORD', 'mysql-password'), ('REDIS_URL', 'redis-url')]:
         (creds / file).write_text(os.environ[key] + '\n')
-    env = {k: v for k, v in os.environ.items() if k not in ('MYSQL_ROOT_PASSWORD', 'MYSQL_PASSWORD', 'REDIS_URL')}
     with process([binaries['php-fpm8.4'], '-F', '-y', temp / 'fpm.conf'],
                  {**env, 'CREDENTIALS_DIRECTORY': str(creds)}) as fpm:
         end = monotonic() + 5
@@ -176,5 +199,7 @@ with tempfile.TemporaryDirectory(prefix='ip-fpm-') as name:
             sleep(.05)
         with process([binaries['nginx'], '-e', 'stderr', '-p', temp, '-c', temp / 'nginx.conf'], env) as nginx:
             verify(nginx, fpm)
-            if len(sys.argv) > 2:
-                raise SystemExit(sp.run(sys.argv[2:], env=env, cwd=root).returncode)
+            if args:
+                # The review checkout owns the test dependencies. Only the server
+                # binaries, PHP dependencies and web assets come from a release.
+                raise SystemExit(sp.run(args[1:], env=env, cwd=checkout).returncode)

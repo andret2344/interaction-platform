@@ -114,6 +114,33 @@ Stop foreground processes with Ctrl+C. To stop the QA data services, use `docker
 
 Axe checks complement keyboard and assistive-technology testing. They do not establish accessibility conformance.
 
+## Check a packaged service on Debian
+
+Use `--release` to exercise a trusted, extracted [service bundle](DEPLOYMENT.md#1-build-on-a-trusted-linux-machine) instead of the checkout. The harness requires a revision marker and production-only Composer dependencies. It runs nginx and FPM with the release's templates, PHP code and static assets. Only the test commands after `--` run from the checkout. Use the same commit for both and install the browser dependencies there.
+
+On a private Debian 13 test machine, provision fresh loopback MySQL and Redis instances with the [separate grants and Redis ACL](DEPLOYMENT.md#2-prepare-the-machine). Stop all other listeners on 5173 and other gateways for that database. Load `APP_ENV=test`, `APP_ORIGIN=http://127.0.0.1:5173`, `SOCKET_LISTEN=127.0.0.1:8790`, the local MySQL host, port and database, and the authenticated `REDIS_URL`. Keep `release` set to the absolute path of the verified extraction in each terminal. Keep secrets out of shell history. Use the migration login for these two commands only.
+
+```sh
+php "$release/backend/bin/migrate.php"
+php "$release/backend/bin/migrate.php"
+```
+
+Switch `MYSQL_USER` and `MYSQL_PASSWORD` to the application user with only SELECT, INSERT, UPDATE and DELETE. Check the cleanup dry run and start one gateway in the foreground with a temporary writable directory.
+
+```sh
+php "$release/backend/bin/prune.php" --dry-run
+export RUNTIME_DIRECTORY="$(mktemp -d)"
+php "$release/backend/bin/realtime.php" start
+```
+
+From the checkout in a second terminal with the same application credentials and local test settings, run the following. The FPM pool receives temporary credential files. The browser test command does not inherit the database password or Redis URL. This combination uses the full eight-registration allowance.
+
+```sh
+./scripts/verify-debian --release "$release" -- bash -ec 'cd web && IP_TEST_PWA=1 npm run test:e2e'
+```
+
+Stop the gateway with Ctrl+C. Discard its test directory and the disposable data using your normal environment cleanup process. The harness makes no changes to system units. It does not exercise public TLS, a booted systemd host or production backups.
+
 ## Live guest and tray acceptance
 
 The Linux harness needs a Debug build of `desktop/Interaction.Desktop` for `net10.0`, the installed web dependencies and a working browser. Set `IP_BUILD_CONFIGURATION=Release` when testing a Release build. Use Xvfb, xauth, xdotool, xfwm4, xfce4-panel with a StatusNotifier plugin, dbus-x11, gdbus, ImageMagick, Tesseract with English data and the normal Linux Avalonia runtime libraries. Offline playback also needs PulseAudio, pactl and libpulse-simple. [CI](../.github/workflows/ci.yml) records the package list for a hosted Ubuntu runner.
