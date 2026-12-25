@@ -3,60 +3,17 @@ import { randomBytes } from 'node:crypto'
 import { test } from 'node:test'
 import { request as upgrade } from 'node:http'
 import { setTimeout as delay } from 'node:timers/promises'
+import { localClient, until } from './local-client.mjs'
 
 const http = process.env.TEST_API ?? 'http://127.0.0.1:8789/api/v1'
 const ws = process.env.TEST_WS ?? 'ws://127.0.0.1:8790/ws'
+const { request, connect } = localClient(http, ws)
 const id = () => randomBytes(16).toString('hex')
 const password = id()
 const handle = 'live_' + id().slice(0, 12)
 const message = () => ({
   requestId: id(), kind: 'message', config: { text: 'Hello from a guest' }, duration: 20,
 })
-
-async function request(method, path, body, token, expected = 200) {
-  const headers = { 'X-Interaction-Client': '1', 'Content-Type': 'application/json' }
-  if (token?.startsWith('ip_session=')) headers.Cookie = token
-  else if (token) headers.Authorization = 'Bearer ' + token
-  const res = await fetch(http + path, {
-    method, headers, body: body && JSON.stringify(body), signal: AbortSignal.timeout(6000),
-  })
-  const json = await res.json()
-  if (expected !== null) assert.equal(res.status, expected, method + ' ' + path + ' ' + (json.error ?? ''))
-  return { ...json, code: res.status, cookie: res.headers.get('set-cookie')?.split(';')[0] }
-}
-
-async function until(get, predicate, description) {
-  const deadline = Date.now() + 8500
-  do {
-    const current = await get()
-    if (current && predicate(current)) return current
-    await delay(50)
-  } while (Date.now() < deadline)
-  throw new Error('Timed out waiting for ' + description)
-}
-
-async function connect(token, rawTicket = null) {
-  const ticket = rawTicket ?? (await request('POST', '/socket/ticket', {}, token)).ticket
-  const socket = new WebSocket(ws)
-  let current
-  let seq = 0
-  socket.onopen = () => socket.send(JSON.stringify({ v: 1, type: 'auth', ticket }))
-  socket.onmessage = ({ data }) => {
-    const frame = JSON.parse(data)
-    assert.equal(frame.v, 1)
-    if (frame.type === 'error') {
-      current = frame
-    } else {
-      assert.equal(frame.type, 'state')
-      assert.equal(frame.seq, ++seq)
-      current = frame.data
-      if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ v: 1, type: 'ack', seq }))
-    }
-  }
-  const wait = (predicate, description) => until(() => current, predicate, description)
-  const first = await wait(() => true, 'first socket frame')
-  return { first, wait, ticket, socket }
-}
 
 // Exercise the actual upgrade boundary. No ticket, cookie or capability ever goes in the URL.
 function handshake(path, origin) {

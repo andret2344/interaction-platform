@@ -51,6 +51,7 @@ The following host commands assume a root shell, except for application services
 ```sh
 apt-get update
 apt-get install --no-install-recommends nginx php8.4-cli php8.4-fpm php8.4-mysql php8.4-mbstring php8.4-xml php8.4-opcache redis-server ca-certificates
+php-fpm8.4 -i | grep -E '^Opcode Caching => Up and Running$'
 php8.4 -r 'foreach (["pdo_mysql","mbstring","pcntl","posix"] as $e) if (!extension_loaded($e)) exit(1); exit(defined("PASSWORD_ARGON2ID") ? 0 : 1);'
 useradd --system --user-group --no-create-home --shell /usr/sbin/nologin interaction
 useradd --system --user-group --no-create-home --shell /usr/sbin/nologin interaction-migrate
@@ -58,7 +59,11 @@ install -d -o root -g root -m 0755 /srv/interaction-platform/releases
 install -d -o root -g root -m 0700 /etc/interaction-platform
 ```
 
-Allocate memory for PHP-FPM concurrency and the database. Each concurrent password operation uses 64 MiB in Argon2id alone. The sample pool has at most six workers. Size it from actual latency and memory measurements. A single gateway admits up to 250 total connections and 24 pending handshakes. Those limits bound admission and do not establish throughput. Keep one gateway per database. Starting another retires the first gateway's live generations.
+Allocate memory for PHP-FPM concurrency and the database. Each concurrent password operation uses 64 MiB in Argon2id alone. The sample pool has at most six workers. Size it from actual latency and memory measurements. Confirm that OPcache is running in FPM itself. It caches PHP bytecode independently of the browser and the CLI.
+
+The [local concurrency check](TESTING.md#live-suites) exercises foreground Stop during overlapping reads. Monitor the FPM listen queue, warnings about the worker limit, process memory, DB connections, Redis latency and socket cut-off time together. A single busy interval can be a transient burst. Sustained queues or delays on withdrawal require lower admission or more tested capacity. Reserve memory for simultaneous Argon2id work, the database, gateway and OS before increasing the worker count. Avoid response caching on private routes.
+
+A single gateway admits up to 250 total connections and 24 pending handshakes. Those limits bound admission and do not establish throughput. Keep one gateway per database. Starting another retires the first gateway's live generations.
 
 Create the database with `utf8mb4`. Provision two distinct MySQL users restricted to the application host, with separate generated passwords using your secret manager. Avoid passwords in shell history or SQL logs. For users already provisioned at `127.0.0.1`, the grants for these migrations are as follows.
 
