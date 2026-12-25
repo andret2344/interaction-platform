@@ -4,6 +4,14 @@ import { preferences } from './storage'
 import type { Accent, Locale, RequestSummary } from './models'
 
 export const brand = 'Interaction Platform'
+// Use public section names only. Browser history and tab previews may persist them.
+export function usePageTitle(section: () => string | undefined) {
+  watchEffect(() => {
+    const title = section()
+    document.title = title ? title + ' · ' + brand : brand
+  })
+}
+
 const chosen = preferences.get('ip.language')
 export const language = ref<Locale>(chosen === 'pl' || (!chosen && navigator.language.startsWith('pl')) ? 'pl' : 'en')
 export const dark = ref(preferences.get('ip.theme') === 'dark')

@@ -15,6 +15,14 @@ test('production PWA caches a public shell only and never queues private work', 
   expect(paths.every(p => p.startsWith('/assets/') || /^\/(?:index\.html|third-party-notices\.txt|icon-\d+\.png|manifest\.webmanifest|moments\.svg|mark\.svg)$/.test(p))).toBe(true)
   expect(paths).toContain('/third-party-notices.txt')
   await context.setOffline(true)
+  // Exercise all bundled writing systems, including the smallest font subset.
+  const subsets = await page.evaluate(async () => {
+    const faces = Array.from(document.fonts).filter(face => face.family.includes('Manrope'))
+    await Promise.all(faces.map(face => face.load()))
+    return faces.length
+  })
+  expect(subsets).toBeGreaterThan(0)
+  expect(paths.filter(path => path.endsWith('.woff2')).length).toBeGreaterThanOrEqual(subsets)
   const notices = await page.evaluate(async () => {
     const response = await fetch('/third-party-notices.txt')
     return response.ok && (await response.text())

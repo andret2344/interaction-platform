@@ -42,10 +42,12 @@ html[data-theme=dark] .auth-aside .brand,html[data-theme=dark] .auth-poster p { 
 .member-header { position:sticky; top:0; z-index:4; background:var(--surface); border-bottom:1px solid var(--line) }
 .topbar { display:flex; align-items:center; padding:0 clamp(23px,3.3vw,56px); min-height:85px; gap:12px }
 .member-header .stop-feedback { padding-inline:clamp(16px,3.3vw,56px) }
+.page-info { flex:1; min-width:0; display:flex; align-items:center; gap:12px }
 .page-title { letter-spacing:-.035em; font-weight:800; font-size:21px; margin-right:auto }
 .pause-button,.stop-button { padding:9px 13px; font-size:13px }
 .presence { display:inline-flex; align-items:center; gap:8px; font-size:13px; font-weight:650; color:var(--muted); margin-right:12px }
 .presence.is-connected { color:var(--good) }
+.presence.is-waiting { color:var(--warn) }
 .menu-toggle,.stop-short { display:none }
 .compact-stop { padding:9px 11px; gap:6px; min-height:39px }
 .compact-stop .stop-long { display:none }
@@ -58,6 +60,10 @@ html[data-theme=dark] .auth-aside .brand,html[data-theme=dark] .auth-poster p { 
 .skip { position:fixed; top:-90px; z-index:12; left:16px; background: var(--surface); padding:12px }
 .skip:focus { top:10px }
 .content { max-width:1430px; margin:auto; padding:clamp(28px,3vw,46px) clamp(23px,3.3vw,56px) 65px; outline:0 }
+/* Keep keyboard targets below the sticky safety controls, including on reverse Tab. */
+html:has(.member-header) { scroll-padding-top:104px }
+html:has(.member-header .stop-feedback) { scroll-padding-top:160px }
+.content:focus-visible { box-shadow:inset 0 3px var(--accent) }
 .safety-banner { margin-bottom:22px; font-size:14px }
 .safety-banner a { color:inherit; text-decoration:underline }
 @media (min-width:1600px) {
@@ -68,8 +74,9 @@ html[data-theme=dark] .auth-aside .brand,html[data-theme=dark] .auth-poster p { 
 @media (max-width:1120px) {
   .workspace { --rail:215px }
   .sidebar { padding:22px 14px }
-  .presence { margin-right:0 }
-  .presence:not(.is-connected) span { display:none }
+  .page-info { flex-direction:column; align-items:flex-start; gap:0; line-height:1.28 }
+  .presence { margin-right:0; font-size:12px; min-height:24px; gap:6px; max-width:100% }
+  .presence svg { height:15px; width:15px }
   .nav-item { padding:12px 10px; gap:11px }
 }
 @media (max-width:930px) {
@@ -94,9 +101,12 @@ html[data-theme=dark] .auth-aside .brand,html[data-theme=dark] .auth-poster p { 
   .auth-foot { font-size:12px }
 }
 @media (max-width:660px) {
-  .topbar { padding:0 12px; min-height:64px; gap:5px }
-  .page-title { font-size:17px }
-  .presence,.pause-button span,.stop-long { display:none }
+  .topbar { padding:7px 12px; min-height:64px; gap:5px }
+  .page-title { font-size:clamp(14px,4.6vw,17px) }
+  .presence { font-size:11.5px }
+  .presence svg { display:none }
+  .presence::before { content:''; flex:none; width:7px; height:7px; border-radius:50%; background:currentColor }
+  .pause-button span,.stop-long { display:none }
   .stop-short { display:inline }
   .stop-button,.pause-button { padding:9px; gap:6px; min-height:39px }
   .content { padding:22px 16px 58px }

@@ -2,7 +2,7 @@
 import { computed, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { Clock, Link2, LockKeyhole, LogOut, MonitorOff, ShieldCheck, ShieldOff } from '@lucide/vue'
 import { api, ApiError, live, useClock, useTask } from '../api'
-import { count, t, errorText } from '../localization'
+import { count, t, errorText, usePageTitle } from '../localization'
 import { isLive, newId, type GuestPanel, type Interaction } from '../models'
 import { guestSession, keepGuestSession, takeSecret } from '../guestSecret'
 import Preferences from '../components/Preferences.vue'
@@ -12,8 +12,25 @@ import RequestList from '../components/RequestList.vue'
 
 type Stage = 'loading' | 'pin' | 'session' | 'closed' | 'retry'
 const stage = ref<Stage>('loading')
+const heading = ref<HTMLHeadingElement>()
+const pinField = ref<HTMLInputElement>()
+const title = computed(() => ({
+  loading: t('Open Link', 'Otwarty link'),
+  pin: t('Enter the link PIN', 'Wpisz PIN do linku'),
+  session: t('Guest panel', 'Panel gościa'),
+  closed: t('Session closed', 'Sesja zamknięta'),
+  retry: t('Access unavailable', 'Brak dostępu'),
+})[stage.value])
+usePageTitle(() => title.value)
+watch(stage, () => {
+  // Restore a reading position when the previous form or panel disappeared.
+  if (document.activeElement === document.body) heading.value?.focus()
+}, { flush: 'post' })
 const panel = shallowRef<GuestPanel>()
 const reasonCode = ref('')
+watch(reasonCode, reason => {
+  if (reason === 'invalid_pin') pinField.value?.focus()
+}, { flush: 'post' })
 const statusText = computed(() => {
   switch (reasonCode.value) {
     case '': return ''
@@ -161,18 +178,19 @@ onBeforeUnmount(() => {
     <section v-if="stage === 'loading'" class="panel gate-card" role="status"><span class="spinner"></span>{{ t('Checking access…', 'Sprawdzanie dostępu…') }}</section>
     <form v-else-if="stage === 'pin'" class="panel gate-card form-stack" @submit.prevent="join">
       <span class="tile-icon"><LockKeyhole /></span>
-      <h1>{{ t('Enter the link PIN', 'Wpisz PIN do linku') }}</h1>
+      <h1>{{ title }}</h1>
       <p>{{ t('Use the PIN provided by the person who shared this link. You don’t need an account.', 'Użyj PIN-u od osoby, która udostępniła link. Nie potrzebujesz konta.') }}</p>
       <label class="field">PIN
-        <input v-model="pin" type="password" inputmode="numeric" pattern="[0-9]{4,10}" minlength="4" maxlength="10" autocomplete="one-time-code" autofocus required />
+        <input ref="pinField" v-model="pin" type="password" inputmode="numeric"
+          :aria-invalid="!!statusText" :aria-describedby="statusText ? 'pin-error' : undefined" pattern="[0-9]{4,10}" minlength="4" maxlength="10" autocomplete="one-time-code" autofocus required />
       </label>
-      <p v-if="statusText" class="error" role="alert">{{ statusText }}</p>
+      <p v-if="statusText" id="pin-error" class="error" role="alert">{{ statusText }}</p>
       <button class="primary large" :disabled="busy">{{ t('Open guest panel', 'Otwórz panel gościa') }}</button>
     </form>
     <section v-else class="panel gate-card form-stack" role="status">
       <span class="tile-icon"><ShieldOff /></span>
-      <h1>{{ stage === 'closed' ? t('Session closed', 'Sesja zamknięta') : t('Access unavailable', 'Brak dostępu') }}</h1>
-      <p>{{ statusText }}</p>
+      <h1 ref="heading" tabindex="-1" aria-describedby="guest-reason">{{ title }}</h1>
+      <p id="guest-reason">{{ statusText }}</p>
       <button v-if="stage === 'retry'" class="primary" :disabled="busy" @click="join">{{ t('Try again', 'Spróbuj ponownie') }}</button>
     </section>
   </main>
@@ -180,12 +198,12 @@ onBeforeUnmount(() => {
     <div class="section-top">
       <div>
         <div class="eyebrow"><Link2 />{{ t('Open Link', 'Otwarty link') }}</div>
-        <h1>{{ t('Guest panel', 'Panel gościa') }}</h1>
+        <h1 ref="heading" tabindex="-1">{{ title }}</h1>
       </div>
       <button class="outline" @click="leave"><LogOut />{{ t('Leave session', 'Opuść sesję') }}</button>
     </div>
     <div class="guest-status panel">
-      <span class="badge" :class="{ ok: connected && panel.online }">
+      <span class="badge" role="status" :class="{ ok: connected && panel.online }">
         <span class="dot"></span>
         {{ !connected ? t('Connecting…', 'Łączenie…') : panel.online ? t('Desktop online', 'Komputer online') : t('Desktop offline', 'Komputer offline') }}
       </span>

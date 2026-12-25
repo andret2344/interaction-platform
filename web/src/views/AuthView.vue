@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { AtSign, ArrowRight, Eye, EyeOff, LockKeyhole, ShieldCheck, UserRound } from '@lucide/vue'
 import { api, ApiError, message } from '../api'
 import { session } from '../state'
-import { language, t } from '../localization'
+import { language, t, usePageTitle } from '../localization'
 import { destination } from '../router'
 import Brand from '../components/Brand.vue'
 import Preferences from '../components/Preferences.vue'
@@ -12,6 +12,8 @@ import Preferences from '../components/Preferences.vue'
 const route = useRoute()
 const router = useRouter()
 const register = computed(() => route.path === '/register')
+const heading = ref<HTMLHeadingElement>()
+usePageTitle(() => register.value ? t('Create an account', 'Utwórz konto') : t('Sign in', 'Zaloguj się'))
 const handle = ref('')
 const displayName = ref('')
 const password = ref('')
@@ -19,6 +21,7 @@ const reveal = ref(false)
 const busy = ref(false)
 const error = ref('')
 watch(register, () => { error.value = ''; password.value = ''; reveal.value = false })
+watch(register, () => heading.value?.focus({ preventScroll: true }), { flush: 'post' })
 
 async function submit() {
   if (busy.value) return
@@ -54,7 +57,7 @@ async function submit() {
     <div class="auth-main">
       <div class="auth-top"><Brand /><Preferences /></div>
       <section aria-labelledby="access-title" class="auth-form">
-        <h2 id="access-title">{{ register ? t('Create an account', 'Utwórz konto') : t('Welcome back', 'Witaj ponownie') }}</h2>
+        <h2 id="access-title" ref="heading" tabindex="-1">{{ register ? t('Create an account', 'Utwórz konto') : t('Welcome back', 'Witaj ponownie') }}</h2>
         <p class="lead">{{ register ? t('Choose a name people can find you by.', 'Wybierz nazwę, po której inni Cię znajdą.') : t('Sign in to your interaction space.', 'Zaloguj się do swojej przestrzeni.') }}</p>
         <form @submit.prevent="submit">
           <label v-if="register" class="field">

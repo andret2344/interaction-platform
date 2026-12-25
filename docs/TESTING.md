@@ -132,6 +132,15 @@ Stop foreground processes with Ctrl+C. To stop the QA data services, use `docker
 
 Axe checks complement keyboard and assistive-technology testing. They do not establish accessibility conformance.
 
+### Keyboard and screen reader checks
+
+Repeat these steps in both languages, with a narrow viewport and a full-size window. Use synthetic data. Check with Narrator on Windows and with the mobile device’s own screen reader.
+
+1. Tab to **Create an account** and press Enter. Check that the account form heading receives focus and the browser title changes. Switch back to sign-in. Language changes should update the title without disclosing a handle or any request text.
+2. After signing in, use **Skip to content**, then navigate between sections. On a phone, open the menu with Enter. Focus starts on **Close menu**. Escape should return to the opener. Selecting a different section moves focus to the named main area. Tab and Shift+Tab should keep controls visible below the sticky header.
+3. Open an account form. Verify that Stop remains reachable and receives no automatic focus. Check that an unsuccessful Stop is announced, remains visible on dismissal and can be retried. Live background changes must not interrupt typing or move focus.
+4. In a separate guest window, submit a wrong PIN. Check that focus returns to the field and the error explains what happened. Submit the real PIN with Enter. Check the guest heading, connection status, allowed types and expiry. When the request is pending, the **Cancel request** button should identify its request and state. Activate it with the keyboard. Check announcements for cancellation, revocation and expiry without continuous repetition.
+
 ## Check a packaged service on Debian
 
 Use `--release` to exercise a trusted, extracted [service bundle](DEPLOYMENT.md#1-build-on-a-trusted-linux-machine) instead of the checkout. The harness requires a revision marker and production-only Composer dependencies. It runs nginx and FPM with the release's templates, PHP code and static assets. Only the test commands after `--` run from the checkout. Use the same commit for both and install the browser dependencies there.

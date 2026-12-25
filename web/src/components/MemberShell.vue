@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { Workflow, Gift, UsersRound, Send, Activity, CirclePause, CirclePlay, House, Link2, LogOut, Menu, Settings2, ShieldCheck, X, Monitor } from '@lucide/vue'
 import { api, useTask } from '../api'
 import { member, onlineDevices, refresh, reset, safety, startLive, stopLive } from '../state'
-import { t } from '../localization'
+import { t, usePageTitle } from '../localization'
 import Brand from './Brand.vue'
 import EmergencyButton from './EmergencyButton.vue'
 import StopFeedback from './StopFeedback.vue'
@@ -24,12 +24,16 @@ const items = computed(() => [
   { to: '/settings', title: t('Settings', 'Ustawienia'), icon: Settings2 },
 ])
 const title = computed(() => items.value.find(i => route.path === i.to)?.title)
+usePageTitle(() => title.value)
+const content = ref<HTMLElement>()
 const { busy, error, run } = useTask()
 const connected = startLive()
 let timer: number
 const mobileMenu = ref<HTMLDialogElement>()
 watch(menu, value => value ? mobileMenu.value?.showModal() : mobileMenu.value?.close())
 watch(() => route.path, () => { menu.value = false })
+// Move to the new landmark after navigation and menu dismissal. Live updates leave focus alone.
+watch(() => route.path, () => content.value?.focus({ preventScroll: true }), { flush: 'post' })
 function update() {
   if (document.visibilityState === 'visible' && member.value) void refresh().catch(() => undefined)
 }
@@ -87,12 +91,15 @@ function logout() {
       <header class="member-header">
         <div class="topbar">
           <button class="icon menu-toggle" :aria-label="t('Open menu', 'Otwórz menu')" @click="menu = true"><Menu /></button>
-          <strong class="page-title">{{ title }}</strong>
-          <RouterLink to="/settings" class="presence" :class="{ 'is-connected': connected && onlineDevices.length }">
-            <Monitor />
-            <span>{{ !connected ? t('Reconnecting…','Ponowne łączenie…') : onlineDevices.length
-              ? onlineDevices.length + ' ' + t('online','online') : t('No desktop online', 'Brak komputera online') }}</span>
-          </RouterLink>
+          <div class="page-info">
+            <strong class="page-title">{{ title }}</strong>
+            <RouterLink to="/settings" class="presence" :title="t('Manage desktops', 'Zarządzaj komputerami')"
+              :class="{ 'is-connected': connected && onlineDevices.length, 'is-waiting': !connected }">
+              <Monitor aria-hidden="true" />
+              <span aria-live="polite">{{ !connected ? t('Reconnecting…','Ponowne łączenie…') : onlineDevices.length
+                ? onlineDevices.length + ' online' : t('No desktop online', 'Komputery offline') }}</span>
+            </RouterLink>
+          </div>
           <button class="outline pause-button" :aria-label="member.paused ? t('Resume','Wznów') : t('Pause','Wstrzymaj')" @click="safety(member.paused ? 'resume' : 'pause')">
             <CirclePlay v-if="member.paused" /><CirclePause v-else /><span>{{ member.paused ? t('Resume','Wznów') : t('Pause','Wstrzymaj') }}</span>
           </button>
@@ -100,7 +107,7 @@ function logout() {
         </div>
         <StopFeedback />
       </header>
-      <main id="content" class="content" tabindex="-1">
+      <main id="content" ref="content" class="content" tabindex="-1" :aria-label="title">
         <div v-if="member.paused || member.linksSuspended" class="warning split safety-banner">
           {{ member.paused ? t('Interactions are paused.', 'Interakcje wstrzymane.') : t('Open Links are suspended.', 'Otwarte linki są wstrzymane.') }}
           <RouterLink to="/safety">{{ t('Review safety', 'Bezpieczeństwo') }}</RouterLink>
