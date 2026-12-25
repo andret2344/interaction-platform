@@ -124,8 +124,10 @@ try {
     }
     function Test-InteractionIcon {
         # Ask only for this product's public offline status. Explorer can hide overflow items from UIA.
-        $condition = [System.Windows.Automation.PropertyCondition]::new(
-            [System.Windows.Automation.AutomationElement]::NameProperty, "Interaction Platform $([char]0x00b7) Offline")
+        $status = "Interaction Platform $([char]0x00b7) Offline"
+        $condition = [System.Windows.Automation.OrCondition]::new(
+            [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $status),
+            [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::HelpTextProperty, $status))
         foreach ($class in 'Shell_TrayWnd', 'NotifyIconOverflowWindow', 'TopLevelWindowForOverflowXamlIsland') {
             $handle = [Test.InteractionShell]::WindowByClass($class)
             if ($handle -eq [IntPtr]::Zero) { continue }
@@ -136,6 +138,31 @@ try {
                 # An overflow window closed during the query.
                 continue
             }
+        }
+        return $false
+    }
+    function Open-InteractionOverflow {
+        # Only the standard overflow control on the disposable runner. No synthetic desktop input.
+        $handle = [Test.InteractionShell]::WindowByClass('Shell_TrayWnd')
+        if ($handle -eq [IntPtr]::Zero) { return $false }
+        $shell = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
+        foreach ($name in 'Show hidden icons', 'Hidden icons', 'System tray overflow') {
+            $condition = [System.Windows.Automation.AndCondition]::new(
+                [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $name),
+                [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                    [System.Windows.Automation.ControlType]::Button))
+            $control = $shell.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+            if (!$control -or !$control.Current.IsEnabled -or $control.Current.IsOffscreen) { continue }
+            $pattern = $null
+            if ($control.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
+                $pattern.Invoke()
+            } elseif ($control.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$pattern)) {
+                $pattern.Expand()
+            } else {
+                continue
+            }
+            Start-Sleep -Milliseconds 600
+            return $true
         }
         return $false
     }
@@ -237,6 +264,14 @@ try {
         $app.Refresh()
         if ($app.HasExited -or $app.MainWindowHandle -ne 0) { throw 'Start minimized did not hide the main window.' }
         $iconExposed = Test-InteractionIcon
+        $openedOverflow = $false
+        if (!$iconExposed) {
+            $openedOverflow = Open-InteractionOverflow
+            if ($openedOverflow) {
+                Write-Output 'Invoked the standard Explorer overflow button on the runner.'
+                $iconExposed = Test-InteractionIcon
+            }
+        }
         if ($iconExposed) {
             Write-Output 'Explorer exposed the offline notification area item through UI Automation.'
         } else {
@@ -252,8 +287,12 @@ try {
         } 'Close behavior was not saved.'
         if (!$app.CloseMainWindow() -or !$app.WaitForExit(10000) -or $app.ExitCode -ne 0) { throw 'Close-to-exit failed.' }
         if ($iconExposed) {
-            Wait-InteractionState { !(Test-InteractionIcon) } 'Notification area item remained after close-to-exit.'
-            Write-Output 'Explorer removed the offline item after close-to-exit.'
+            if (!$openedOverflow -or (Open-InteractionOverflow)) {
+                Wait-InteractionState { !(Test-InteractionIcon) } 'Notification area item remained after close-to-exit.'
+                Write-Output 'Explorer no longer exposed the offline item after close-to-exit.'
+            } else {
+                Write-Output 'The overflow button was unavailable after exit. Verify removal by hand.'
+            }
         }
         $app = Start-Process -FilePath $exe -PassThru
         Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -ne 0 } 'Dashboard did not return after disabling start minimized.'

@@ -434,3 +434,11 @@ Previous checkpoint `1806262`.
 * Reproduced a documented uniqueness violation. A synthetic authenticated safety request with two spellings of the same action property returned 200 and applied the last value. The original implementation failed two new regression cases. Native JSON parsing now has a linear check that decoded object members account for all source members, including escaped aliases. HTTP returns 400 with unchanged state. Socket input fails before dispatch. The flow importer rejects repeated properties and malformed UTF-8 before transmitting a definition. These tests found no way to acquire another user's permissions.
 * `composer analyse -- --no-progress` passed. `composer test` passed 52 tests and 5,076 assertions with the expected simulated wakeup fault. `node --test tests/realtime.mjs` passed all three groups after a worker restart. `npm run build && npm test` passed 22 web tests. The live two-user `npm run test:e2e -- e2e/flows.spec.ts` passed in 48.0 s including ambiguous import rejection. Regenerated the OpenAPI definition and verified all 57 operations and 81 schemas with `python3 -m openapi_spec_validator contracts/openapi.v1.json`. Link and diff checks passed.
 * Next try the supported notification area overflow control on the hosted Windows desktop, check package provenance and complete the final clean install checks.
+
+## 53 · Check the Windows notification overflow when available
+
+Previous checkpoint `1f2165f`.
+
+* The package smoke test on an empty hosted Windows profile now checks the exact public status in the icon name or help text. When the taskbar does not expose it directly, the test can invoke the standard Show hidden icons control via UI Automation. It reports when the shell prevents inspection. It never logs unrelated taskbar contents or sends global input.
+* `actionlint`, `./scripts/check-docs` (15 documents, 125 links) and `git diff --check` passed. Windows-specific results pending the hosted job. Physical Win10/11 verification remains necessary even if the hosted probe succeeds.
+* Next inspect the hosted jobs and artifact checksums, test clean packaging including production-only installations, and verify recovery and handoff instructions.
