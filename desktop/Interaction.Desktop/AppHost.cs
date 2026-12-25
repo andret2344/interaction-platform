@@ -37,6 +37,7 @@ internal sealed class AppHost
     public string[] EffectivePermissions => Client?.Gate.ServerPermissions is { } available
         ? Prefs.Permissions.Intersect(available).ToArray() : Prefs.Permissions;
     public bool PendingSafety => (Client?.Safety ?? Prefs.Safety).Pending;
+    private int _saveRetries;
     public bool SettingsUnsaved { get; private set; }
     public bool Connected => Client?.Status == ConnectionStatus.Online;
     public IEnumerable<InteractionWindow> ActiveWindows => _preview == null ? _remote.Values : _remote.Values.Append(_preview);
@@ -69,7 +70,8 @@ internal sealed class AppHost
 
     public void Start()
     {
-        if (_loadError) Alert(L("Settings could not be read. Paused for safety.", "Nie można odczytać ustawień. Wstrzymano dla bezpieczeństwa."));
+        if (_loadError) Alert(L("Settings are unreadable or incomplete. Paused here. Check your account in Safety Center.",
+            "Ustawienia są nieczytelne lub niepełne. Wstrzymano lokalnie. Sprawdź konto w sekcji Bezpieczeństwo."));
         try
         {
             if (Prefs.Restore() is { } device)
@@ -86,7 +88,14 @@ internal sealed class AppHost
         if (!TrayAvailable || !Prefs.StartMinimized || !Prefs.Onboarded || Notice != null || PendingSafety || SettingsUnsaved) Show();
         _visibilityCheck.Tick += (_, _) =>
         {
-            if (!Main.IsVisible && !Exiting && !TrayAvailable) Show();
+            if (Exiting) return;
+            if (!Main.IsVisible && !TrayAvailable) Show();
+            // Retry the latest local state after a transient sharing failure. Never replay a stale snapshot.
+            if (SettingsUnsaved && _saveRetries > 0)
+            {
+                _saveRetries--;
+                TrySave();
+            }
         };
         _visibilityCheck.Start();
         _lifetime.ShutdownRequested += (_, _) =>
@@ -100,6 +109,12 @@ internal sealed class AppHost
     public void Save()
     {
         Prefs.Onboarded = true;
+        _saveRetries = 3;
+        TrySave();
+    }
+
+    private void TrySave()
+    {
         var failed = !Prefs.Save();
         if (failed == SettingsUnsaved) return;
         SettingsUnsaved = failed;
@@ -408,6 +423,7 @@ internal sealed class AppHost
         foreach (var window in _remote.Values.ToArray()) window.End();
         _remote.Clear();
         _tray.Dispose();
+        if (SettingsUnsaved && !Prefs.Save()) Console.Error.WriteLine("Local settings could not be saved before exit.");
     }
 
     private async Task Exit()

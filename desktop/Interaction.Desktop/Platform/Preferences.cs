@@ -32,20 +32,32 @@ internal sealed class Preferences
     public string L(string english, string polish) => Locale == "pl" ? polish : english;
 
     private static string DirectoryPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Brand.Key);
-    private static string FilePath => Path.Combine(DirectoryPath, "preferences.json");
+    public static Preferences Load(out bool failed) => LoadFrom(DirectoryPath, out failed);
 
-    public static Preferences Load(out bool failed)
+    internal static Preferences LoadFrom(string directory, out bool failed)
     {
+        var path = Path.Combine(directory, "preferences.json");
         failed = false;
-        if (!File.Exists(FilePath)) return new Preferences();
         try
         {
-            var prefs = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(FilePath), Wire.Json)
+            // A failed replace may have left an older, less restrictive profile.
+            // Neither file is safe to use for unattended startup in that case.
+            if (File.Exists(path + ".new")) throw new JsonException();
+            var prefs = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(path), Wire.Json)
                 ?? throw new JsonException();
             _ = DeviceApi.Origin(prefs.Origin);
-            if (prefs.Locale is not ("en" or "pl") || prefs.Accent is not ("violet" or "ocean" or "forest"))
+            var safety = prefs.Safety;
+            if (prefs.Locale is not ("en" or "pl") || prefs.Accent is not ("violet" or "ocean" or "forest") ||
+                prefs.Permissions.Length > 64 || prefs.Permissions.Any(string.IsNullOrWhiteSpace) ||
+                prefs.Permissions.Distinct(StringComparer.Ordinal).Count() != prefs.Permissions.Length ||
+                (safety.PendingStop && (!safety.Paused || !safety.LinksOff)) ||
+                (safety.PendingPause && !safety.Paused) || (safety.PendingSuspend && !safety.LinksOff))
                 throw new JsonException();
             return prefs;
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return new Preferences();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
         {
@@ -54,15 +66,23 @@ internal sealed class Preferences
         }
     }
 
-    public bool Save()
+    public bool Save() => SaveTo(DirectoryPath);
+
+    internal bool SaveTo(string directory)
     {
         try
         {
-            Directory.CreateDirectory(DirectoryPath);
-            var temp = FilePath + ".new";
-            File.WriteAllText(temp, JsonSerializer.Serialize(this, Wire.Json));
-            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(temp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-            File.Move(temp, FilePath, overwrite: true);
+            Directory.CreateDirectory(directory);
+            var path = Path.Combine(directory, "preferences.json");
+            var temp = path + ".new";
+            using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                if (!OperatingSystem.IsWindows())
+                    File.SetUnixFileMode(stream.SafeFileHandle, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                JsonSerializer.Serialize(stream, this, Wire.Json);
+                stream.Flush(flushToDisk: true);
+            }
+            File.Move(temp, path, overwrite: true);
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return false; }

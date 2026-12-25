@@ -7,7 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Interaction.Core/Interaction.Core.csproj" />
-    <!-- Compile the platform adapter directly. No UI, startup registration or disk access in credential tests. -->
+    <!-- Compile the platform adapter directly. No UI or real user profile. Disk tests own isolated temporary folders. -->
     <Compile Include="../Interaction.Desktop/Platform/Preferences.cs" Link="Preferences.cs" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.9" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />

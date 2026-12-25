@@ -247,7 +247,15 @@ try {
     }
     function Get-InteractionPreference {
         $path = Join-Path $profileFolder 'preferences.json'
-        if (Test-Path $path) { Get-Content -LiteralPath $path -Raw | ConvertFrom-Json }
+        if (![IO.File]::Exists($path)) { return }
+        # The receiver atomically replaces this file. A polling reader must allow renames.
+        $sharing = [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete
+        $stream = [IO.File]::Open($path, [IO.FileMode]::Open, [IO.FileAccess]::Read, $sharing)
+        try {
+            $reader = [IO.StreamReader]::new($stream)
+            try { $json = $reader.ReadToEnd() } finally { $reader.Dispose() }
+        } finally { $stream.Dispose() }
+        $json | ConvertFrom-Json
     }
 
     # Keep safety and exit controls in bounds at a compact window size.
@@ -292,9 +300,29 @@ try {
             (Get-InteractionPreference).safety.paused -eq ($action -eq 'Emergency stop')
         } 'Preview cancellation left the wrong safety state.'
     }
+    Wait-InteractionState { Test-InteractionControls $main @('Resume', 'Emergency stop') } 'Resume controls unavailable after preview Stop.'
     Invoke-InteractionButton 'Resume' $main
-    Wait-InteractionState { (Get-InteractionPreference).safety.paused -eq $false } 'Could not resume after preview Stop.'
+    Wait-InteractionState { Test-InteractionControls $main @('Pause', 'Emergency stop') } 'UI did not resume after preview Stop.'
+    Wait-InteractionState { (Get-InteractionPreference).safety.paused -eq $false } 'Resume after preview Stop was not persisted.'
     Write-Output 'Offline Message, Dismiss and preview Stop passed.'
+
+    # Reproduce contention in the disposable test profile. Stop is local first,
+    # even if a reader temporarily prevents the settings file from being replaced.
+    $preferences = Join-Path $profileFolder 'preferences.json'
+    $locked = [IO.File]::Open($preferences, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+    try {
+        Invoke-InteractionButton 'Emergency stop' $main
+        Wait-InteractionState { Test-InteractionControls $main @('Resume', 'Emergency stop') } 'A blocked save prevented local Stop.'
+        Wait-InteractionState { [IO.File]::Exists("$preferences.new") } 'Expected an uncommitted settings change.'
+        if ((Get-InteractionPreference).safety.paused) { throw 'Expected the original file while locked.' }
+    } finally { $locked.Dispose() }
+    Wait-InteractionState {
+        $settings = Get-InteractionPreference
+        $settings.safety.paused -and $settings.safety.linksOff -and ![IO.File]::Exists("$preferences.new")
+    } 'The receiver did not persist Stop after the reader released the file.'
+    Invoke-InteractionButton 'Resume' $main
+    Wait-InteractionState { (Get-InteractionPreference).safety.paused -eq $false } 'Could not resume after the storage test.'
+    Write-Output 'Local Stop, storage contention and automatic persistence retry passed.'
     Invoke-InteractionButton 'Settings'
     $startup = 'Launch when I sign in to Windows'
     Set-InteractionOption $startup $true

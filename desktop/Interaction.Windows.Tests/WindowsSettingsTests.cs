@@ -6,16 +6,16 @@ using Xunit;
 
 namespace Interaction.Windows.Tests;
 
+internal sealed class WindowsFactAttribute : FactAttribute
+{
+    public WindowsFactAttribute()
+    {
+        if (!OperatingSystem.IsWindows()) Skip = "Requires Windows credential or file sharing APIs";
+    }
+}
+
 public sealed class WindowsSettingsTests
 {
-    private sealed class WindowsFact : FactAttribute
-    {
-        public WindowsFact()
-        {
-            if (!OperatingSystem.IsWindows()) Skip = "Requires current-user Windows DPAPI";
-        }
-    }
-
     private static Enrollment Example(long seconds = 3600)
     {
         var encoded = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');

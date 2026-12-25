@@ -459,3 +459,12 @@ Previous checkpoint `b1c8ca4`.
 
 * The hosted smoke test now uses the documented `Shell_NotifyIconGetRect` query scoped to the installed app's UI thread and first WinForms icon. If the shell reports its rectangle, close and minimize must retain it and explicit Exit must remove it. There is no dependency on this diagnostic in the actual desktop app. A missing initial rectangle is reported separately from the UI Automation result. Neither probe substitutes for human operation on Windows 10 and 11.
 * Locally compiled the embedded C# with Roslyn in C# 5 mode and warnings as errors. `actionlint`, `./scripts/check-docs` and `git diff --check` passed. Restored development Vite and verified the loopback health response. Next inspect the hosted suite, check the packaging evidence and review any remaining gaps before handoff.
+
+## 56 · Preserve a local stop across interrupted preference writes
+
+Previous checkpoint `f111e9a`.
+
+* The five platform jobs passed for f111e9a. Windows run 51793496764 reported an icon rectangle after both close and minimize and passed preview Stop. Its next preference poll timed out waiting for resume. That version of the check could not distinguish a UI failure from a disk failure. The harness now verifies the two results separately and opens the file with delete sharing so polling cannot prevent an atomic replacement.
+* Reproduced a separate problem with real temporary preference files. An incomplete replacement left the old automatic settings eligible on restart. Eight new negative cases initially failed. Startup now treats an uncommitted file, inconsistent pending safety flags or malformed permissions as unreadable. It opens visibly paused with links off, no automatic connection and account review guidance. Local actions take effect before saving. A failed save remains visible and the app retries the latest settings on three checks and at Exit. Added a hosted UI case that deliberately holds the file while stopping, then checks the saved state after releasing it.
+* `dotnet build Interaction.slnx --no-restore` succeeded without warnings or errors. `dotnet test Interaction.Windows.Tests --no-restore` passed 11 portable profile checks on Linux and explicitly skipped three DPAPI checks and the Windows file-sharing test. Same test SDK temporary-directory notice. `actionlint`, asset, documentation and diff checks passed.
+* Next verify Windows file sharing, persisted safety, shell removal and all CI jobs. Recheck the offline and live Linux UI. Review access to emergency controls from modal web forms.

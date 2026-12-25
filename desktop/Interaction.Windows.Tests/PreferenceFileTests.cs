@@ -1,0 +1,93 @@
+using Interaction.Core;
+using Interaction.Desktop.Platform;
+using Xunit;
+
+namespace Interaction.Windows.Tests;
+
+// Every test owns a fresh folder. No user's local application data is opened.
+public sealed class PreferenceFileTests : IDisposable
+{
+    private readonly DirectoryInfo _profile = Directory.CreateTempSubdirectory("interaction-settings-");
+    private string PathName => Path.Combine(_profile.FullName, "preferences.json");
+
+    public void Dispose() => _profile.Delete(recursive: true);
+
+    [Fact]
+    public void FirstStartIsVisibleWithoutAutomaticAccess()
+    {
+        var first = Preferences.LoadFrom(_profile.FullName, out var failed);
+        Assert.False(failed);
+        Assert.False(first.StartMinimized);
+        Assert.Null(first.EncryptedDevice);
+        Assert.Empty(first.Permissions);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("{")]
+    [InlineData("""{"safety":{"paused":true,"linksOff":true,"pendingStop":true}}""")]
+    public void InterruptedWriteCannotRestoreOldAutomaticAccess(string partial)
+    {
+        var previous = new Preferences
+        {
+            Permissions = ["message"], EncryptedDevice = "synthetic", StartMinimized = true,
+        };
+        Assert.True(previous.SaveTo(_profile.FullName));
+        File.WriteAllText(PathName + ".new", partial);
+        var recovered = Preferences.LoadFrom(_profile.FullName, out var failed);
+        Assert.True(failed);
+        Assert.True(recovered.Safety.Paused && recovered.Safety.LinksOff);
+        Assert.False(recovered.StartMinimized);
+        Assert.Empty(recovered.Permissions);
+        Assert.Null(recovered.EncryptedDevice);
+        Assert.True(recovered.SaveTo(_profile.FullName));
+        Assert.False(File.Exists(PathName + ".new"));
+        var next = Preferences.LoadFrom(_profile.FullName, out failed);
+        Assert.False(failed);
+        Assert.Equal(recovered.Safety, next.Safety);
+    }
+
+    [Theory]
+    [InlineData("""{"safety":null}""")]
+    [InlineData("""{"safety":{"pendingStop":true}}""")]
+    [InlineData("""{"safety":{"pendingPause":true,"paused":false}}""")]
+    [InlineData("""{"safety":{"pendingSuspend":true,"linksOff":false}}""")]
+    [InlineData("""{"permissions":[null]}""")]
+    [InlineData("""{"permissions":["message","message"]}""")]
+    public void MalformedPreferenceCannotReduceLocalSafety(string invalid)
+    {
+        File.WriteAllText(PathName, invalid);
+        var recovered = Preferences.LoadFrom(_profile.FullName, out var failed);
+        Assert.True(failed);
+        Assert.True(recovered.Safety.Paused && recovered.Safety.LinksOff);
+        Assert.Empty(recovered.Permissions);
+        Assert.Null(recovered.EncryptedDevice);
+    }
+
+    [WindowsFact]
+    public void RetryAfterSharingViolationPreservesThePendingStop()
+    {
+        var prefs = new Preferences();
+        Assert.True(prefs.SaveTo(_profile.FullName));
+        prefs.Safety = new LocalSafety(true, true, PendingStop: true);
+        using (File.Open(PathName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        {
+            Assert.False(prefs.SaveTo(_profile.FullName));
+            var safe = Preferences.LoadFrom(_profile.FullName, out var incomplete);
+            Assert.True(incomplete && safe.Safety.Paused && safe.Safety.LinksOff);
+        }
+        Assert.True(prefs.SaveTo(_profile.FullName));
+        var stored = Preferences.LoadFrom(_profile.FullName, out var failed);
+        Assert.False(failed);
+        Assert.Equal(prefs.Safety, stored.Safety);
+    }
+
+    [Fact]
+    public void IncompleteFirstSaveIsDifferentFromANewInstallation()
+    {
+        File.WriteAllText(PathName + ".new", "{");
+        var recovered = Preferences.LoadFrom(_profile.FullName, out var failed);
+        Assert.True(failed && recovered.Safety.Paused && recovered.Safety.LinksOff);
+        Assert.False(recovered.StartMinimized);
+    }
+}

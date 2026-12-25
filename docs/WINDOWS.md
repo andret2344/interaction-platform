@@ -49,6 +49,12 @@ Check the installer hash against a trusted value, then open the setup executable
 4. To remove the app, disconnect the device or revoke it in web Settings. Turn off start at sign-in, choose Exit and uninstall in Windows Installed apps. The installer removes its own startup entry and the app's local preference files. For a portable copy, delete the extracted folder and remove the preference files in `%LOCALAPPDATA%\InteractionPlatform` if desired. Portable and installed copies share this Windows user's profile. Local removal does not delete the service account.
 5. Check the [Windows acceptance checklist](TESTING.md#windows-10-and-11-acceptance) on both Windows versions. Desktop visibility, actual notification settings, audio devices and unexpected network loss require interactive verification.
 
+### When a setting cannot be saved
+
+A blocked save does not undo a local pause or Stop. The receiver warns you and shows the dashboard. It retries the current settings up to three times at four-second checks, then tries again at Exit if still needed. If the warning persists, check the account in web Safety Center and confirm that the service received Stop. Check disk space and access to the profile folder before restarting.
+
+An interrupted replacement may leave `preferences.json.new` alongside an older file. On startup the receiver disregards both files, stays visible, pauses locally, suspends links here and skips automatic connection. This also applies to an unreadable or inconsistent profile. Review your account, retire any old enrollment in web Settings and reconnect manually. An offline account change still needs service confirmation.
+
 ## Before distribution
 
 The owner must choose distribution terms and authorize a signing identity. Use an organization-controlled Authenticode certificate, a protected signing service or hardware-backed private key and a trusted timestamp service. Sign and verify the executable before archiving or compiling the installer. Sign and verify the installer afterward, then generate fresh hashes. Do not commit any private key, token or password. Do not tell users to disable SmartScreen, antivirus or system protections. This repository contains no signing credentials or self-issued signing certificates.
