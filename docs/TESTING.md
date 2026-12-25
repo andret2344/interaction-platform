@@ -87,7 +87,7 @@ Choose a set that fits the registration limits. For example, run the protocol an
 | Web | `cd web && npm run test:e2e` | Real HTTP and socket traffic. Two-account and mobile guest cases use a protocol test receiver. This row alone does not check native windows. |
 | Production browser | `cd web && IP_TEST_PWA=1 npm run test:e2e` | Includes the offline shell and private-cache exclusion. Test against the built site. |
 | Live device | `IP_TEST_ORIGIN=http://127.0.0.1:5173 dotnet test desktop/Interaction.Tests --no-build` | No skips. Enroll and receive through the C# HTTP and WebSocket implementation. Exercise all 13 Polish catalog examples, validate returned results and check the ledger. The transport tests use programmatic decisions. The next two rows exercise native controls. |
-| Offline native | `./scripts/verify-tray --playground` | All 13 examples, including form controls, three clip choices, software playback, cancellation, local stop persistence and Exit |
+| Offline native | `./scripts/verify-tray --playground` | Compact layout at 616×364, draft preservation on resize, all 13 examples, form controls, three clip choices, software playback, cancellation, local stop persistence and Exit |
 | Full native | `./scripts/verify-tray` | Real browser, backend, tray icon, hidden receiver, OCR, disconnection, recovery, cancellation and process shutdown |
 | Debian | `./scripts/verify-debian` | Service templates, private PHP-FPM, nginx, headers, SPA fallback, cookie handling and authenticated device traffic. Run with the isolated gateway available and port 5173 free. |
 
@@ -150,7 +150,7 @@ Use separate, fully patched x64 machines under a standard account. Include an el
 | Exercise tray pause, resume, link suspension and emergency during several requests and a flow delay. Verify cancellation and no replay after enabling access. | ☐ | ☐ |
 | Interrupt the network while hidden, including an active request. Verify reconnect indication, loss of prior work and automatic recovery. Test local Stop offline and its later service confirmation. | ☐ | ☐ |
 | Disconnect during approval and try delayed completion. Suspend and resume Windows past a deadline. Verify no expired action starts or returns. | ☐ | ☐ |
-| Restart Explorer. The receiver must remain reachable through a re-registered icon or the restored window. Test taskbar auto-hide and multiple displays. | ☐ | ☐ |
+| Restart Explorer. The receiver must remain reachable through a re-registered icon or the restored window. Test taskbar auto-hide and unplug a second display while the window is hidden. Restore and check that Stop and Exit remain in view. | ☐ | ☐ |
 | Check all native controls at 100%, 150% and 200% DPI, English and Polish, both themes, accent choices, reduced motion, keyboard navigation, Escape and Narrator. | ☐ | ☐ |
 | Test native notifications enabled, disabled and suppressed by Windows. No private message content in the balloon. Confirm the three clips at a safe volume and cancel playback. | ☐ | ☐ |
 | Test optional Windows sign-in startup on a real logout and login, then turn it off. Test start minimized independently and ensure a missing tray never leaves a hidden process. | ☐ | ☐ |

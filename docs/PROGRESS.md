@@ -327,3 +327,12 @@ Previous checkpoint `135a350`.
 
 * All five checks passed on 135a350 (51681185245), including 3 Windows DPAPI tests. The expanded Windows packaging job 51681185278 got past install, close, restore and minimize, then failed while checking for an absent InteractionPlatform value in an existing Run key. Windows PowerShell threw despite SilentlyContinue. Read the value with the .NET registry API and an explicit null default. The opt-out assertion remains in place.
 * Rerun the expanded smoke job on Windows to confirm the correction. In parallel, reproduce small work areas with a private Xvfb desktop at 800×500. The original 1080×732 window placed emergency controls and Exit outside the work area. Fit it and check both languages, Settings and Playground before shipping.
+
+## 40 · Keep desktop safety controls in view at compact sizes
+
+Previous checkpoint `e603f30`.
+
+* All five hosted checks passed on e603f30 (51681949097). Windows package run 51681949061 also passed with a taskbar present. It reported X and minimize hiding, restoring on each second launch, offline Stop and resume, startup registration and removal, start minimized, close-to-exit, explicit Exit and uninstall. Sign-in after an actual logout, interacting with the icon and the rest of the physical Windows matrix still need verification.
+* Fit the window to the scaled work area, check bounds on display changes, reserve fixed space for Pause, Stop and Exit and let the content scroll. Collapse navigation and switch the Playground list to a selector on small screens. Preserve live input and focus as columns reflow. Display the hour for a 60-minute focus timer.
+* Viewed English and Polish layouts on private X11 displays at 800×500, 640×420 and 540×345. After changes, `dotnet build Interaction.slnx --no-restore` succeeded for both targets, `./scripts/verify-tray --playground` passed including the new 616×364 resize, visible safety controls and edited message retention, then `./scripts/verify-tray` passed (26.1 s). `./scripts/check-docs` and `git diff --check` passed. These checks do not cover real mixed-DPI hardware.
+* Next reproduce delayed guest panel responses during cancellation and correct any stale presentation. Recheck desktop enrollment boundaries, release packaging and operator guidance.

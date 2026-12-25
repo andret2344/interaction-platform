@@ -152,12 +152,32 @@ def check_preview(kind, target, clip='chime'):
     print(f'Passed {kind}', flush=True)
 
 
+def check_compact():
+    # Keep an in-progress draft alive as the type list becomes a dropdown and back.
+    main_window = window(main)
+    x('windowsize', '--sync', main_window, 616, 364)
+    sleep(.4)
+    compact = words(main_window)
+    require('emergency stop' in compact and 'exit' in compact, 'Safety actions missing at compact size')
+    click(180, 287, main_window)
+    x('key', 'ctrl+a')
+    x('type', '--delay', '12', 'A quiet moment')
+    x('windowsize', '--sync', main_window, 1080, 732)
+    sleep(.4)
+    target = launch()
+    require('a quiet moment' in words(target), 'Resizing lost an unfinished preview')
+    x('key', 'Escape')
+    wait(lambda: not window(preview), 'Resized preview did not close')
+    print('Passed compact layout, safety controls and draft preservation', flush=True)
+
+
 def checks(app):
     require(x('getdisplaygeometry') == '1366 850', 'Unexpected display geometry')
     wait(lambda: window(main), 'Main window not shown', 8)
     sleep(.55)
     click(238, 270)
     sleep(.35)
+    check_compact()
     for kind in catalog:
         select(kind)
         check_preview(kind, launch())

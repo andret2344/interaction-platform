@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Interaction.Core;
@@ -13,6 +14,8 @@ internal sealed class Playground(AppHost host)
     private readonly Design _ui = host.Ui;
     private readonly ContentControl _editor = new();
     private readonly Dictionary<string, Button> _choices = new();
+    private readonly ComboBox _picker = new() { IsVisible = false };
+    private string _selected = "";
     private string Locale => host.Prefs.Locale;
     private string L(string en, string pl) => host.Prefs.L(en, pl);
 
@@ -27,14 +30,35 @@ internal sealed class Playground(AppHost host)
             _choices[kind] = button;
             list.Children.Add(button);
         }
+        string[] kinds = _choices.Keys.ToArray();
+        _picker.ItemsSource = kinds.Select(kind => host.Catalog.Interactions[kind].Title.In(Locale)).ToArray();
+        AutomationProperties.SetName(_picker, L("Interaction type", "Typ interakcji"));
+        _picker.SelectionChanged += (_, _) =>
+        {
+            if (_picker.SelectedIndex >= 0 && kinds[_picker.SelectedIndex] != _selected)
+                Select(kinds[_picker.SelectedIndex]);
+        };
+        var menu = _ui.Card(list, 10);
+        var columns = Columns("205,*", 14, menu, _editor);
+        var body = Stack(13, _ui.Note(L("Private practice. Nothing here is sent to another person.",
+                "Prywatne próby. Niczego nie wysyłamy innym osobom.")), _picker, columns);
+        body.SizeChanged += (_, e) =>
+        {
+            var narrow = e.NewSize.Width < 640;
+            if (_picker.IsVisible == narrow) return;
+            menu.IsVisible = !narrow;
+            _picker.IsVisible = narrow;
+            columns.ColumnDefinitions[0].Width = new GridLength(narrow ? 0 : 205);
+            columns.ColumnSpacing = narrow ? 0 : 14;
+        };
         Select("message");
-        return Stack(13, _ui.Note(L("Private practice. Nothing here is sent to another person.",
-                "Prywatne próby. Niczego nie wysyłamy innym osobom.")),
-            Columns("205,*", 14, _ui.Card(list, 10), _editor));
+        return body;
     }
 
     private void Select(string kind)
     {
+        _selected = kind;
+        _picker.SelectedIndex = _choices.Keys.ToList().IndexOf(kind);
         foreach (var (id, button) in _choices)
         {
             button.Background = id == kind ? _ui.Tint : _ui.Surface;
@@ -84,7 +108,7 @@ internal sealed class Playground(AppHost host)
                         IsChecked = name == value.GetString(), Foreground = _ui.Ink,
                         HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 38,
                     }).ToArray();
-                    input = Columns(string.Join(',', clips.Select(_ => "*")), 8, clips);
+                    input = ResponsiveColumns(string.Join(',', clips.Select(_ => "*")), 8, 336, clips);
                     extract[key] = () =>
                     {
                         var selected = Array.FindIndex(clips, item => item.IsChecked == true);
@@ -114,7 +138,7 @@ internal sealed class Playground(AppHost host)
         var error = _ui.Text("", 13, _ui.Danger);
         error.IsVisible = false;
         controls.Children.Add(error);
-        controls.Children.Add(Row(8,
+        controls.Children.Add(ResponsiveColumns("Auto,Auto", 8, 356,
             _ui.Button(L("Run preview", "Uruchom podgląd"), () =>
             {
                 var config = JsonSerializer.SerializeToElement(extract.ToDictionary(e => e.Key, e => e.Value()));

@@ -30,10 +30,22 @@ internal sealed partial class ShellWindow : Window
         _prefs = host.Prefs;
         Title = Brand.Name;
         Icon = StatusTray.Icon("app");
-        Width = 1080;
-        Height = 732;
-        MinWidth = 900;
-        MinHeight = 570;
+        MinWidth = 510;
+        MinHeight = 280;
+        FitWindow(this, 1080, 732);
+        ScalingChanged += (_, _) =>
+        {
+            if (IsVisible && WindowState == WindowState.Normal) FitWindow(this, Width, Height);
+        };
+        bool opened = false;
+        Opened += (_, _) =>
+        {
+            if (opened) RestoreBounds(this);
+            opened = true;
+        };
+        void OnDisplaysChanged(object? sender, EventArgs args) => RestoreBounds(this);
+        Screens.Changed += OnDisplaysChanged;
+        Closed += (_, _) => Screens.Changed -= OnDisplaysChanged;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         PropertyChanged += (_, e) =>
         {
@@ -81,12 +93,18 @@ internal sealed partial class ShellWindow : Window
         _body = new();
         _toolbar = new();
         var nav = Stack(5);
+        var labels = new List<Control>();
         foreach (var (key, (name, glyph)) in Pages)
         {
             var item = _ui.Button(name, () => Navigate(key), key == _page ? "accent" : "flat", glyph);
             item.HorizontalAlignment = HorizontalAlignment.Stretch;
             item.HorizontalContentAlignment = HorizontalAlignment.Left;
             item.Height = 44;
+            if (item.Content is StackPanel row)
+            {
+                labels.Add(row.Children.Last());
+                ToolTip.SetTip(item, name);
+            }
             nav.Children.Add(item);
         }
 
@@ -95,13 +113,21 @@ internal sealed partial class ShellWindow : Window
         var web = _ui.Button(L("Open web app", "Otwórz w sieci"), () => Web("/"), "flat", "arrow");
         var exit = _ui.Button(L("Exit application", "Zakończ aplikację"), _host.Quit, "soft");
         exit.HorizontalAlignment = HorizontalAlignment.Stretch;
+        var navScroll = new ScrollViewer
+        {
+            Content = nav,
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+        };
+        var navContent = Rows("Auto,*,Auto", 30, brand, navScroll, Stack(10, web, exit));
         var aside = new Border
         {
             Background = _ui.Surface, BorderBrush = _ui.Line, BorderThickness = new Thickness(0, 0, 1, 0),
             Padding = new Thickness(15, 22),
-            Child = Rows("Auto,*,Auto", 30, brand, nav, Stack(10, web, exit)),
+            Child = navContent,
         };
-        var header = Columns("*,Auto", 10, Row(15, _ui.Title(Pages[_page].Title, 25), _status), _toolbar);
+        var title = _ui.Title(Pages[_page].Title, 25);
+        var heading = ResponsiveGrid("Auto,*", 15, 4, 400, title, _status);
+        var header = ResponsiveColumns("*,Auto", 8, 504, heading, _toolbar);
         var scroll = new ScrollViewer
         {
             Content = _body, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
@@ -109,7 +135,37 @@ internal sealed partial class ShellWindow : Window
         };
         var main = Rows("Auto,Auto,*", 12, header, _notice, scroll);
         main.Margin = new Thickness(28, 24, 28, 20);
-        Content = Columns("212,*", 0, aside, main);
+        var layout = Columns("212,*", 0, aside, main);
+        bool? compact = null;
+        layout.SizeChanged += (_, args) =>
+        {
+            var size = args.NewSize;
+            bool narrow = size.Width < 980 || size.Height < 510;
+            if (compact != narrow)
+            {
+                compact = narrow;
+                layout.ColumnDefinitions[0].Width = new GridLength(narrow ? 74 : 212);
+                aside.Padding = narrow ? new Thickness(8, 11) : new Thickness(15, 22);
+                navContent.RowSpacing = narrow ? 12 : 30;
+                brand.Children.Last().IsVisible = !narrow;
+                foreach (var label in labels) label.IsVisible = !narrow;
+                foreach (var item in nav.Children.Cast<Button>())
+                {
+                    item.HorizontalContentAlignment = narrow ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+                    item.Height = narrow ? 38 : 44;
+                }
+                if (web.Content is StackPanel row) row.Children.Last().IsVisible = !narrow;
+                ToolTip.SetTip(web, L("Open web app", "Otwórz w sieci"));
+                web.HorizontalAlignment = HorizontalAlignment.Stretch;
+                exit.Content = narrow ? L("Exit", "Wyjdź") : L("Exit application", "Zakończ aplikację");
+                exit.Padding = narrow ? new Thickness(4) : new Thickness(15, 8);
+                main.Margin = narrow ? new Thickness(16, 12) : new Thickness(28, 24, 28, 20);
+                main.RowSpacing = narrow ? 6 : 12;
+            }
+            title.FontSize = narrow ? 19 : 25;
+            _notice.MaxHeight = Math.Max(64, size.Height * 0.3);
+        };
+        Content = layout;
         FillBody();
         ShowNotice();
         _lastState = "";
@@ -131,7 +187,11 @@ internal sealed partial class ShellWindow : Window
         if (_host.Notice is { } message)
             notices.Children.Add(_ui.Card(Columns("*,Auto", 8, _ui.Text(message, 13),
                 _ui.Button(L("Dismiss", "Zamknij"), () => _host.Alert(null), "flat")), 10, _ui.Tint));
-        _notice.Content = notices.Children.Count == 0 ? null : notices;
+        _notice.Content = notices.Children.Count == 0 ? null : new ScrollViewer
+        {
+            Content = notices,
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+        };
     }
 
     public void Refresh()
@@ -231,7 +291,7 @@ internal sealed partial class ShellWindow : Window
             _ui.Button(L("Try Playground offline", "Wypróbuj offline"), () => Navigate("play"), "primary", "play"),
             _ui.Button(L("Polski", "English"), () => { _prefs.Locale = L("pl", "en"); _host.RefreshAppearance(); }, "flat"));
         welcome.Margin = new Thickness(6, 14, 14, 0);
-        return Columns("0.92*,1.12*", 20, welcome, login);
+        return ResponsiveColumns("0.92*,1.12*", 20, 650, welcome, login);
     }
 
     private Control Feature(string glyph, string title, string description)
@@ -254,7 +314,7 @@ internal sealed partial class ShellWindow : Window
                 ? L("New invitations are paused.", "Nowe zaproszenia są wstrzymane.")
                 : L("Only approved requests can run. Choose what to allow or try an interaction locally.",
                     "Działają tylko zaakceptowane prośby. Wybierz uprawnienia lub wypróbuj interakcję lokalnie.")),
-            Row(10, primary, _ui.Button(L("Playground", "Plac zabaw"), () => Navigate("play"), "soft", "play"))), 25, _ui.Tint);
+            ResponsiveColumns("Auto,Auto", 10, 372, primary, _ui.Button(L("Playground", "Plac zabaw"), () => Navigate("play"), "soft", "play"))), 25, _ui.Tint);
         var permissions = _ui.Card(Stack(9, _ui.Title(L("Allowed interactions", "Dozwolone interakcje"), 16),
             _ui.Note(L($"{_host.EffectivePermissions.Length} of 13 allowed locally", $"Lokalnie dozwolone: {_host.EffectivePermissions.Length} z 13")),
             _ui.Button(L("Review permissions", "Sprawdź uprawnienia"), () => Navigate("permissions"), "soft", "permissions")));
@@ -278,6 +338,6 @@ internal sealed partial class ShellWindow : Window
             history.Children.Add(Columns("*,Auto,Auto", 12, Stack(3, _ui.Text(label), _ui.Note(source)),
                 _ui.Note(status), _ui.Note(item.Time.ToString("HH:mm"))));
         }
-        return Stack(16, hero, Columns("*,*", 16, permissions, sessions), _ui.Card(history));
+        return Stack(16, hero, ResponsiveColumns("*,*", 16, 548, permissions, sessions), _ui.Card(history));
     }
 }

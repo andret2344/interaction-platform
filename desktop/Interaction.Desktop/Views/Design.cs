@@ -76,6 +76,71 @@ internal sealed class Design(Preferences prefs)
         return grid;
     }
 
+    // Reflow existing controls in place so a resize never discards form values or focus.
+    public static Grid ResponsiveColumns(string widths, double gap, double breakpoint, params Control[] children)
+        => ResponsiveGrid(widths, gap, gap, breakpoint, children);
+
+    public static Grid ResponsiveGrid(string widths, double gap, double rowGap, double breakpoint, params Control[] children)
+    {
+        var grid = new Grid { ColumnSpacing = gap, RowSpacing = rowGap };
+        foreach (var child in children) grid.Children.Add(child);
+        void Arrange(bool narrow)
+        {
+            grid.ColumnDefinitions = new ColumnDefinitions(narrow ? "*" : widths);
+            int columns = grid.ColumnDefinitions.Count;
+            grid.RowDefinitions = new RowDefinitions();
+            for (int i = 0; i < children.Length; i++)
+            {
+                if (i % columns == 0) grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+                Grid.SetRow(children[i], i / columns);
+                Grid.SetColumn(children[i], i % columns);
+            }
+        }
+        bool stacked = false;
+        Arrange(stacked);
+        grid.SizeChanged += (_, e) =>
+        {
+            bool narrow = e.NewSize.Width < breakpoint;
+            if (narrow == stacked) return;
+            stacked = narrow;
+            Arrange(stacked);
+        };
+        return grid;
+    }
+
+    public static void FitWindow(Window window, double width, double height)
+    {
+        var screens = window.Screens;
+        var screen = (window.IsVisible ? screens.ScreenFromWindow(window) : null) ??
+            screens.Primary ?? screens.All.FirstOrDefault();
+        if (screen != null)
+        {
+            // WorkingArea is in physical pixels and excludes the shell taskbar. Allow room for window decorations.
+            var bounds = screen.WorkingArea;
+            width = Math.Min(width, bounds.Width / screen.Scaling - 24);
+            height = Math.Min(height, bounds.Height / screen.Scaling - 56);
+        }
+        window.Width = Math.Max(width, window.MinWidth);
+        window.Height = Math.Max(height, window.MinHeight);
+    }
+
+    // The display used before hiding in the tray may no longer be attached.
+    public static void RestoreBounds(Window window)
+    {
+        if (!window.IsVisible || window.WindowState != WindowState.Normal) return;
+        FitWindow(window, window.Width, window.Height);
+        var screen = window.Screens.ScreenFromWindow(window) ?? window.Screens.Primary;
+        if (screen == null) return;
+        var area = screen.WorkingArea;
+        int Scale(double value) => (int)Math.Ceiling(value * screen.Scaling);
+        var size = window.FrameSize ?? new Size(window.Width + 12, window.Height + 48);
+        var right = Math.Max(area.X, area.Right - Scale(size.Width));
+        var bottom = Math.Max(area.Y, area.Bottom - Scale(size.Height));
+        var current = window.Position;
+        var visible = new PixelPoint(Math.Clamp(current.X, area.X, right), Math.Clamp(current.Y, area.Y, bottom));
+        if (visible != current) window.Position = visible;
+    }
+
     public static Grid Rows(string heights, double gap, params Control[] children)
     {
         var grid = new Grid { RowDefinitions = new RowDefinitions(heights), RowSpacing = gap };

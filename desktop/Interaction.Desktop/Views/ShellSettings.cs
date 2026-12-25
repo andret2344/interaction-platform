@@ -20,19 +20,13 @@ internal sealed partial class ShellWindow
         var section = Stack(12, _ui.Title(L("What can people request?", "O co można poprosić?"), 20),
             _ui.Note(L("Changing permissions ends current requests and flows. Unchecked types are removed from existing Open Links and friend permissions.",
                 "Zmiana uprawnień kończy bieżące prośby i scenariusze. Odznaczone typy znikną z istniejących linków i uprawnień znajomych.")));
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 18, RowSpacing = 4 };
         foreach (var (kind, module) in _host.Catalog.Interactions)
         {
             var checkbox = _ui.Check(module.Title.In(_prefs.Locale), _host.EffectivePermissions.Contains(kind));
-            var index = checks.Count;
-            checks[kind] = checkbox;
-            if (index % 2 == 0) grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-            Grid.SetRow(checkbox, index / 2);
-            Grid.SetColumn(checkbox, index % 2);
             ToolTip.SetTip(checkbox, module.Description.In(_prefs.Locale));
-            grid.Children.Add(checkbox);
+            checks[kind] = checkbox;
         }
-        section.Children.Add(grid);
+        section.Children.Add(ResponsiveGrid("*,*", 18, 4, 412, checks.Values.ToArray()));
         section.Children.Add(_ui.Note(L("Surprise needs at least two of Message, Overlay, Reaction and Sound. Points also require opt-in in the web app.",
             "Niespodzianka wymaga dwóch opcji spośród wiadomości, nakładki, reakcji i dźwięku. Punkty wymagają też zgody w aplikacji internetowej.")));
         var save = _ui.Button(L("Save permissions", "Zapisz uprawnienia"), () => _host.Run(async () =>
@@ -49,7 +43,7 @@ internal sealed partial class ShellWindow
         {
             foreach (var box in checks.Values) box.IsChecked = false;
         });
-        section.Children.Add(Row(10, save, none));
+        section.Children.Add(ResponsiveColumns("Auto,Auto", 10, 360, save, none));
         return _ui.Card(section);
     }
 
@@ -111,7 +105,7 @@ internal sealed partial class ShellWindow
         };
         var appearance = _ui.Card(Stack(10, _ui.Title(L("Appearance", "Wygląd"), 18),
             Columns("*,*", 15, _ui.Field(L("Language", "Język"), languages), _ui.Field(L("Accent", "Kolor"), accents)),
-            Row(20, Setting(L("Dark theme", "Ciemny motyw"), _prefs.Dark, value =>
+            ResponsiveColumns("Auto,Auto", 20, 320, Setting(L("Dark theme", "Ciemny motyw"), _prefs.Dark, value =>
             {
                 _prefs.Dark = value;
                 _host.RefreshAppearance();

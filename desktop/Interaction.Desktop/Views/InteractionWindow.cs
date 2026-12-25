@@ -79,10 +79,17 @@ internal sealed class InteractionWindow : Window
         Title = (invitation == null ? L("Preview", "Podgląd") + " · " + ModuleName : L("Invitation", "Zaproszenie"))
             + " · " + Brand.Name;
         Icon = StatusTray.Icon("app");
-        Width = invitation == null && spec.Kind == "overlay" ? 580 : 490;
-        Height = invitation == null ? DisplayHeight : _spec.Kind is "task" or "typing" or "sound" ? 344 : 308;
         MinHeight = 260;
         MinWidth = 390;
+        FitWindow(this, invitation == null && spec.Kind == "overlay" ? 580 : 490,
+            invitation == null ? DisplayHeight : _spec.Kind is "task" or "typing" or "sound" ? 344 : 308);
+        ScalingChanged += (_, _) =>
+        {
+            if (IsVisible && WindowState == WindowState.Normal) FitWindow(this, Width, Height);
+        };
+        void OnDisplaysChanged(object? sender, EventArgs args) => RestoreBounds(this);
+        Screens.Changed += OnDisplaysChanged;
+        Closed += (_, _) => Screens.Changed -= OnDisplaysChanged;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ShowActivated = invitation == null;
         Background = _ui.Surface;
@@ -133,6 +140,7 @@ internal sealed class InteractionWindow : Window
         if (_closed) return;
         WindowState = WindowState.Normal;
         Show();
+        RestoreBounds(this);
         Activate();
         Focus();
     }
@@ -208,8 +216,7 @@ internal sealed class InteractionWindow : Window
                 Position = new PixelPoint(Math.Max(area.X, Math.Min(Position.X, right)),
                     Math.Max(area.Y, Math.Min(Position.Y, bottom)));
             }
-            Width = width;
-            Height = DisplayHeight;
+            FitWindow(this, width, DisplayHeight);
         }
         var section = Stack(14, _ui.Title(ModuleName, 18));
         switch (_spec.Kind)
@@ -343,7 +350,7 @@ internal sealed class InteractionWindow : Window
         var remaining = _executing ? _spec.Duration - _elapsed.Elapsed.TotalSeconds : _deadline - Now;
         if (_invitation != null) remaining = Math.Min(remaining, _deadline - Now);
         _progress.Value = Math.Clamp(remaining / (_executing ? _spec.Duration : 30.0), 0, 1);
-        _time.Text = TimeSpan.FromSeconds(Math.Max(0, Math.Ceiling(remaining))).ToString(@"mm\:ss");
+        _time.Text = TimeSpan.FromSeconds(Math.Max(0, Math.Ceiling(remaining))).ToString(remaining > 3599 ? @"h\:mm\:ss" : @"mm\:ss");
         if (_counter != null) _counter.Text = _time.Text;
         if (remaining > 0) return;
         if (_executing && (_answered || _audioPlayed || _spec.Kind is "message" or "overlay" or "reaction" or "countdown" or "focus"))
