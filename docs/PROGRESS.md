@@ -409,3 +409,11 @@ Previous checkpoint `f65c055`.
 * The old example layout reduced step titles to roughly eight pixels on a laptop. Choose the most legible reading direction on an available canvas, support manual direction changes and provide Zoom to selection. Moving a step updates coordinates, changing the view preserves the draft and history. Selecting from the inspector centers the step.
 * `cd web && npm run build && npm test` passed 19 tests. The six-step quiz showed 171-pixel cards in a 1440-pixel browser and 231-pixel cards with Zoom to selection. Checked 328-pixel and Polish desktop layouts including axe scans. `./scripts/verify-debian -- bash -ec 'cd web && IP_TEST_PWA=1 npm run test:e2e'` passed the Debian checks, flow execution (42.2 s), friends, both guest cases and PWA before an interruption. The last rewards result could not be collected. Repeat the entire suite before handoff.
 * Verified `git diff --check` and `./scripts/check-docs`. Captured a new walkthrough using a real receiver connected to the local service. Next preserve the desktop accessibility improvements, verify the packaged Windows app and complete the walkthrough.
+
+## 50 · Label desktop challenges for assistive technology
+
+Previous checkpoint `c6f4989`.
+
+* The verification logs survived workspace recovery. The .NET solution built with zero warnings and zero errors using `dotnet build Interaction.slnx --no-restore`. The real offline `./scripts/verify-tray --playground` test passed a compact resize, all 13 renderers, three sound choices, audio cancellation, emergency Stop and Exit. `./scripts/check-assets` and documentation links passed. The local MySQL and Redis test and development databases had no remaining test accounts.
+* Give the typing input a stable accessible name, update the click target's accessible name after each click, and show singular point consent text for a one-point offer. Physical screen reader checks remain open.
+* Next verify all live receiver tests and the tray scenario again. Monitor the hosted Windows package run to completion. Finish the walkthrough and review the service and source artifacts.

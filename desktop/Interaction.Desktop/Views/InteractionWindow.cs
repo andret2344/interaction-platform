@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
@@ -50,14 +51,18 @@ internal sealed class InteractionWindow : Window
         "quiz" or "choice" => L("Your answer will be shared with the sender.", "Twój wybór zostanie przekazany nadawcy."),
         "typing" => L("What you type stays on this device. Only completion is shared.", "Wpisany tekst zostaje tutaj. Nadawca widzi tylko, czy zadanie jest ukończone."),
         "click" => L("The sender will see the final click count.", "Nadawca zobaczy końcową liczbę kliknięć."),
-        "points" => L($"You can review and accept +{_spec.Config.GetProperty("amount").GetInt32()} points.",
-            $"Możesz sprawdzić i przyjąć +{_spec.Config.GetProperty("amount").GetInt32()} pkt."),
+        "points" => PointsNote(_spec.Config.GetProperty("amount").GetInt32()),
         "task" when _invitation is { Grant.AllowFlows: true, Request.RunId: null } =>
             L("Finishing may start an approved flow. Each new invitation still needs your consent.",
                 "Ukończenie może uruchomić dozwolony scenariusz. Każde zaproszenie wymaga Twojej zgody."),
         "sound" => L("This will play a short sound at your device volume.", "Usłyszysz krótki dźwięk z głośnością ustawioną na urządzeniu."),
         _ => L("Would you like to start this interaction?", "Czy chcesz rozpocząć tę interakcję?"),
     };
+    private string PointsNote(int amount) => L(amount == 1
+        ? "You can review and accept +1 point."
+        : $"You can review and accept +{amount} points.",
+        $"Możesz sprawdzić i przyjąć +{amount} pkt.");
+
     private long Now => _host.Client?.Gate.CurrentTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
     private double DisplayHeight => _spec.Kind switch
@@ -240,7 +245,9 @@ internal sealed class InteractionWindow : Window
             case "typing":
                 var phrase = Field("phrase");
                 section.Children.Add(_ui.Text(phrase, 19, _ui.Accent, FontWeight.SemiBold));
-                var input = new TextBox { PlaceholderText = L("Copy the phrase here", "Przepisz tekst tutaj"), MaxLength = 200 };
+                var instruction = L("Copy the phrase here", "Przepisz tekst tutaj");
+                var input = new TextBox { PlaceholderText = instruction, MaxLength = 200 };
+                AutomationProperties.SetName(input, instruction);
                 var done = Done();
                 done.IsEnabled = false;
                 input.TextChanged += (_, _) => done.IsEnabled = string.Equals(input.Text, phrase, StringComparison.Ordinal);
@@ -269,7 +276,9 @@ internal sealed class InteractionWindow : Window
                 tap = _ui.Button(TapLabel(), () =>
                 {
                     clicks++;
-                    tap.Content = TapLabel();
+                    var label = TapLabel();
+                    tap.Content = label;
+                    AutomationProperties.SetName(tap, label);
                     if (clicks == target) Finish(new { count = clicks });
                 }, "primary");
                 tap.Height = 88;
