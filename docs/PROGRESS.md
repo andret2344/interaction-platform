@@ -401,3 +401,11 @@ Previous checkpoint `9be72c7`.
 
 * Hosted run 51757045359 passed the five platform jobs for 9be72c7. Windows package run 51757045408 passed the corrected size restoration check and failed to locate the Message window by native title. Earlier checks of the same packaged build passed compact Stop and resume, close and minimize and two launch handoffs.
 * Pass a native null wildcard in the C# interop wrapper instead of relying on PowerShell string conversion. Fall back to the same exact accessible title among windows owned by the launched process. Require visible, enabled Dismiss and Stop, a real window closure and the expected persisted pause state. Added diagnostic steps that disclose no user data. `git diff --check` passed. Windows rerun required.
+
+## 49 · Fit the visual editor to the available space
+
+Previous checkpoint `f65c055`.
+
+* The old example layout reduced step titles to roughly eight pixels on a laptop. Choose the most legible reading direction on an available canvas, support manual direction changes and provide Zoom to selection. Moving a step updates coordinates, changing the view preserves the draft and history. Selecting from the inspector centers the step.
+* `cd web && npm run build && npm test` passed 19 tests. The six-step quiz showed 171-pixel cards in a 1440-pixel browser and 231-pixel cards with Zoom to selection. Checked 328-pixel and Polish desktop layouts including axe scans. `./scripts/verify-debian -- bash -ec 'cd web && IP_TEST_PWA=1 npm run test:e2e'` passed the Debian checks, flow execution (42.2 s), friends, both guest cases and PWA before an interruption. The last rewards result could not be collected. Repeat the entire suite before handoff.
+* Verified `git diff --check` and `./scripts/check-docs`. Captured a new walkthrough using a real receiver connected to the local service. Next preserve the desktop accessibility improvements, verify the packaged Windows app and complete the walkthrough.

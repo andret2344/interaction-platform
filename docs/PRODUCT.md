@@ -40,7 +40,7 @@ The [v1 catalog](../contracts/catalog.v1.json) defines field types, limits, dura
 
 ## Scenarios and boundaries
 
-Use the [example flows](../contracts/examples) to try a manual sequence, decision and task event.
+Use the [example flows](../contracts/examples) to try a manual sequence, decision and task event. The editor fits the graph across or down the available canvas. Switch the reading direction in the toolbar without changing saved positions. Choose a step from the list to center it at a readable scale. **Fit to view** returns to the whole graph. **Arrange nodes** changes the layout and can be undone.
 
 1. In **Flows** open **Quick quiz** and choose **Preview**. The first example follows the correct answer. Try another option and inspect the new branch.
 2. Select **Try a decline**. The preview stops at that invitation. Undo the decline or reset the preview to compare the possible points, number of invitations and delay range. Delays exclude the time spent waiting for a task or approval.

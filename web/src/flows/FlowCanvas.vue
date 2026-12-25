@@ -1,24 +1,41 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { Background, Handle, MarkerType, Position, VueFlow, type Connection, type Edge, type Node, type NodeChangeset, type FitViewOptions } from '@xyflow/vue'
 import '@xyflow/vue/style.css'
-import { Maximize, Minus, Plus, Workflow } from '@lucide/vue'
+import { Focus, Maximize, Minus, MoveHorizontal, MoveVertical, Plus, Workflow } from '@lucide/vue'
 import { dark, t } from '../localization'
-import { clipped, outputs, target, type Step, type Output } from './graph'
+import { inFile, onCanvas, preferVertical } from './layout'
+import { outputs, target, type Step, type Output } from './graph'
 import { iconFor, nodeTitle, portTitle, stepTitle } from './labels'
 
 type CanvasNode = Node<{ step: Step, order: number },'step'>
 const props = defineProps<{ nodes: Step[], selected: string }>()
 const emit = defineEmits<{ select: [id: string], link: [source: string, port: Output, destination: string], arrange: [] }>()
 const display = shallowRef<CanvasNode[]>([])
-const narrow = window.matchMedia('(max-width: 650px)')
-const portrait = ref(narrow.matches)
-const resize = () => { portrait.value = narrow.matches }
-narrow.addEventListener('change',resize)
-onUnmounted(() => narrow.removeEventListener('change',resize))
+const surface = ref<HTMLDivElement>()
+const portrait = ref(false)
+const ready = ref(false)
+const manual = ref(false)
+let lastWidth = 0
+// Re-evaluate the layout when the canvas width changes, never during a drag or text edit.
+const observer = new ResizeObserver(([entry]) => {
+  const { width, height } = entry.contentRect
+  if (!width || !height || Math.abs(width - lastWidth) < 1) return
+  lastWidth = width
+  if (!manual.value) portrait.value = preferVertical(props.nodes,width,height)
+  if (ready.value) void fit()
+  ready.value = true
+})
+onMounted(() => observer.observe(surface.value!))
+onUnmounted(() => observer.disconnect())
+const rotateTitle = computed(() => portrait.value ? t('Read left to right','Czytaj od lewej') : t('Read top to bottom','Czytaj od góry'))
+function rotate() {
+  manual.value = true
+  portrait.value = !portrait.value
+}
 const view = shallowRef<{ fitView: (options: FitViewOptions<CanvasNode>) => unknown, zoomIn: () => unknown, zoomOut: () => unknown }>()
 const fitOptions = computed<FitViewOptions<CanvasNode>>(() => ({
-  padding: portrait.value ? { top:'12px', bottom:'60px', left:'12px', right:'12px' } : '16px', maxZoom: 1.24,
+  padding: { top:'14px', bottom:'72px', left:'14px', right:'14px' }, maxZoom: 1.24,
 }))
 const labels = computed(() => ({
   'node.a11yDescription.default': t('Select with Enter or Space. Use arrow keys to move the selected step.',
@@ -26,14 +43,11 @@ const labels = computed(() => ({
   'node.a11yDescription.ariaLiveMessage': ({x,y}:{x:number,y:number}) => t('Position', 'Pozycja') + ' ' + x + ', ' + y,
   'handle.ariaLabel': t('Connection point', 'Punkt połączenia'),
 }))
-// On a phone the same graph reads from top to bottom. Only actual moves change stored coordinates.
-const scaleX = 1.36
-const scaleY = .53
 watch([portrait, () => props.nodes.map(n => [n.id, n.x, n.y, stepTitle(n)])], () => {
   const selectedIds = new Set(display.value.filter(n => n.selected).map(n => n.id))
   display.value = props.nodes.map((step,i) => ({
     id: step.id, type: 'step', data: { step, order: i+1 }, ariaLabel: (i+1) + '. ' + stepTitle(step),
-    position: portrait.value ? { x:step.y * scaleX, y:step.x * scaleY } : { x:step.x, y:step.y },
+    position: onCanvas(step,portrait.value),
     selected: selectedIds.has(step.id), deletable: false, focusable: true, dragHandle: '.step-content',
   }))
 }, { immediate: true })
@@ -60,20 +74,22 @@ function changed(changes: NodeChangeset<CanvasNode>) {
     if (change.type !== 'position' || change.dragging || !change.position) continue
     const node = props.nodes.find(s => s.id === change.id)
     if (!node) continue
-    const { x, y } = change.position
-    node.x = clipped(portrait.value ? y / scaleY : x)
-    node.y = clipped(portrait.value ? x / scaleX : y)
+    Object.assign(node, inFile(change.position,portrait.value))
   }
 }
 async function fit() {
   await nextTick()
   void view.value?.fitView(fitOptions.value)
 }
-defineExpose({ fit })
+async function focusSelected() {
+  await nextTick()
+  void view.value?.fitView({ ...fitOptions.value, nodes:[{ id: props.selected }] })
+}
+defineExpose({ fit, focusSelected })
 </script>
 <template>
-  <div class="flow-canvas" :class="{ portrait }">
-    <VueFlow :key="String(portrait)" v-model:nodes="display" v-model:edges="edges" :delete-key-code="null" :min-zoom=".12" :max-zoom="2.4"
+  <div ref="surface" class="flow-canvas" :class="{ portrait }">
+    <VueFlow v-if="ready" :key="String(portrait)" v-model:nodes="display" v-model:edges="edges" :delete-key-code="null" :min-zoom=".12" :max-zoom="2.4"
       :color-mode="dark ? 'dark' : 'light'" :fit-view-options="fitOptions" fit-view
       :aria-label-config="labels" :zoom-on-double-click="false" :nodes-connectable="true" :edges-focusable="false"
       @init="view = $event" @connect="wire" @node-click="emit('select',$event.node.id)" @nodes-change="changed">
@@ -102,6 +118,8 @@ defineExpose({ fit })
       <button type="button" class="icon" :title="t('Zoom out','Oddal')" :aria-label="t('Zoom out','Oddal')" @click="view?.zoomOut()"><Minus /></button>
       <button type="button" class="icon" :title="t('Zoom in','Przybliż')" :aria-label="t('Zoom in','Przybliż')" @click="view?.zoomIn()"><Plus /></button>
       <button type="button" class="icon" :title="t('Fit to view', 'Dopasuj widok')" :aria-label="t('Fit to view', 'Dopasuj widok')" @click="fit"><Maximize /></button>
+      <button type="button" class="icon" :title="t('Zoom to selection','Powiększ wybrany krok')" :aria-label="t('Zoom to selection','Powiększ wybrany krok')" @click="focusSelected"><Focus /></button>
+      <button type="button" class="icon" :title="rotateTitle" :aria-label="rotateTitle" @click="rotate"><MoveHorizontal v-if="portrait" /><MoveVertical v-else /></button>
       <button type="button" class="icon" :title="t('Arrange nodes','Uporządkuj węzły')" :aria-label="t('Arrange nodes','Uporządkuj węzły')" @click="emit('arrange')"><Workflow /></button>
     </div>
   </div>
@@ -128,10 +146,10 @@ defineExpose({ fit })
 .condition .step-symbol { background:var(--warn-bg); color:var(--warn) }
 .end .step-symbol { background:var(--surface2); color:var(--muted) }
 .step-text { display:flex; flex-direction:column; gap:4px; min-width:0 }
-.step-text strong { font-size:14px; letter-spacing:-.03em; line-height:1.24 }
-.step-text small { font-size:11.5px; font-weight:650; line-height:1.3 }
+.step-text strong { font-size:15px; letter-spacing:-.03em; line-height:1.24 }
+.step-text small { font-size:12px; font-weight:650; line-height:1.3 }
 .condition .step-content { padding-right:34px }
-.fork { position:absolute; right:10px; font-size:10px; font-weight:800; line-height:1; transform:translateY(-50%) }
+.fork { position:absolute; right:10px; font-size:11px; font-weight:800; line-height:1; transform:translateY(-50%) }
 .fork-yes { top:24%; color:var(--good) }
 .fork-no { top:76%; color:var(--warn) }
 .portrait .condition .step-content { padding:0 12px 12px }
@@ -142,6 +160,6 @@ defineExpose({ fit })
   background:var(--surface); border-radius:13px; box-shadow:var(--shadow); z-index:2 }
 .canvas-tools button { border-radius:9px; min-width:36px; min-height:36px; padding:7px }
 .canvas-tools svg { width:17px; height:17px }
-@media (max-width:780px) { .flow-canvas { min-height:330px; height:46vh; max-height:485px } }
-@media (max-width:650px) { .flow-canvas { height:clamp(465px,64vh,640px); max-height:none } }
+@media (max-width:780px) { .flow-canvas { min-height:410px; height:56vh; max-height:560px } }
+@media (max-width:650px) { .flow-canvas { height:clamp(465px,64vh,640px); max-height:none } .canvas-tools { left:12px; bottom:25px } }
 </style>

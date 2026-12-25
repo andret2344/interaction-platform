@@ -55,6 +55,10 @@ function select(id: string) {
   selectedId.value = id
   branch.value = 'yes'
 }
+function chooseStep(id: string) {
+  select(id)
+  void canvas.value?.focusSelected()
+}
 function link(id: string, port: Output, destination: string) {
   const source = nodes.value.find(n => n.id === id)
   if (source) connect(source,port,destination)
@@ -183,7 +187,7 @@ onBeforeRouteLeave(to => to.path === '/login' || confirmLeave())
           </div>
           <label class="field">
             {{ t('Selected step', 'Wybrany krok') }}
-            <select :value="selected.id" @change="select(($event.target as HTMLSelectElement).value)">
+            <select :value="selected.id" @change="chooseStep(($event.target as HTMLSelectElement).value)">
               <option v-for="(node,i) in nodes" :key="node.id" :value="node.id">{{ i+1 }} · {{ stepTitle(node) }}</option>
             </select>
           </label>
@@ -264,7 +268,7 @@ onBeforeRouteLeave(to => to.path === '/login' || confirmLeave())
 .flow-title { width:min(340px,100%) }
 .editor-tools .flow-title input { border:1px solid var(--line); font-size:17px; font-weight:750; padding:8px 12px; min-height:40px }
 .board :is(.notice,.error) { border-radius:0 }
-.board-body { display:grid; grid-template-columns:minmax(0,1fr) clamp(284px,24vw,348px); height:clamp(480px,59vh,820px) }
+.board-body { display:grid; grid-template-columns:minmax(0,1fr) clamp(284px,24vw,348px); height:clamp(560px,66vh,820px) }
 .saving .board-body { pointer-events:none; opacity:.72 }
 .inspector { padding:20px; overflow-y:auto; border-left:1px solid var(--line); gap:16px }
 .inspector .form-stack { gap:16px }

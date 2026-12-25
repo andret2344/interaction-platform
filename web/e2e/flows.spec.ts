@@ -49,6 +49,20 @@ test('visual flow editing, transfer, elapsed delays, approval, branch, reward an
     await expect(page.locator('.vue-flow__edge')).toHaveCount(6)
     const steps = page.locator('.flow-step')
     await expect(steps).toHaveCount(6)
+    // An overview, a change of direction and a closer look must leave the saved coordinates alone.
+    const selectedWidth = async () => (await page.locator('.flow-step.chosen').boundingBox())?.width ?? 0
+    await expect.poll(selectedWidth).toBeGreaterThan(150)
+    await button(page, 'Read left to right').click()
+    await expect(button(page, 'Read top to bottom')).toBeVisible()
+    await button(page, 'Zoom to selection').click()
+    await expect.poll(selectedWidth).toBeGreaterThan(210)
+    await button(page, 'Read top to bottom').click()
+    await expect.poll(selectedWidth).toBeGreaterThan(150)
+    await page.getByLabel('Selected step').selectOption('question')
+    await expect.poll(selectedWidth).toBeGreaterThan(210)
+    await button(page, 'Fit to view').click()
+    await expect.poll(selectedWidth).toBeLessThan(200)
+    await expect(button(page,'Undo')).toBeDisabled()
     await accessible(page)
     // Only structural validation may leave the editor. Exploring outcomes is local.
     let validations = 0, writes = 0
