@@ -371,3 +371,11 @@ Previous checkpoint `fab0ecd`.
 * Hosted run 51754618326 passed all five checks for fab0ecd. Added a bilingual flow preview using one server validation of the draft. Authors can try answers, decline an invitation or reset the projection. Every branch still needs permission. The preview sums delays and possible points locally and never starts a run.
 * `cd web && npm run build && npm test` passed, 15 tests including four preview cases. `npm run test:e2e -- e2e/flows.spec.ts` passed with two real accounts and a protocol receiver in 68.5 s. The test confirmed one validation request, no writes, no device invitations, keyboard focus restoration and an unchanged draft. Reviewed desktop and 360-pixel phone layouts and ran axe checks including Polish dark mode. `./scripts/check-docs` and `git diff --check` passed.
 * Next run all six browser cases against Debian FPM and nginx, extend packaged Windows verification, and capture a review walkthrough against synthetic data. Physical Windows desktops, independent review and distribution decisions remain open.
+
+## 45 · Exercise cancellation in the installed Windows application
+
+Previous checkpoint `c80773d`.
+
+* Hosted run 51755873163 passed all five checks for c80773d. The OPcache-enabled `./scripts/verify-debian -- bash -ec 'cd web && IP_TEST_PWA=1 npm run test:e2e'` passed unit syntax, FPM and nginx routing, authentication and all six browser cases including the preview. Vite was restored on loopback.
+* Extend the hosted Windows package smoke test. Check accessible Pause, Stop and Exit bounds after a resize. Invoke Dismiss and Stop in distinct offline Message windows and verify the persisted pause state. Look for the exact public offline icon label on the taskbar or overflow and require its removal if Explorer exposes it. No unrelated shell contents are recorded.
+* `./scripts/check-docs` and `git diff --check` passed. Windows test changes require an actual hosted run. Next inspect that result, finish the synthetic walkthrough and review remaining safety and distribution checks.

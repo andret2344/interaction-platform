@@ -35,6 +35,8 @@ Add-Type -Name InteractionShell -Namespace Test -MemberDefinition @'
 public static extern System.IntPtr FindWindowW(string className, string title);
 [System.Runtime.InteropServices.DllImport("user32.dll")]
 public static extern bool ShowWindowAsync(System.IntPtr window, int command);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern bool SetWindowPos(System.IntPtr window, System.IntPtr after, int x, int y, int width, int height, uint flags);
 '@
 $exe = Join-Path $folder 'Interaction.Desktop.exe'
 $app = $null
@@ -71,20 +73,61 @@ try {
 
     Add-Type -AssemblyName UIAutomationClient
     Add-Type -AssemblyName UIAutomationTypes
-    function Find-InteractionControl([string] $Label, [System.Windows.Automation.ControlType] $Type) {
+    function Find-InteractionControl([string] $Label, [System.Windows.Automation.ControlType] $Type,
+                                     [IntPtr] $Window = [IntPtr]::Zero) {
         $app.Refresh()
-        if ($app.HasExited -or $app.MainWindowHandle -eq 0) { return }
-        $root = [System.Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
+        if ($app.HasExited) { return }
+        if ($Window -eq [IntPtr]::Zero) { $Window = $app.MainWindowHandle }
+        if ($Window -eq [IntPtr]::Zero) { return }
+        $root = [System.Windows.Automation.AutomationElement]::FromHandle($Window)
+        if ($root.Current.ProcessId -ne $app.Id) { throw 'Unexpected window owner.' }
         $condition = [System.Windows.Automation.AndCondition]::new(
             [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $Label),
             [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $Type))
         $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
     }
-    function Invoke-InteractionButton([string] $Label) {
+    function Invoke-InteractionButton([string] $Label, [IntPtr] $Window = [IntPtr]::Zero) {
         $type = [System.Windows.Automation.ControlType]::Button
-        Wait-InteractionState { Find-InteractionControl $Label $type } "Missing button $Label"
-        $button = Find-InteractionControl $Label $type
+        Wait-InteractionState { Find-InteractionControl $Label $type $Window } "Missing button $Label"
+        $button = Find-InteractionControl $Label $type $Window
         $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    }
+    function Find-InteractionPreview {
+        $dot = [char]0x00b7
+        [Test.InteractionShell]::FindWindowW($null, "Preview $dot Message $dot Interaction Platform")
+    }
+    function Test-InteractionIcon {
+        # Ask only for this product's public offline status. Explorer can hide overflow items from UIA.
+        $condition = [System.Windows.Automation.PropertyCondition]::new(
+            [System.Windows.Automation.AutomationElement]::NameProperty, "Interaction Platform $([char]0x00b7) Offline")
+        foreach ($class in 'Shell_TrayWnd', 'NotifyIconOverflowWindow', 'TopLevelWindowForOverflowXamlIsland') {
+            $handle = [Test.InteractionShell]::FindWindowW($class, $null)
+            if ($handle -eq [IntPtr]::Zero) { continue }
+            try {
+                $shell = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
+                if ($shell.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)) { return $true }
+            } catch [System.Windows.Automation.ElementNotAvailableException] {
+                # An overflow window closed during the query.
+                continue
+            }
+        }
+        return $false
+    }
+    function Test-InteractionControls([IntPtr] $Window, [string[]] $Labels) {
+        $bounds = [System.Windows.Automation.AutomationElement]::FromHandle($Window).Current.BoundingRectangle
+        foreach ($label in $Labels) {
+            $control = Find-InteractionControl $label ([System.Windows.Automation.ControlType]::Button) $Window
+            if (!$control -or $control.Current.IsOffscreen -or !$control.Current.IsEnabled) { return $false }
+            $rect = $control.Current.BoundingRectangle
+            if ($rect.Width -lt 1 -or $rect.Height -lt 1 -or !$bounds.Contains($rect)) { return $false }
+        }
+        return $true
+    }
+    function Set-InteractionSize([IntPtr] $Window, [int] $Width, [int] $Height) {
+        # SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE
+        if (![Test.InteractionShell]::SetWindowPos($Window, [IntPtr]::Zero, 0, 0, $Width, $Height, 0x16)) {
+            throw 'Could not resize dashboard.'
+        }
     }
     function Set-InteractionOption([string] $Label, [bool] $Enabled) {
         $type = [System.Windows.Automation.ControlType]::CheckBox
@@ -104,11 +147,40 @@ try {
         if (Test-Path $path) { Get-Content -LiteralPath $path -Raw | ConvertFrom-Json }
     }
 
-    # Use the packaged app's real accessibility surface on a disposable Windows runner.
-    Invoke-InteractionButton 'Emergency stop'
+    # Keep safety and exit controls in bounds at a compact window size.
+    $app.Refresh()
+    $main = $app.MainWindowHandle
+    $dashboard = [System.Windows.Automation.AutomationElement]::FromHandle($main)
+    $original = $dashboard.Current.BoundingRectangle
+    Set-InteractionSize $main 616 364
+    Wait-InteractionState {
+        $dashboard.Current.BoundingRectangle.Width -le 640 -and $dashboard.Current.BoundingRectangle.Height -le 400 -and
+            (Test-InteractionControls $main @('Emergency stop', 'Pause', 'Exit application'))
+    } 'Compact dashboard hid a safety control or Exit.'
+    Invoke-InteractionButton 'Emergency stop' $main
     Wait-InteractionState { (Get-InteractionPreference).safety.paused } 'Offline Stop was not persisted.'
     Invoke-InteractionButton 'Resume'
     Wait-InteractionState { (Get-InteractionPreference).safety.paused -eq $false } 'Offline resume was not persisted.'
+    Set-InteractionSize $main $original.Width $original.Height
+    Wait-InteractionState { $dashboard.Current.BoundingRectangle.Width -eq $original.Width } 'Could not restore dashboard size.'
+
+    # Both buttons must work in the interaction window while the service is unreachable.
+    Invoke-InteractionButton 'Playground'
+    foreach ($action in 'Dismiss', 'Emergency stop') {
+        Invoke-InteractionButton 'Run preview' $main
+        Wait-InteractionState { (Find-InteractionPreview) -ne [IntPtr]::Zero } 'Missing local Message window.'
+        $preview = Find-InteractionPreview
+        Wait-InteractionState { Test-InteractionControls $preview @('Dismiss', 'Emergency stop') } 'Missing preview safety controls.'
+        Invoke-InteractionButton $action $preview
+        Wait-InteractionState { (Find-InteractionPreview) -eq [IntPtr]::Zero } 'Preview stayed open after cancellation.'
+        if ($app.HasExited) { throw 'Dismissing a preview closed the receiver.' }
+        Wait-InteractionState {
+            (Get-InteractionPreference).safety.paused -eq ($action -eq 'Emergency stop')
+        } 'Preview cancellation left the wrong safety state.'
+    }
+    Invoke-InteractionButton 'Resume' $main
+    Wait-InteractionState { (Get-InteractionPreference).safety.paused -eq $false } 'Could not resume after preview Stop.'
+    Write-Output 'Compact safety controls, offline Message, Dismiss and preview Stop passed.'
     Invoke-InteractionButton 'Settings'
     $startup = 'Launch when I sign in to Windows'
     Set-InteractionOption $startup $true
@@ -127,6 +199,12 @@ try {
         Start-Sleep -Milliseconds 1200
         $app.Refresh()
         if ($app.HasExited -or $app.MainWindowHandle -ne 0) { throw 'Start minimized did not hide the main window.' }
+        $iconExposed = Test-InteractionIcon
+        if ($iconExposed) {
+            Write-Output 'Explorer exposed the offline notification area item through UI Automation.'
+        } else {
+            Write-Output 'Notification area item unavailable through UI Automation. Verify visibility and overflow by hand.'
+        }
         Restore-InteractionWindow
         Invoke-InteractionButton 'Settings'
         Set-InteractionOption $minimized $false
@@ -136,6 +214,10 @@ try {
             $settings -and !$settings.startMinimized -and !$settings.closeToTray
         } 'Close behavior was not saved.'
         if (!$app.CloseMainWindow() -or !$app.WaitForExit(10000) -or $app.ExitCode -ne 0) { throw 'Close-to-exit failed.' }
+        if ($iconExposed) {
+            Wait-InteractionState { !(Test-InteractionIcon) } 'Notification area item remained after close-to-exit.'
+            Write-Output 'Explorer removed the offline item after close-to-exit.'
+        }
         $app = Start-Process -FilePath $exe -PassThru
         Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -ne 0 } 'Dashboard did not return after disabling start minimized.'
         Write-Output 'Start minimized, restoration, close-to-exit and normal relaunch passed.'
