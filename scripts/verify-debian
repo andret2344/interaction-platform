@@ -131,7 +131,8 @@ def verify(nginx, fpm):
             sleep(.05)
     with closing(conn):
         for path, code in [('/api/v1/health', 200), ('/api/v1/me', 401), ('/api/v1/unknown', 404),
-                           ('/guest', 200), ('/sw.js', 200), ('/.env', 404), ('/index.php', 404)]:
+                           ('/guest', 200), ('/sw.js', 200), ('/third-party-notices.txt', 200),
+                           ('/.env', 404), ('/index.php', 404)]:
             conn.request('GET', path)
             response = conn.getresponse()
             body = response.read()
@@ -139,6 +140,9 @@ def verify(nginx, fpm):
             require(response.getheader('Content-Security-Policy'), 'CSP missing')
             if path.startswith('/api/'):
                 require('no-store' in (response.getheader('Cache-Control') or ''), 'Missing no-store')
+            if path == '/third-party-notices.txt':
+                require(response.getheader('Content-Type', '').startswith('text/plain')
+                        and b'SIL Open Font License' in body and b'@xyflow/vue' in body, 'Missing dependency notices')
             if path.endswith('/health'):
                 require(json.loads(body) == {'version': 1, 'status': 'ready'}, 'Service unavailable')
         verify_session(conn)

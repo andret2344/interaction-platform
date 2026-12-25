@@ -4,7 +4,7 @@
 
 Share a message, a quiz or a short break with someone at their desktop. The recipient chooses the device and allowed actions, decides on each invitation and can stop at any time. A guest needs only a browser and an Open Link.
 
-**Development build for review.** The interface is available in English and Polish. The [verification record](docs/PROGRESS.md) distinguishes automated results from the [remaining Windows checks](docs/TESTING.md#windows-10-and-11-acceptance). Packages are unsigned. The project name and artwork are provisional. The owner has not selected a distribution license.
+**Development build for review.** The interface is available in English and Polish. The [verification record](docs/PROGRESS.md) distinguishes automated results from the [remaining Windows checks](docs/TESTING.md#windows-10-and-11-acceptance). Packages are unsigned. The project name and artwork are provisional. The owner has not selected a distribution license. The Windows package and the built web app include separate third-party notices.
 
 [Try it locally](#start-the-local-service) · [Walkthrough](docs/WALKTHROUGH.md) · [Windows setup](docs/WINDOWS.md) · [Safety and privacy](docs/SECURITY.md) · [API](docs/API.md) · [Deployment](docs/DEPLOYMENT.md)
 

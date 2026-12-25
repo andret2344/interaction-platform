@@ -42,7 +42,7 @@ cd artifacts
 sha256sum --check Interaction-Platform-service-*.tar.gz.sha256
 ```
 
-The script reads a limited set of tracked paths at HEAD. It installs production PHP dependencies from the lockfile without plugins or scripts, checks the platform, builds the Vue app from `npm ci` and inspects the archive members. The resulting archive contains `REVISION`, `backend` including vendor and migrations, `contracts`, `infra/debian` and `web/dist`. Keep build dependencies off the runtime host. Verify the SHA-256 against a value obtained through a trusted channel. Checksums do not prove authorship.
+The script reads a limited set of tracked paths at HEAD. It installs production PHP dependencies from the lockfile without plugins or scripts, checks the platform, builds the Vue app from `npm ci` and inspects the archive members. The resulting archive contains `REVISION`, `backend` including vendor and migrations, `contracts`, `infra/debian` and `web/dist`. The generated `web/dist/third-party-notices.txt` carries the terms for bundled web dependencies, including the font and icon set. Serve it at the root with the static files. It is also available for download in Settings. Keep build dependencies off the runtime host. Verify the SHA-256 against a value obtained through a trusted channel. Checksums do not prove authorship.
 
 ### 2. Prepare the machine
 

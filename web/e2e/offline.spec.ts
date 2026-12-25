@@ -12,8 +12,15 @@ test('production PWA caches a public shell only and never queues private work', 
       .map(req => new URL(req.url).pathname)))).flat()
   })
   expect(paths).toContain('/index.html')
-  expect(paths.every(p => p.startsWith('/assets/') || /^\/(?:index.html|icon-\d+.png|manifest.webmanifest|moments.svg|mark.svg)$/.test(p))).toBe(true)
+  expect(paths.every(p => p.startsWith('/assets/') || /^\/(?:index\.html|third-party-notices\.txt|icon-\d+\.png|manifest\.webmanifest|moments\.svg|mark\.svg)$/.test(p))).toBe(true)
+  expect(paths).toContain('/third-party-notices.txt')
   await context.setOffline(true)
+  const notices = await page.evaluate(async () => {
+    const response = await fetch('/third-party-notices.txt')
+    return response.ok && (await response.text())
+  })
+  for (const component of ['@fontsource-variable/manrope', 'SIL Open Font License', '@lucide/vue',
+    '@vue/runtime-core', '@xyflow/vue', 'vue-router']) expect(notices).toContain(component)
   await page.goto(origin + '/settings')
   await expect(page.getByText('Can’t reach the service')).toBeVisible()
   await expect(button(page, 'Save profile')).toHaveCount(0)

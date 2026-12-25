@@ -501,3 +501,11 @@ Previous checkpoint `088291b`.
 
 * The Cloud environment returned HTTP 403 for Playwright's official browser download hosts, including the authorized retry. Used the installed Chromium for local checks. Added an isolated hosted compatibility job using the locked Playwright version, the real Compose stack and four cases each for Firefox and WebKit. It preserves the eight-registration limit and the private test reporter.
 * `actionlint`, `./scripts/check-docs` and `git diff --check` passed. `playwright test --list` selected four tests for each engine. Runtime results are pending. Next inspect all six hosted jobs, validate the extracted archive and finish the review packages.
+
+## 59 · Ship third-party notices for the bundled browser dependencies
+
+Previous checkpoint `9d22262`.
+
+* The extracted 9d22262 service passed all six Chromium checks through nginx and OPcache-enabled FPM with a fresh MySQL instance, two privilege sets and restricted Redis 7. Both a second migration and prune dry run were clean. Cleanup left no registered users, socket warnings or Redis ACL violations.
+* Hosted run 51836060228 passed five jobs and all four Firefox cases. WebKit passed the flow editor and PWA. Two guest tests failed where they rely on network interception. Investigate these next while keeping the real service and separate offline test.
+* Enabled Vite's license output for the actual web bundle. The Settings download, public offline shell, Debian smoke test and service package now include the notices. The project license remains undecided. `cd web && npm run build && npm test` passed (22 tests). Verified 20 components in the generated file including the font license. `./scripts/verify-debian -- bash -ec 'cd web && IP_TEST_PWA=1 npm run test:e2e -- e2e/offline.spec.ts'` and `./scripts/check-docs` passed.

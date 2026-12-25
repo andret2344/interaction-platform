@@ -52,7 +52,8 @@ with tempfile.TemporaryDirectory(prefix='ip-service-') as name_tmp:
                 raise SystemExit(f'Forbidden service archive entry: {entry.name}')
         for file in ['backend/vendor/autoload.php', 'backend/bin/migrate.php', 'backend/bin/realtime.php',
                      'backend/public/index.php', 'contracts/catalog.v1.json', 'web/dist/index.html',
-                     'web/dist/sw.js', 'infra/debian/interaction-platform.nginx', 'REVISION']:
+                     'web/dist/sw.js', 'web/dist/third-party-notices.txt',
+                     'infra/debian/interaction-platform.nginx', 'REVISION']:
             if file not in present:
                 raise SystemExit(f'Missing {file} in service archive')
     with archive.open('rb') as stream:

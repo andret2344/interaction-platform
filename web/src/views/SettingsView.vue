@@ -12,6 +12,7 @@ import PermissionPicker from '../components/PermissionPicker.vue'
 import ScopeSummary from '../components/ScopeSummary.vue'
 import DeviceGuide from '../components/DeviceGuide.vue'
 
+const includesNotices = import.meta.env.PROD
 const router = useRouter()
 const now = useClock(10)
 const fields = ref({ displayName: member.value!.displayName, locale: member.value!.locale })
@@ -159,6 +160,9 @@ function confirm() {
       </div>
       <button class="danger" @click="prompt = 'delete'; error = ''"><Trash2 />{{ t('Delete account', 'Usuń konto') }}</button>
     </section>
+    <small v-if="includesNotices">
+      <a href="/third-party-notices.txt" download>{{ t('Download third-party notices (TXT)', 'Pobierz licencje użytych bibliotek i czcionek (TXT)') }}</a>
+    </small>
     <Modal v-if="prompt === 'guide'" :title="t('Connect a desktop', 'Połącz komputer')" @close="close"><DeviceGuide /></Modal>
     <PasswordDialog v-else-if="prompt === 'password'" @close="close" />
     <Modal v-else-if="prompt === 'edit' && device" wide :title="t('Edit desktop', 'Edytuj komputer')" @close="close">

@@ -18,7 +18,8 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url)
   if (request.method !== 'GET' || url.origin !== self.location.origin ||
       url.pathname.startsWith('/api') || url.pathname === '/ws' || request.headers.has('authorization')) return
-  const page = request.mode === 'navigate'
+  // A direct visit to the notices should serve the plain text document offline.
+  const page = request.mode === 'navigate' && url.pathname !== '/third-party-notices.txt'
   if (!page && (url.search || !assets.includes(url.pathname))) return
   event.respondWith((async () => {
     if (page) {
