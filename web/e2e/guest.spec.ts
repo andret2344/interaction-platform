@@ -1,6 +1,10 @@
 import { test, expect } from '@playwright/test'
 import { accessible, api, assertRevoked, button, createLink, guestToken, id, openGuest, origin, register, revoke } from './support'
 
+// Only these two cases deliberately intercept specific requests. In WebKit, an active
+// service worker can consume the interception even when it lets the request through.
+test.use({ serviceWorkers: 'block' })
+
 test('sign-in, language, accessible responsive controls and session revocation', async ({ page, browser }) => {
   test.setTimeout(85_000)
   const pageErrors: string[] = []
@@ -115,7 +119,7 @@ test('PIN and mobile guest, live device, modified payload, acceptance and revoca
     const pin = '123456'
     const url = await createLink(page, pin)
     await accessible(page)
-    const visitor = await openGuest(browser, url)
+    const visitor = await openGuest(browser, url, 'block')
     await visitor.getByLabel('PIN', { exact: true }).fill('0000')
     await button(visitor, 'Open guest panel').click()
     await expect(visitor.getByText(/Incorrect PIN/)).toBeVisible()
@@ -149,18 +153,17 @@ test('PIN and mobile guest, live device, modified payload, acceptance and revoca
     expect(denied.status()).toBe(403)
     await visitor.getByLabel('Your message').fill('Hi from a guest')
     // Hold a real response until the newer cancellation has arrived over the socket.
-    let captured!: () => void, release!: () => void
-    const pending = new Promise<void>(resolve => { captured = resolve })
+    let captured = false, release!: () => void
     const barrier = new Promise<void>(resolve => { release = resolve })
     await visitor.route('**/api/v1/guest/session', async route => {
       const response = await route.fetch()
-      captured()
+      captured = true
       await barrier
       await route.fulfill({ response })
     }, { times: 1 })
     try {
       await button(visitor, 'Send request').click()
-      await pending
+      await expect.poll(() => captured).toBe(true)
       await expect(visitor.getByText('Awaiting approval')).toBeVisible()
       await button(visitor, 'Cancel request').click()
       await expect(visitor.getByText('Cancelled', { exact: true })).toBeVisible()
@@ -245,19 +248,18 @@ test('PIN and mobile guest, live device, modified payload, acceptance and revoca
     await button(visitor,'Send request').click()
     await expect(visitor.getByText('Awaiting approval')).toBeVisible()
     const pendingToken = await guestToken(visitor)
-    let reading!: () => void, unblock!: () => void
-    const historyRead = new Promise<void>(resolve => { reading = resolve })
+    let reading = false, unblock!: () => void
     const releaseRead = new Promise<void>(resolve => { unblock = resolve })
     await page.route('**/api/v1/links/*/visits', async route => {
       const response = await route.fetch()
-      reading()
+      reading = true
       await releaseRead
       await route.fulfill({ response })
     }, { times:1 })
     const history = page.getByRole('dialog', { name:'Guest history' })
     try {
       await page.locator('.link-card').filter({ hasText:'Notes' }).getByRole('button', { name:'1/3 guests' }).click()
-      await historyRead
+      await expect.poll(() => reading).toBe(true)
       await expect(history.getByText('Loading…')).toBeVisible()
       await history.getByRole('button', { name:'Emergency stop' }).click()
       await expect(history.getByText('Interactions paused. Open Links are off.')).toBeVisible()

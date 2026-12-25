@@ -106,6 +106,8 @@ IP_TEST_PWA=1 npm run test:e2e -- --browser firefox e2e/guest.spec.ts e2e/flows.
 IP_TEST_PWA=1 npm run test:e2e -- --browser webkit e2e/guest.spec.ts e2e/flows.spec.ts e2e/offline.spec.ts
 ```
 
+The guest suite uses Playwright request interception to drop one fetch or delay a real response. Service worker registration is disabled in the intercepted contexts so WebKit delivers these requests to the test. The PWA, flow and native tray suites keep service workers enabled.
+
 These are desktop browser engines with responsive viewports. Repeat on actual phones to check the virtual keyboard, safe areas, browser history and installation behavior.
 
 ### Debian routing and local concurrency

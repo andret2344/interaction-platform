@@ -70,8 +70,8 @@ export async function createLink(page: Page, pin = '', single = false) {
   await expect(dialog).toHaveCount(0)
   return value
 }
-export async function openGuest(browser: Browser, url: string) {
-  const context = await browser.newContext({ baseURL: origin, viewport: { width: 390, height: 844 } })
+export async function openGuest(browser: Browser, url: string, serviceWorkers: 'allow' | 'block' = 'allow') {
+  const context = await browser.newContext({ baseURL: origin, serviceWorkers, viewport: { width: 390, height: 844 } })
   const page = await context.newPage()
   const external: string[] = []
   page.on('request', request => {

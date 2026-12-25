@@ -509,3 +509,10 @@ Previous checkpoint `9d22262`.
 * The extracted 9d22262 service passed all six Chromium checks through nginx and OPcache-enabled FPM with a fresh MySQL instance, two privilege sets and restricted Redis 7. Both a second migration and prune dry run were clean. Cleanup left no registered users, socket warnings or Redis ACL violations.
 * Hosted run 51836060228 passed five jobs and all four Firefox cases. WebKit passed the flow editor and PWA. Two guest tests failed where they rely on network interception. Investigate these next while keeping the real service and separate offline test.
 * Enabled Vite's license output for the actual web bundle. The Settings download, public offline shell, Debian smoke test and service package now include the notices. The project license remains undecided. `cd web && npm run build && npm test` passed (22 tests). Verified 20 components in the generated file including the font license. `./scripts/verify-debian -- bash -ec 'cd web && IP_TEST_PWA=1 npm run test:e2e -- e2e/offline.spec.ts'` and `./scripts/check-docs` passed.
+
+## 60 · Isolate Playwright request interception from service workers
+
+Previous checkpoint `62417f2`.
+
+* The two failing WebKit cases share Playwright's request interception. Block service worker registration in those intercepted contexts, including the separate guest. Keep the PWA, flow and real tray cases on the normal worker. Replace two unbounded waits for intercepted traffic with time-limited assertions. The requests, delays, cancellations, access checks and single lost Stop are unchanged.
+* `npx vue-tsc --noEmit` and `./scripts/check-docs` passed. `./scripts/verify-debian -- bash -ec 'cd web && IP_TEST_PWA=1 npm run test:e2e -- e2e/guest.spec.ts e2e/offline.spec.ts'` passed all three Chromium cases. No synthetic accounts remained. Next confirm Firefox and WebKit in CI.
