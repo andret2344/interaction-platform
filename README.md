@@ -6,7 +6,9 @@ Share a message, a quiz or a short break with someone at their desktop. The reci
 
 **Development build for review.** The interface is available in English and Polish. The [verification record](docs/PROGRESS.md) distinguishes automated results from the [remaining Windows checks](docs/TESTING.md#windows-10-and-11-acceptance). Packages are unsigned. The project name and artwork are provisional. The owner has not selected a distribution license.
 
-[Try it locally](#start-the-local-service) · [Windows setup](docs/WINDOWS.md) · [Safety and privacy](docs/SECURITY.md) · [API](docs/API.md) · [Deployment](docs/DEPLOYMENT.md)
+[Try it locally](#start-the-local-service) · [Walkthrough](docs/WALKTHROUGH.md) · [Windows setup](docs/WINDOWS.md) · [Safety and privacy](docs/SECURITY.md) · [API](docs/API.md) · [Deployment](docs/DEPLOYMENT.md)
+
+![Dashboard showing one active invitation from a guest via Coffee break.](docs/screens/home.png)
 
 ## What you can do
 

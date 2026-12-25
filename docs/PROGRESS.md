@@ -417,3 +417,11 @@ Previous checkpoint `c6f4989`.
 * The verification logs survived workspace recovery. The .NET solution built with zero warnings and zero errors using `dotnet build Interaction.slnx --no-restore`. The real offline `./scripts/verify-tray --playground` test passed a compact resize, all 13 renderers, three sound choices, audio cancellation, emergency Stop and Exit. `./scripts/check-assets` and documentation links passed. The local MySQL and Redis test and development databases had no remaining test accounts.
 * Give the typing input a stable accessible name, update the click target's accessible name after each click, and show singular point consent text for a one-point offer. Physical screen reader checks remain open.
 * Next verify all live receiver tests and the tray scenario again. Monitor the hosted Windows package run to completion. Finish the walkthrough and review the service and source artifacts.
+
+## 51 · Walk through a live guest request and both quiz outcomes
+
+Previous checkpoint `210f005`.
+
+* Hosted Windows package run 51791137799 passed on 210f005. Verified per-user setup, launch, hide on close and minimize, both restorations, compact safety controls and size restoration, active Message dismissal and Stop, startup opt-in and opt-out, start minimized, close-to-exit, explicit Exit and uninstall. Explorer did not expose the offline tray item to UI Automation. Keep visibility, actual tray gestures, notifications, sign-in startup and remote delivery on Windows 10/11 in the manual matrix. Review artifact 17851265541 is unsigned and retained by Actions for seven days.
+* `IP_TEST_ORIGIN=http://127.0.0.1:5173 dotnet test Interaction.Tests --no-restore` passed all 49 tests with the same test SDK notice about the user-private temporary directory. `./scripts/verify-tray` passed the live native scenario again in 49.8 seconds. Verified the remote branch at 210f005. `actionlint`, `docker compose config --quiet`, `./scripts/check-assets`, `./scripts/check-docs` and `git diff --check` passed.
+* Added the walkthrough and nine live screenshots taken with disposable test data. Checked PNG metadata, confirmed the guest credential was absent and removed the synthetic account. Next finish verifying the full PWA suite and harden object parsing against duplicate field names before preparing artifacts.

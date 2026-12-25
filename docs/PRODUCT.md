@@ -38,6 +38,8 @@ The [v1 catalog](../contracts/catalog.v1.json) defines field types, limits, dura
 | Points | Accept a positive entry in the personal ledger. | The service determines the amount from the approved configuration. |
 | Surprise | Receive a concrete example selected from a permitted pool. | The sender sees which module was selected. Surprise and every candidate require permission. |
 
+See the [illustrated walkthrough](WALKTHROUGH.md) for a guest request from enrollment through revocation.
+
 ## Scenarios and boundaries
 
 Use the [example flows](../contracts/examples) to try a manual sequence, decision and task event. The editor fits the graph across or down the available canvas. Switch the reading direction in the toolbar without changing saved positions. Choose a step from the list to center it at a readable scale. **Fit to view** returns to the whole graph. **Arrange nodes** changes the layout and can be undone.
