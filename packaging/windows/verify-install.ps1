@@ -49,6 +49,44 @@ public static int[] WindowSize(System.IntPtr window) {
     if (!GetWindowRect(window, out bounds)) throw new System.InvalidOperationException("Failed to read window size.");
     return new int[] { bounds.Right - bounds.Left, bounds.Bottom - bounds.Top };
 }
+// UI Automation can omit notification-area overflow entirely. Ask the public shell
+// API for the first WinForms NotifyIcon on the test process's own UI thread.
+// No inspection of other programs, Explorer internals or simulated pointer events.
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+private struct Item {
+    public uint Size;
+    public System.IntPtr Window;
+    public uint Id;
+    public System.Guid Guid;
+}
+private delegate bool WindowCallback(System.IntPtr window, System.IntPtr state);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+private static extern uint GetWindowThreadProcessId(System.IntPtr window, out uint pid);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+private static extern bool EnumThreadWindows(uint tid, WindowCallback callback, System.IntPtr state);
+[System.Runtime.InteropServices.DllImport("shell32.dll", ExactSpelling=true)]
+private static extern int Shell_NotifyIconGetRect(ref Item item, out Rect bounds);
+public static bool HasIconBounds(System.IntPtr window) {
+    Item item = new Item();
+    item.Size = (uint)System.Runtime.InteropServices.Marshal.SizeOf(typeof(Item));
+    item.Window = window;
+    item.Id = 1;
+    Rect bounds;
+    return Shell_NotifyIconGetRect(ref item, out bounds) == 0 &&
+        bounds.Right > bounds.Left && bounds.Bottom > bounds.Top;
+}
+public static System.IntPtr FindIconOwner(System.IntPtr dashboard, int appPid) {
+    uint pid;
+    uint thread = GetWindowThreadProcessId(dashboard, out pid);
+    if (thread == 0 || pid != (uint)appPid) throw new System.InvalidOperationException("Unexpected dashboard process.");
+    System.IntPtr found = System.IntPtr.Zero;
+    EnumThreadWindows(thread, delegate(System.IntPtr window, System.IntPtr state) {
+        if (!HasIconBounds(window)) return true;
+        found = window;
+        return false;
+    }, System.IntPtr.Zero);
+    return found;
+}
 '@
 $exe = Join-Path $folder 'Interaction.Desktop.exe'
 $app = $null
@@ -65,14 +103,26 @@ try {
         Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -ne 0 } 'Second launch did not restore the first window.'
     }
     $hasTray = [Test.InteractionShell]::WindowByClass('Shell_TrayWnd') -ne [IntPtr]::Zero
+    $iconOwner = [IntPtr]::Zero
+    if ($hasTray) { $iconOwner = [Test.InteractionShell]::FindIconOwner($app.MainWindowHandle, $app.Id) }
     if (!$app.CloseMainWindow()) { throw 'Could not close the dashboard.' }
     if ($hasTray) {
         Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -eq 0 } 'Close did not hide the dashboard.'
         if ($app.HasExited) { throw 'Default close terminated the application.' }
+        if ($iconOwner -ne [IntPtr]::Zero) {
+            Wait-InteractionState { [Test.InteractionShell]::HasIconBounds($iconOwner) } 'Tray item missing after close.'
+            Write-Output 'Shell returned a notification icon rectangle for this receiver after close.'
+        } else {
+            Write-Output 'Shell did not supply the first NotifyIcon rectangle. Check the tray by hand.'
+        }
         Restore-InteractionWindow
         if (![Test.InteractionShell]::ShowWindowAsync($app.MainWindowHandle, 6)) { throw 'Minimize request failed.' }
         Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -eq 0 } 'Minimize did not hide the dashboard.'
         if ($app.HasExited) { throw 'Minimize terminated the application.' }
+        if ($iconOwner -ne [IntPtr]::Zero) {
+            Wait-InteractionState { [Test.InteractionShell]::HasIconBounds($iconOwner) } 'Tray item missing after minimize.'
+            Write-Output 'Shell still returned the receiver icon rectangle after minimize.'
+        }
         Restore-InteractionWindow
         Write-Output 'Shell present. Close and minimize hid the window and both second launches restored it.'
     } else {
@@ -258,6 +308,10 @@ try {
         Set-InteractionOption $minimized $true
         Wait-InteractionState { (Get-InteractionPreference).startMinimized } 'Start minimized preference not saved.'
         Exit-InteractionApp
+        if ($iconOwner -ne [IntPtr]::Zero) {
+            Wait-InteractionState { ![Test.InteractionShell]::HasIconBounds($iconOwner) } 'Tray item remained after Exit.'
+            Write-Output 'Shell no longer returned the receiver icon rectangle after Exit.'
+        }
         $app = Start-Process -FilePath $exe -PassThru
         if (!$app.WaitForInputIdle(12000)) { throw 'The packaged receiver did not start.' }
         Start-Sleep -Milliseconds 1200
