@@ -2,7 +2,7 @@
 import { defineAsyncComponent, ref, shallowRef } from 'vue'
 import { ArrowRight, BadgeQuestionMark, CircleCheckBig, Download, Droplets, Gift, Pencil, Play, Plus, Trash2, Upload, Workflow } from '@lucide/vue'
 import { api, useTask } from '../api'
-import { date, language, t } from '../localization'
+import { count, date, language, t } from '../localization'
 import { useResource } from '../resources'
 import { revision } from '../state'
 import { template, type Draft, type Flow, type TemplateName } from '../flows/graph'
@@ -106,7 +106,7 @@ function started() {
           <div class="inline"><Workflow /><h3>{{ item.label }}</h3></div>
           <div class="meta-line">
             <span><CircleCheckBig />{{ triggerTitle(item.trigger) }}</span>
-            <span>{{ item.nodeCount }} {{ t('nodes','węzłów') }}</span>
+            <span>{{ count(item.nodeCount, 'node') }}</span>
             <span>{{ date(item.updatedAt) }}</span>
           </div>
           <ScopeSummary :permissions="item.required" />

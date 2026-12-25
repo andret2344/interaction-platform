@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { Award, ChevronDown, Gift, HandHeart, Pencil, Plus, Settings2, Star, Trash2, Trophy } from '@lucide/vue'
 import { api, useTask } from '../api'
-import { date, t } from '../localization'
+import { count, date, t } from '../localization'
 import { newId } from '../models'
 import { member, notify } from '../state'
 import { useResource } from '../resources'
@@ -107,7 +107,7 @@ function submit() {
         <div class="stack">
           <div class="eyebrow"><Star />{{ t('Available points', 'Dostępne punkty') }}</div>
           <strong class="balance">{{ data.balance }}</strong>
-          <p>{{ data.earned }} {{ t('points earned in total', 'punktów zdobytych łącznie') }}</p>
+          <p>{{ t('Total earned', 'Łącznie zdobyto') }} · {{ count(data.earned, 'point') }}</p>
         </div>
         <div v-if="enabled" class="stack">
           <button class="primary" @click="show('manual')"><Plus />{{ t('Add points', 'Dodaj punkty') }}</button>
@@ -132,7 +132,7 @@ function submit() {
             </div>
           </div>
           <div class="stack">
-            <div class="split small"><strong>{{ item.cost }} {{ t('points', 'pkt') }}</strong>
+            <div class="split small"><strong>{{ count(item.cost, 'point') }}</strong>
               <span v-if="item.claimed" class="badge ok">{{ t('Achieved', 'Zdobyto') }}</span>
               <span v-else class="muted">{{ total(item) >= item.cost ? t('Ready', 'Gotowe') : item.cost - total(item) + ' ' + t('to go', 'do celu') }}</span>
             </div>
@@ -179,7 +179,7 @@ function submit() {
           <strong>{{ editing.label }}</strong>
           <p v-if="dialog === 'delete'">{{ t('This removes the definition. Your transaction history will stay intact.', 'Usuniesz tę definicję. Historia transakcji pozostanie bez zmian.') }}</p>
           <p v-else>{{ editing.achievement ? t('Record this achievement without spending points?', 'Zapisać osiągnięcie bez wydawania punktów?') :
-            t('Spend ', 'Wydać ') + editing.cost + t(' points now?', ' punktów teraz?') }}</p>
+            t('Spend ', 'Wydać ') + count(editing.cost, 'point') + t(' now?', ' teraz?') }}</p>
         </template>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <div class="modal-actions">

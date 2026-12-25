@@ -28,6 +28,7 @@ test('private reward opt-in, repeated redemptions and achievement on a phone', a
     await button(page, 'Redeem reward').click()
     await button(page, 'Confirm').click()
     await expect(page.locator('.balance')).toHaveText('5')
+    await expect(page.getByText('Total earned · 35 points')).toBeVisible()
     await button(page, 'New reward').click()
     await page.getByLabel('Name', { exact: true }).fill('First week')
     await page.getByLabel('One-time achievement').check()

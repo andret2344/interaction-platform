@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { ArrowUpRight, CirclePause, CirclePlay, Link2, Link2Off, OctagonAlert, ShieldCheck } from '@lucide/vue'
 import { member, safety, safetyBusy } from '../state'
-import { t } from '../localization'
+import { count, t } from '../localization'
 import { isLive, type History, type OpenLink } from '../models'
 import { useResource } from '../resources'
 import RunHistory from '../flows/RunHistory.vue'
@@ -56,7 +56,7 @@ const guests = computed(() => links.data.value?.links.filter(l => l.activeGuests
     <section class="panel">
       <h2>{{ t('Sessions and access', 'Sesje i dostęp') }}</h2>
       <div class="setting-row split">
-        <strong>{{ member.sessions.length }} {{ t('browser sessions','sesji przeglądarki') }} · {{ member.devices.length }} {{ t('desktops','komputerów') }}</strong>
+        <strong>{{ count(member.sessions.length, 'session') }} · {{ count(member.devices.length, 'desktop') }}</strong>
         <RouterLink class="inline" to="/settings">{{ t('Manage devices and sessions','Urządzenia i sesje') }}<ArrowUpRight /></RouterLink>
       </div>
       <div class="setting-row split">

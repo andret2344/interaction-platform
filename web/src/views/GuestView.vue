@@ -2,7 +2,7 @@
 import { computed, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { Clock, Link2, LockKeyhole, LogOut, MonitorOff, ShieldCheck, ShieldOff } from '@lucide/vue'
 import { api, ApiError, live, useClock, useTask } from '../api'
-import { t, errorText } from '../localization'
+import { count, t, errorText } from '../localization'
 import { isLive, newId, type GuestPanel, type Interaction } from '../models'
 import { guestSession, keepGuestSession, takeSecret } from '../guestSecret'
 import Preferences from '../components/Preferences.vue'
@@ -190,7 +190,7 @@ onBeforeUnmount(() => {
         {{ !connected ? t('Connecting…', 'Łączenie…') : panel.online ? t('Desktop online', 'Komputer online') : t('Desktop offline', 'Komputer offline') }}
       </span>
       <span class="inline"><Clock />{{ t('Expires in', 'Wygasa za') }} {{ Math.ceil(remaining / 60) }} min</span>
-      <span class="inline"><ShieldCheck />{{ panel.singleUse ? t('Single use', 'Jednorazowy') : panel.maxRequests + ' ' + t('requests / min', 'próśb / min') }}</span>
+      <span class="inline"><ShieldCheck />{{ panel.singleUse ? t('Single use', 'Jednorazowy') : count(panel.maxRequests, 'request') + ' / min' }}</span>
       <span class="session-ref">{{ t('Session', 'Sesja') }} #{{ panel.sessionId.slice(-6) }}</span>
     </div>
     <p v-if="!connected || !panel.online" role="status" class="warning inline">

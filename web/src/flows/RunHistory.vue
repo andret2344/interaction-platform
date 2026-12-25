@@ -2,7 +2,7 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { ArrowDownLeft, ArrowUpRight, ListTree, Square } from '@lucide/vue'
 import { api, useTask, useClock, message } from '../api'
-import { t, date } from '../localization'
+import { count, t, date } from '../localization'
 import { notify, revision } from '../state'
 import { useResource } from '../resources'
 import type { Run, RunDetails } from './graph'
@@ -85,7 +85,7 @@ function stop(item: Run) {
       <div v-if="details" class="form-stack">
         <div class="stack">
           <h3>{{ label(details) }}</h3>
-          <small>{{ statusLabel(details) }} · {{ details.steps }} {{ t('steps','kroków') }}</small>
+          <small>{{ statusLabel(details) }} · {{ count(details.steps, 'step') }}</small>
           <small v-if="details.status === 'running'">{{ t('Ends by', 'Zakończy się do') }} {{ date(details.expiresAt, true) }}</small>
           <small v-if="details.reason">{{ terms[details.reason] ?? t('Execution ended for safety.','Zakończono ze względów bezpieczeństwa.') }}</small>
         </div>

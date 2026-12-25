@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { Ban, Clock, Eye, KeyRound, Link2, Link2Off, Monitor, Plus, UsersRound } from '@lucide/vue'
 import { api, ApiError, useTask, useClock } from '../api'
-import { date, t } from '../localization'
+import { count, date, t } from '../localization'
 import { selectable, validScope, type Kind, type OpenLink, type Visit } from '../models'
 import { member, notify, revision, safety } from '../state'
 import { useResource } from '../resources'
@@ -146,9 +146,9 @@ watch(revision, () => {
           <span v-if="link.pinProtected"><KeyRound />PIN</span>
         </div>
         <ScopeSummary :permissions="link.permissions" />
-        <p class="small">{{ link.singleUse ? t('Single use', 'Jednorazowy') : link.maxRequests + ' ' + t('requests / min', 'próśb / min') + ' · ' + link.maxConcurrent + ' ' + t('at once', 'jednocześnie') }}</p>
+        <p class="small">{{ link.singleUse ? t('Single use', 'Jednorazowy') : count(link.maxRequests, 'request') + ' / min · ' + link.maxConcurrent + ' ' + t('at once', 'jednocześnie') }}</p>
         <footer class="split">
-          <button class="text-button" :disabled="busy" @click="viewVisits(link)"><UsersRound />{{ link.activeGuests }}/{{ link.maxGuests }} {{ t('guests', 'gości') }}<Eye /></button>
+          <button class="text-button" :disabled="busy" @click="viewVisits(link)"><UsersRound />{{ link.activeGuests }}/{{ count(link.maxGuests, 'guest') }}<Eye /></button>
           <div v-if="current(link)" class="actions">
             <button v-if="link.state !== 'used'" class="compact outline" :disabled="busy" @click="update(link)">
               {{ link.state === 'disabled' ? t('Enable', 'Włącz') : t('Disable', 'Wyłącz') }}
@@ -215,7 +215,7 @@ watch(revision, () => {
       <ul v-else class="item-list">
         <li v-for="visit in visits" :key="visit.id" class="record">
           <div class="record-title"><strong>#{{ visit.id.slice(-6) }}</strong><small>{{ date(visit.createdAt) }}</small></div>
-          <small>{{ visit.requestCount }} {{ t('requests', 'próśb') }}</small>
+          <small>{{ count(visit.requestCount, 'request') }}</small>
           <span v-if="visit.revokedAt || visit.expiresAt <= now" class="badge">{{ t('Ended','Zakończono') }}</span>
           <button v-else class="danger compact" :disabled="busy" @click="removeVisit(visit)">{{ t('End session', 'Zakończ sesję') }}</button>
         </li>

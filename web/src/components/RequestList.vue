@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ArrowDownLeft, ArrowUpRight, CircleX } from '@lucide/vue'
 import { api, useTask } from '../api'
-import { date, language, statusLabel, t } from '../localization'
+import { count, date, language, statusLabel, t } from '../localization'
 import { modules, isLive, type Activity, type RequestSummary } from '../models'
 import InteractionIcon from './InteractionIcon.vue'
 
@@ -32,7 +32,7 @@ function cancel(id: string) {
         <small v-if="item.result?.index !== undefined">{{ t('Option','Opcja') }} {{ item.result.index + 1 }}
           {{ item.result.correct === undefined ? '' : item.result.correct ? t('· Correct', '· Dobrze') : t('· Incorrect', '· Źle') }}</small>
         <small v-if="item.result?.count">{{ t('Clicks', 'Kliknięcia') }} · {{ item.result.count }}</small>
-        <small v-if="item.result?.awarded">+{{ item.result.awarded }} {{ t('points','pkt') }}</small>
+        <small v-if="item.result?.awarded">+{{ count(item.result.awarded, 'point') }}</small>
       </div>
       <span class="badge" :class="{ ok: item.status === 'completed', active: isLive(item) }">{{ statusLabel(item.status) }}</span>
       <small v-if="'direction' in item" class="record-time">{{ date(item.createdAt) }}</small>

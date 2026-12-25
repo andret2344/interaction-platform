@@ -93,6 +93,8 @@ test('PIN and mobile guest, live device, modified payload, acceptance and revoca
       handle: user.handle, password: user.password, label: 'Workstation', permissions: ['message', 'reaction', 'task'],
     })
     await expect(page.getByText('0 / 1 online')).toBeVisible()
+    await page.goto('/safety')
+    await expect(page.getByText('1 browser session · 1 desktop', { exact:true })).toBeVisible()
     const pin = '123456'
     const url = await createLink(page, pin)
     await accessible(page)

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { ArrowRight, CircleCheckBig, Link2, Monitor, Plus, ShieldCheck, Sparkles } from '@lucide/vue'
-import { t } from '../localization'
+import { count, t } from '../localization'
 import { member, onlineDevices } from '../state'
 import { isLive, type History, type OpenLink } from '../models'
 import { useResource } from '../resources'
@@ -48,7 +48,7 @@ const active = computed(() => data.value?.interactions.filter(isLive) ?? [])
         <span class="tile-icon peach"><Link2 /></span>
         <div><h3>{{ t('Open Links', 'Otwarte linki') }}</h3>
           <p>{{ member.linksSuspended || member.paused ? t('Suspended', 'Wstrzymano') :
-            activeLinks ? activeLinks.length + ' ' + t('active', 'aktywnych') : links.failure.value || '…' }}</p>
+            activeLinks ? count(activeLinks.length, 'activeLink') : links.failure.value || '…' }}</p>
         </div><ArrowRight />
       </RouterLink>
       <RouterLink to="/safety" class="panel overview">

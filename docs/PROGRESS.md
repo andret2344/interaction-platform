@@ -386,3 +386,11 @@ Previous checkpoint `e25ce74`.
 
 * Hosted Windows package run 51756431715 installed and launched the app. It passed close and minimize, restoration, the compact control check, Stop and resume. It failed the test harness size restoration check before the Playground portion. UI Automation's accessible rectangle and the outer dimensions expected by SetWindowPos need not match.
 * Capture and compare the width and height with GetWindowRect on both sides of the resize. Still check visibility, enabled state and containment with UI Automation. `git diff --check` passed. Rerun the Windows workflow and inspect every result before relying on the expanded test.
+
+## 47 · Localize counts throughout the browser interface
+
+Previous checkpoint `1154420`.
+
+* The five platform jobs for e25ce74 passed (51756431752). While capturing the real browser and native receiver with a synthetic owner, found singular session and desktop totals displayed as English plurals. Use Intl.PluralRules for the English and Polish inflections of requests, sessions, devices, active links, nodes, steps and points.
+* `cd web && npm run build && npm test` passed 17 tests. `npm run test:e2e -- e2e/guest.spec.ts e2e/rewards.spec.ts` passed all three cases, including exact session and device counts and total earnings after redemptions. No guest token or owner URL appears in the walkthrough images. Both synthetic accounts were deleted.
+* Next inspect the corrected Windows verifier on a fresh runner, improve readability of the flow canvas on laptops and small screens, and refresh the walkthrough against the running service.
