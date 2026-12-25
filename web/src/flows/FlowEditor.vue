@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { ArrowLeft, CheckCheck, Download, Eye, Plus, Redo2, Save, Trash2, Undo2 } from '@lucide/vue'
 import { api, ApiError, useTask } from '../api'
@@ -7,6 +7,7 @@ import { language, t } from '../localization'
 import { example, kinds, modules, type Kind } from '../models'
 import { notify } from '../state'
 import InteractionFields from '../components/InteractionFields.vue'
+import Modal from '../components/Modal.vue'
 import FlowCanvas from './FlowCanvas.vue'
 import FlowPreview from './FlowPreview.vue'
 import { arrange, connect, insert, outputs, remove, target, type Draft, type Output, type Step, type StepType, type Validation } from './graph'
@@ -131,23 +132,48 @@ function check(mode: 'validate' | 'preview' | 'export' | 'save') {
     }
   })
 }
-function confirmLeave() {
-  return !busy.value && (saved.value === serialized.value || window.confirm(t('Discard your unsaved changes?', 'Odrzucić niezapisane zmiany?')))
+// Keep live updates and Emergency stop usable while deciding about an unsaved draft.
+const leaveDecision = shallowRef<(discard: boolean) => void>()
+function confirmLeave(): boolean | Promise<boolean> {
+  if (busy.value || leaveDecision.value) return false
+  if (saved.value === serialized.value) return true
+  return new Promise(resolve => { leaveDecision.value = resolve })
+}
+function decideLeave(discard: boolean) {
+  const answer = leaveDecision.value
+  leaveDecision.value = undefined
+  answer?.(discard)
+}
+async function backToFlows() {
+  if (await confirmLeave()) emit('close')
 }
 function beforeUnload(event: BeforeUnloadEvent) {
   if (saved.value !== serialized.value) event.preventDefault()
 }
 onMounted(() => window.addEventListener('beforeunload',beforeUnload))
-onUnmounted(() => window.removeEventListener('beforeunload',beforeUnload))
+onUnmounted(() => {
+  decideLeave(false)
+  window.removeEventListener('beforeunload',beforeUnload)
+})
 onBeforeRouteLeave(to => to.path === '/login' || confirmLeave())
 </script>
 
 <template>
+  <Modal v-if="leaveDecision" :title="t('Discard changes?', 'Odrzucić zmiany?')" @close="decideLeave(false)">
+    <div class="form-stack">
+      <p>{{ t('You have unsaved changes to this flow. Leaving will discard them.',
+        'Masz niezapisane zmiany w tym scenariuszu. Po wyjściu zostaną utracone.') }}</p>
+      <div class="modal-actions">
+        <button class="outline" autofocus @click="decideLeave(false)">{{ t('Keep editing', 'Edytuj dalej') }}</button>
+        <button class="danger-fill" @click="decideLeave(true)">{{ t('Discard changes', 'Odrzuć zmiany') }}</button>
+      </div>
+    </div>
+  </Modal>
   <FlowPreview v-if="preview" :label="state.label" :validated="preview" @close="backToEditor" />
   <div v-else class="page-stack editor">
     <div class="split editor-header">
       <div class="inline">
-        <button class="outline icon" :aria-label="t('Back to flows', 'Wróć do scenariuszy')" @click="confirmLeave() && emit('close')"><ArrowLeft /></button>
+        <button class="outline icon" :aria-label="t('Back to flows', 'Wróć do scenariuszy')" @click="backToFlows"><ArrowLeft /></button>
         <h1>{{ t('Flow editor', 'Edytor scenariuszy') }}</h1>
       </div>
       <div class="actions">

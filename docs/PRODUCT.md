@@ -20,7 +20,7 @@ Interaction Platform connects people through short invitations. A member can sen
 3. A browser visitor opens the URL without installing or registering. The panel shows permitted choices, current availability, limits and request status. The first authorized submission consumes a one-use link. Opening a preview or mistyping the PIN does not spend the use.
 4. The recipient sees the source and an invitation. They can accept or decline, then complete or dismiss. The sender can cancel. A hidden dashboard keeps receiving and every request has a visible local control.
 5. The owner can end an individual visit, disable a link, revoke it permanently or suspend all links. Ending a visit still allows a new visit through a valid reusable URL. Blocking a member does not identify an anonymous visitor.
-6. Stop closes resident work immediately, even offline. The account-wide pause and suspension need service confirmation. Reconnecting never replays interrupted invitations. Resume and enabling links are separate choices.
+6. Stop closes resident work immediately, even offline. The account-wide pause and suspension need service confirmation. Reconnecting never replays interrupted invitations. Resume and enabling links are separate choices. The web Stop button stays available in the mobile menu and signed-in dialogs, including while a form is waiting for the service.
 
 See the [hands-on walkthrough](../README.md#send-the-first-invitation) and [full acceptance test](TESTING.md#live-guest-and-tray-acceptance).
 

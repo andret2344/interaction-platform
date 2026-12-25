@@ -10,6 +10,8 @@ export const revision = ref(0)
 export const toast = ref('')
 export const toastError = ref(false)
 export const safetyBusy = ref(false)
+// An unconfirmed Stop must outlive a toast and stay visible inside the active dialog.
+export const stopFeedback = ref<'pending' | 'unconfirmed' | ''>('')
 let toastTimer: number | undefined
 let counter = 0
 let initialRevision = ''
@@ -29,6 +31,7 @@ export function reset() {
   initialRevision = ''
   readProfile = undefined
   safetyBusy.value = false
+  stopFeedback.value = ''
   stopLive()
   bindSession()
   member.value = null
@@ -91,11 +94,20 @@ export async function safety(action: 'pause' | 'resume' | 'enable_links' | 'susp
   if (!member.value || (safetyBusy.value && action !== 'emergency_stop')) return
   const { sessionId, safetyRevision } = member.value
   const current = ++operation
+  const stop = action === 'emergency_stop'
+  if (stop) stopFeedback.value = 'pending'
   safetyBusy.value = true
   try {
     const payload = action === 'resume' || action === 'enable_links' ? { action, safetyRevision } : { action }
     const status = await api<Pick<Profile, 'paused' | 'linksSuspended' | 'safetyRevision'>>('/safety', 'POST', payload)
-    if (current !== operation || member.value?.sessionId !== sessionId || status.safetyRevision < member.value.safetyRevision) return
+    if (current !== operation || member.value?.sessionId !== sessionId) return
+    if (stop && (!Number.isSafeInteger(status.safetyRevision) || status.safetyRevision <= safetyRevision ||
+        status.paused !== true || status.linksSuspended !== true)) throw new ApiError('invalid_snapshot')
+    if (status.safetyRevision < member.value.safetyRevision) {
+      if (stop) stopFeedback.value = member.value.paused && member.value.linksSuspended ? '' : 'unconfirmed'
+      return
+    }
+    if (stop || (status.paused && status.linksSuspended)) stopFeedback.value = ''
     member.value = { ...member.value, ...status }
     revision.value++
     notify(action === 'emergency_stop'
@@ -104,8 +116,7 @@ export async function safety(action: 'pause' | 'resume' | 'enable_links' | 'susp
   } catch (err) {
     if (current !== operation || member.value?.sessionId !== sessionId) return
     if (err instanceof ApiError && err.code === 'safety_changed') void refresh().catch(() => undefined)
-    notify(action === 'emergency_stop'
-      ? t('Stop is unconfirmed. Use Emergency stop on the receiving desktop now.', 'Brak potwierdzenia. Użyj przycisku Zatrzymaj wszystko na komputerze odbiorcy.')
-      : message(err), true)
+    if (stop) stopFeedback.value = 'unconfirmed'
+    else notify(message(err), true)
   } finally { if (current === operation) safetyBusy.value = false }
 }

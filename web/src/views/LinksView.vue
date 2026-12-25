@@ -3,14 +3,15 @@ import { computed, ref, watch } from 'vue'
 import { Ban, Clock, Eye, KeyRound, Link2, Link2Off, Monitor, Plus, UsersRound } from '@lucide/vue'
 import { api, ApiError, useTask, useClock } from '../api'
 import { count, date, t } from '../localization'
-import { selectable, validScope, type Kind, type OpenLink, type Visit } from '../models'
-import { member, notify, revision, safety } from '../state'
+import { selectable, validScope, type Kind, type OpenLink } from '../models'
+import { member, notify, safety } from '../state'
 import { useResource } from '../resources'
 import Modal from '../components/Modal.vue'
 import PermissionPicker from '../components/PermissionPicker.vue'
 import CopyValue from '../components/CopyValue.vue'
 import ScopeSummary from '../components/ScopeSummary.vue'
 import DeviceGuide from '../components/DeviceGuide.vue'
+import GuestHistory from '../components/GuestHistory.vue'
 import ExpiryField from '../components/ExpiryField.vue'
 import LoadState from '../components/LoadState.vue'
 
@@ -21,7 +22,6 @@ const devices = computed(() => member.value?.devices.filter(d => d.expiresAt > n
 const device = (id: string) => member.value?.devices.find(d => d.id === id)
 const dialog = ref<'new' | 'copy' | 'guide' | 'revoke' | 'visits' | ''>('')
 const target = ref<OpenLink>()
-const visits = ref<Visit[]>([])
 const url = ref('')
 const fresh = () => ({
   label: '', deviceId: devices.value.find(d => d.online)?.id ?? devices.value[0]?.id ?? '',
@@ -81,28 +81,11 @@ function update(link: OpenLink, revoke = false) {
     await reload()
   })
 }
-async function refreshVisits(link: OpenLink) {
-  const result = await api<{ visits: Visit[] }>('/links/' + link.id + '/visits')
-  if (target.value?.id === link.id) visits.value = result.visits
-}
 function viewVisits(link: OpenLink) {
   target.value = link
-  visits.value = []
+  error.value = ''
   dialog.value = 'visits'
-  void run(() => refreshVisits(link))
 }
-function removeVisit(visit: Visit) {
-  const link = target.value
-  if (!link) return
-  void run(async () => {
-    await api('/guest-sessions/' + visit.id, 'DELETE')
-    await Promise.all([refreshVisits(link), reload()])
-  })
-}
-watch(revision, () => {
-  const link = target.value
-  if (dialog.value === 'visits' && link) void run(() => refreshVisits(link))
-})
 </script>
 
 <template>
@@ -206,20 +189,6 @@ watch(revision, () => {
         <button class="danger-fill" :disabled="busy" @click="update(target, true)">{{ t('Revoke link', 'Cofnij dostęp') }}</button>
       </div>
     </Modal>
-    <Modal v-if="dialog === 'visits' && target" :title="t('Guest history', 'Historia gości')" @close="close">
-      <strong>{{ target.label }}</strong>
-      <p>{{ t('Ending one session stops its requests. Anyone with a reusable link can join again until you revoke it.', 'Zakończenie sesji zatrzymuje jej prośby. Do cofnięcia dostępu link wielorazowy pozwala wrócić.') }}</p>
-      <p v-if="busy && !visits.length" class="empty" role="status">{{ t('Loading…', 'Wczytywanie…') }}</p>
-      <p v-else-if="error" class="error" role="alert">{{ error }}</p>
-      <p v-else-if="!visits.length" class="empty">{{ t('No guest visits.', 'Brak odwiedzin.') }}</p>
-      <ul v-else class="item-list">
-        <li v-for="visit in visits" :key="visit.id" class="record">
-          <div class="record-title"><strong>#{{ visit.id.slice(-6) }}</strong><small>{{ date(visit.createdAt) }}</small></div>
-          <small>{{ count(visit.requestCount, 'request') }}</small>
-          <span v-if="visit.revokedAt || visit.expiresAt <= now" class="badge">{{ t('Ended','Zakończono') }}</span>
-          <button v-else class="danger compact" :disabled="busy" @click="removeVisit(visit)">{{ t('End session', 'Zakończ sesję') }}</button>
-        </li>
-      </ul>
-    </Modal>
+    <GuestHistory v-if="dialog === 'visits' && target" :key="target.id" :link="target" @close="close" @changed="reload" />
   </template>
 </template>

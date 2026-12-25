@@ -39,14 +39,22 @@ html[data-theme=dark] .auth-aside .brand,html[data-theme=dark] .auth-poster p { 
 .account strong,.account small { font-size:13px; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .account small { font-size:12px }
 .work-area { margin-left: var(--rail); min-width:0 }
-.topbar { display:flex; align-items:center; padding: 0 clamp(23px,3.3vw,56px); background: var(--surface); min-height:86px;
-  position:sticky; top:0; z-index:4; border-bottom:1px solid var(--line); gap:12px }
+.member-header { position:sticky; top:0; z-index:4; background:var(--surface); border-bottom:1px solid var(--line) }
+.topbar { display:flex; align-items:center; padding:0 clamp(23px,3.3vw,56px); min-height:85px; gap:12px }
+.member-header .stop-feedback { padding-inline:clamp(16px,3.3vw,56px) }
 .page-title { letter-spacing:-.035em; font-weight:800; font-size:21px; margin-right:auto }
 .pause-button,.stop-button { padding:9px 13px; font-size:13px }
 .presence { display:inline-flex; align-items:center; gap:8px; font-size:13px; font-weight:650; color:var(--muted); margin-right:12px }
 .presence.is-connected { color:var(--good) }
 .menu-toggle,.stop-short { display:none }
-.mobile-menu { margin:0; max-width:95vw; width:315px; border-radius:0 22px 22px 0; padding:22px; height:100dvh; max-height:100dvh }
+.compact-stop { padding:9px 11px; gap:6px; min-height:39px }
+.compact-stop .stop-long { display:none }
+.compact-stop .stop-short { display:inline }
+.mobile-menu { margin:0; max-width:95vw; width:350px; border-radius:0 22px 22px 0; padding:0 18px 22px; height:100dvh; max-height:100dvh }
+.mobile-menu .modal-head { margin:0 -18px; padding:16px 14px 16px 18px; position:sticky; top:0; z-index:1 }
+.mobile-menu .brand { min-width:0; max-width:160px; font-size:16px }
+.mobile-menu .brand img { flex:none; width:32px; height:32px }
+.mobile-menu nav { margin-top:14px }
 .skip { position:fixed; top:-90px; z-index:12; left:16px; background: var(--surface); padding:12px }
 .skip:focus { top:10px }
 .content { max-width:1430px; margin:auto; padding:clamp(28px,3vw,46px) clamp(23px,3.3vw,56px) 65px; outline:0 }

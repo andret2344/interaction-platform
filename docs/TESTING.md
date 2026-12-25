@@ -110,7 +110,7 @@ Stop foreground processes with Ctrl+C. To stop the QA data services, use `docker
 | Friends and groups | Pending invitation has no permission. Scope is directional and device-specific. A stale editor cannot reinstate a withdrawn grant. Membership changes, group size limits, blocks and revocation interrupt delivery. |
 | Flows | Ambiguous JSON imports, invalid edges and cycles, unreachable nodes, unknown actions, bounded delays, manual and task triggers, changed definition, decision branch, preview without side effects, permission loss and cancellation during waits |
 | Rewards | Disabled participation, duplicate source, negative award, forged completion, foreign claims, stale price, simultaneous eligibility, account removal and ledger cursor handling |
-| UI and privacy | Keyboard movement, phone layouts, English and Polish, light and dark styling, axe checks on selected pages, no private service worker cache, token scrubbing, failed read recovery and scoped history |
+| UI and privacy | Keyboard movement, phone layouts, English and Polish, light and dark styling, axe checks on selected pages, no private service worker cache, token scrubbing, failed read recovery, scoped history, Stop in mobile menus and dialogs, delayed visit responses after withdrawal and unsaved flow navigation |
 
 Axe checks complement keyboard and assistive-technology testing. They do not establish accessibility conformance.
 

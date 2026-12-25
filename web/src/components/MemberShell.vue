@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Workflow, Gift, UsersRound, Send, Activity, CirclePause, CirclePlay, House, Link2, LogOut, Menu, OctagonAlert, Settings2, ShieldCheck, X, Monitor } from '@lucide/vue'
+import { Workflow, Gift, UsersRound, Send, Activity, CirclePause, CirclePlay, House, Link2, LogOut, Menu, Settings2, ShieldCheck, X, Monitor } from '@lucide/vue'
 import { api, useTask } from '../api'
 import { member, onlineDevices, refresh, reset, safety, startLive, stopLive } from '../state'
 import { t } from '../localization'
 import Brand from './Brand.vue'
+import EmergencyButton from './EmergencyButton.vue'
+import StopFeedback from './StopFeedback.vue'
 
 const menu = ref(false)
 const route = useRoute()
@@ -67,7 +69,12 @@ function logout() {
       <p v-if="error" class="error" role="alert">{{ error }}</p>
     </aside>
     <dialog ref="mobileMenu" class="mobile-menu" :aria-label="t('Menu', 'Menu')" @cancel="menu = false">
-      <div class="split"><Brand /><button class="icon" :aria-label="t('Close menu','Zamknij menu')" @click="menu = false"><X /></button></div>
+      <div class="modal-head">
+        <Brand />
+        <EmergencyButton compact />
+        <button class="icon" autofocus :aria-label="t('Close menu','Zamknij menu')" @click="menu = false"><X /></button>
+        <StopFeedback v-if="menu" embedded />
+      </div>
       <nav>
         <RouterLink v-for="item in items" :key="item.to" :to="item.to" class="nav-item" @click="menu = false">
           <component :is="item.icon" />{{ item.title }}
@@ -77,20 +84,21 @@ function logout() {
       <p v-if="error" class="error" role="alert">{{ error }}</p>
     </dialog>
     <div class="work-area">
-      <header class="topbar">
-        <button class="icon menu-toggle" :aria-label="t('Open menu', 'Otwórz menu')" @click="menu = true"><Menu /></button>
-        <strong class="page-title">{{ title }}</strong>
-        <RouterLink to="/settings" class="presence" :class="{ 'is-connected': connected && onlineDevices.length }">
-          <Monitor />
-          <span>{{ !connected ? t('Reconnecting…','Ponowne łączenie…') : onlineDevices.length
-            ? onlineDevices.length + ' ' + t('online','online') : t('No desktop online', 'Brak komputera online') }}</span>
-        </RouterLink>
-        <button class="outline pause-button" :aria-label="member.paused ? t('Resume','Wznów') : t('Pause','Wstrzymaj')" @click="safety(member.paused ? 'resume' : 'pause')">
-          <CirclePlay v-if="member.paused" /><CirclePause v-else /><span>{{ member.paused ? t('Resume','Wznów') : t('Pause','Wstrzymaj') }}</span>
-        </button>
-        <button class="danger stop-button" @click="safety('emergency_stop')">
-          <OctagonAlert /><span class="stop-long">{{ t('Emergency stop','Zatrzymaj wszystko') }}</span><span class="stop-short">{{ t('Stop','Stop') }}</span>
-        </button>
+      <header class="member-header">
+        <div class="topbar">
+          <button class="icon menu-toggle" :aria-label="t('Open menu', 'Otwórz menu')" @click="menu = true"><Menu /></button>
+          <strong class="page-title">{{ title }}</strong>
+          <RouterLink to="/settings" class="presence" :class="{ 'is-connected': connected && onlineDevices.length }">
+            <Monitor />
+            <span>{{ !connected ? t('Reconnecting…','Ponowne łączenie…') : onlineDevices.length
+              ? onlineDevices.length + ' ' + t('online','online') : t('No desktop online', 'Brak komputera online') }}</span>
+          </RouterLink>
+          <button class="outline pause-button" :aria-label="member.paused ? t('Resume','Wznów') : t('Pause','Wstrzymaj')" @click="safety(member.paused ? 'resume' : 'pause')">
+            <CirclePlay v-if="member.paused" /><CirclePause v-else /><span>{{ member.paused ? t('Resume','Wznów') : t('Pause','Wstrzymaj') }}</span>
+          </button>
+          <EmergencyButton />
+        </div>
+        <StopFeedback />
       </header>
       <main id="content" class="content" tabindex="-1">
         <div v-if="member.paused || member.linksSuspended" class="warning split safety-banner">

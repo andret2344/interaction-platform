@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test'
 import { accessible, api, assertRevoked, button, createLink, guestToken, id, openGuest, origin, register, revoke } from './support'
 
 test('sign-in, language, accessible responsive controls and session revocation', async ({ page, browser }) => {
+  test.setTimeout(85_000)
   const pageErrors: string[] = []
   page.on('pageerror', e => pageErrors.push(e.name))
   await page.goto('/')
@@ -30,7 +31,16 @@ test('sign-in, language, accessible responsive controls and session revocation',
     await button(other, 'Sign in').click()
     await expect(other.getByText('Hello, Alex R.!')).toBeVisible()
     await button(page, 'Open menu').click()
+    const menu = page.getByRole('dialog', { name: 'Menu' })
+    const menuStop = menu.getByRole('button', { name: 'Emergency stop' })
+    await expect(menuStop).toBeInViewport()
+    await expect(menuStop).not.toBeFocused()
+    // A failed attempt must stay visible inside and outside the inert page.
+    await page.route('**/api/v1/safety', route => route.abort('failed'), { times: 1 })
+    await menuStop.click()
+    await expect(menu.getByRole('alert')).toContainText('Stop is unconfirmed')
     await page.getByRole('link', { name: 'Settings' }).click()
+    await expect(page.locator('.member-header').getByRole('alert')).toContainText('Stop is unconfirmed')
     await button(page, 'End session').click()
     await button(page, 'Confirm').click()
     await expect(other.getByText('Welcome back')).toBeVisible()
@@ -41,6 +51,12 @@ test('sign-in, language, accessible responsive controls and session revocation',
     await expect(other.getByText('Hello, Alex R.!')).toBeVisible()
     await button(page, 'Change password').click()
     const modal = page.getByRole('dialog')
+    const stop = modal.getByRole('button', { name: 'Emergency stop' })
+    await expect(stop).not.toBeFocused()
+    await expect(modal.getByRole('alert')).toContainText('Stop is unconfirmed')
+    await stop.click()
+    await expect(modal.getByText('Interactions paused. Open Links are off.')).toBeVisible()
+    await expect(page.locator('.stop-failed')).toHaveCount(0)
     await accessible(page)
     const replacement = id()
     await modal.locator('[name=current-password]').fill(id())
@@ -86,6 +102,7 @@ test('sign-in, language, accessible responsive controls and session revocation',
 })
 
 test('PIN and mobile guest, live device, modified payload, acceptance and revocation', async ({ page, browser }) => {
+  test.setTimeout(90_000)
   const user = await register(page)
   let socket: WebSocket | undefined
   try {
@@ -222,6 +239,43 @@ test('PIN and mobile guest, live device, modified payload, acceptance and revoca
     expect(visits.find(link => link.label === 'Confetti')?.activeGuests).toBe(1)
     await button(blocked,'Leave session').click()
     await expect(blocked.getByText('Session closed')).toBeVisible()
+    // Keep an older guest-history read pending while stopping a real request.
+    await visitor.evaluate(url => location.replace(url), first)
+    await expect(button(visitor,'Send request')).toBeEnabled()
+    await button(visitor,'Send request').click()
+    await expect(visitor.getByText('Awaiting approval')).toBeVisible()
+    const pendingToken = await guestToken(visitor)
+    let reading!: () => void, unblock!: () => void
+    const historyRead = new Promise<void>(resolve => { reading = resolve })
+    const releaseRead = new Promise<void>(resolve => { unblock = resolve })
+    await page.route('**/api/v1/links/*/visits', async route => {
+      const response = await route.fetch()
+      reading()
+      await releaseRead
+      await route.fulfill({ response })
+    }, { times:1 })
+    const history = page.getByRole('dialog', { name:'Guest history' })
+    try {
+      await page.locator('.link-card').filter({ hasText:'Notes' }).getByRole('button', { name:'1/3 guests' }).click()
+      await historyRead
+      await expect(history.getByText('Loading…')).toBeVisible()
+      await history.getByRole('button', { name:'Emergency stop' }).click()
+      await expect(history.getByText('Interactions paused. Open Links are off.')).toBeVisible()
+      await assertRevoked(visitor, pendingToken)
+      // An old response must not even briefly restore an active session control.
+      await history.evaluate(dialog => {
+        const observer = new MutationObserver(() => {
+          if (dialog.querySelector('.record button')) dialog.setAttribute('data-stale-visit', 'true')
+        })
+        observer.observe(dialog, { childList: true, subtree: true })
+        dialog.addEventListener('done-observing', () => observer.disconnect(), { once:true })
+      })
+    } finally { unblock() }
+    await expect(history.getByText('Ended', { exact:true }).first()).toBeVisible()
+    await expect(history.getByRole('button', { name:'End session' })).toHaveCount(0)
+    await history.evaluate(dialog => dialog.dispatchEvent(new Event('done-observing')))
+    expect(await history.getAttribute('data-stale-visit')).toBeNull()
+    await button(page,'Close').click()
     await visitor.context().close()
     await page.goto('/settings')
     await button(page,'Edit').click()

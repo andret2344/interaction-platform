@@ -4,6 +4,22 @@ Original objective: deliver a complete neutral, bilingual interaction platform, 
 
 Branch `develop/interaction-platform` from `a6bbb8d`. Use `git log -1 --oneline` for the latest checkpoint. Never merge directly to main.
 
+## Current review status
+
+The latest numbered entry at the end of this file supersedes earlier to-do lists. Run `git status -sb` and `git log -1 --format='%H %s'` to identify the checkout. The hash of the preceding revision under each entry makes the record verifiable without embedding a commit's own hash in its contents.
+
+| Scope | Implementation and evidence |
+| --- | --- |
+| Service and storage | Implemented and exercised with PHP 8.4, MySQL 8.4 and Redis 7. Accounts, browser and device sessions, directional permissions, Open Links, lifecycle checks, socket generations, safety revisions, groups, rewards, bounded flows, history and retention have live and negative tests. The single-gateway limit is deliberate. See [decisions](DECISIONS.md) and [threats](THREAT_MODEL.md). |
+| Desktop and guest journey | The complete [11-step scenario](TESTING.md#live-guest-and-tray-acceptance) passed with an actual Avalonia receiver and a separate guest browser using the live service on Linux. Also exercised offline Stop, reconnect without replay, multiple requests, Playground and all 13 modules. |
+| Windows | Built and installed on a hosted Windows worker. Checked the shell icon's registration after close and minimize and removal at Exit, startup preferences, single-instance handoff, safety, file contention, DPAPI, previews and removal. Explorer did not expose its visual icon item through UI Automation. Human Windows 10 and 11 acceptance is incomplete. |
+| Web | Bilingual, responsive member and guest interfaces, owner controls, activity, points and a visual editor with validation, preview and execution. Automated Chromium and selected axe checks run with the service. Human accessibility, real mobile browsers and native Polish review remain open. |
+| Packaging | Unsigned Windows x64 portable ZIP and per-user Inno Setup workflow. Production-dependency service archive exercised on Debian loopback with isolated data, credential files, separate migration privileges, nginx and PHP-FPM. No external deployment, release publication, license selection or signing. |
+
+**Next checks.** Start with the [local setup](../README.md#start-the-local-service), [walkthrough](WALKTHROUGH.md) and [Windows matrix](TESTING.md#windows-10-and-11-acceptance). Record results on actual Windows 10 and 11, including tray gestures, notifications, audio, login, scaling and network loss. Before a pilot, complete independent security, accessibility and language review, then test TLS, systemd startup, load, encrypted backup, restore and rollback on an approved host. The owner must decide licensing and signing before distribution. See the [roadmap](ROADMAP.md). Payment handling and subscription restrictions are intentionally excluded.
+
+**Environment.** Docker Compose 2.40+ with Linux containers runs the service. The desktop builds with .NET 10. Native service work uses PHP 8.4, Composer 2, Node 24, MySQL 8.4, Redis 7 and Python 3.11+. [Testing](TESTING.md) lists extensions, private displays and isolated stacks. Cloud-specific scratch paths mentioned below are historical and are not dependencies of the repository.
+
 ## 01 · Design and threat model
 
 * Completed initial repository inspection, product scope, trust boundaries, threat register and decisions. No application code existed at baseline. No sensitive component predates the threat review.
@@ -468,3 +484,13 @@ Previous checkpoint `f111e9a`.
 * Reproduced a separate problem with real temporary preference files. An incomplete replacement left the old automatic settings eligible on restart. Eight new negative cases initially failed. Startup now treats an uncommitted file, inconsistent pending safety flags or malformed permissions as unreadable. It opens visibly paused with links off, no automatic connection and account review guidance. Local actions take effect before saving. A failed save remains visible and the app retries the latest settings on three checks and at Exit. Added a hosted UI case that deliberately holds the file while stopping, then checks the saved state after releasing it.
 * `dotnet build Interaction.slnx --no-restore` succeeded without warnings or errors. `dotnet test Interaction.Windows.Tests --no-restore` passed 11 portable profile checks on Linux and explicitly skipped three DPAPI checks and the Windows file-sharing test. Same test SDK temporary-directory notice. `actionlint`, asset, documentation and diff checks passed.
 * Next verify Windows file sharing, persisted safety, shell removal and all CI jobs. Recheck the offline and live Linux UI. Review access to emergency controls from modal web forms.
+
+## 57 · Keep emergency withdrawal available while a form or menu is open
+
+Previous checkpoint `3f8c543`.
+
+* Hosted runs 51794216263 and 51794216323 passed all platform and Windows package jobs for 3f8c543. The Windows worker passed 15 profile, DPAPI and file-sharing checks. It confirmed the installed app's own shell icon rectangle after close and minimize and its removal at Exit. It exercised an actual blocked save, immediate local Stop and successful persistence after release. UI Automation could not verify visual exposure in Explorer. Actual Windows 10 and 11 still need the [manual checks](TESTING.md#windows-10-and-11-acceptance). Unsigned installer and portable ZIP are in seven-day artifact 17852202304.
+* Linux `./scripts/verify-tray --playground` passed all 13 modules, three sounds and offline controls. `./scripts/verify-tray` passed in 52.5 s. Rebuilt and verified the Windows portable archive with `python3 scripts/package-windows.py`, `unzip -tq` and SHA-256. NuGet reported no known vulnerabilities in four projects including transitive dependencies.
+* Confirmed the open mobile menu and password form both left zero reachable Stop buttons. Added a dedicated control in every signed-in dialog and the menu. Preserve deliberate focus on open. A failed Stop stays visible after closing the dialog. Replaced the editor's blocking browser confirmation with a cancellable accessible decision that still allows live updates and Stop.
+* The slow-response test found an ended guest still had an active control after a delayed history response. The service had already cancelled the interaction, paused, disabled links and denied access with HTTP 410. Moved guest history to the shared revision-aware reader. The regression check now watches for even a transient stale control. A first expanded suite timed out during simultaneous packaging and left one disposable registration. Verified and removed only that synthetic record, extended the overall scenario timeouts and kept the individual assertions unchanged. The slow-history case failed on the old loader and passed in 37.0 s on the new loader. Both development and test databases had zero users on recovery.
+* `npm run build && npm test` passed all 22 unit tests. `npm audit` reported zero vulnerabilities. The interrupted nginx/FPM Chromium run left a passing Playwright summary. Rerun against the extracted release to capture complete output. Reviewed 320 and 360 pixel dialogs with axe. Next add repeatable Firefox and WebKit verification.
