@@ -100,6 +100,9 @@ test('PIN and mobile guest, live device, modified payload, acceptance and revoca
     await visitor.getByLabel('PIN', { exact: true }).fill('0000')
     await button(visitor, 'Open guest panel').click()
     await expect(visitor.getByText(/Incorrect PIN/)).toBeVisible()
+    await button(visitor, 'EN · Switch to Polish').click()
+    await expect(visitor.getByText(/Nieprawidłowy PIN/)).toBeVisible()
+    await button(visitor, 'PL · Zmień na angielski').click()
     await visitor.getByLabel('PIN', { exact: true }).fill(pin)
     await button(visitor, 'Open guest panel').click()
     await expect(visitor.getByText('Desktop offline', { exact: true })).toBeVisible()
@@ -126,10 +129,39 @@ test('PIN and mobile guest, live device, modified payload, acceptance and revoca
     })
     expect(denied.status()).toBe(403)
     await visitor.getByLabel('Your message').fill('Hi from a guest')
-    await button(visitor, 'Send request').click()
-    await expect(visitor.getByText('Awaiting approval')).toBeVisible()
-    await button(visitor, 'Cancel request').click()
-    await expect(visitor.getByText('Cancelled', { exact: true })).toBeVisible()
+    // Hold a real response until the newer cancellation has arrived over the socket.
+    let captured!: () => void, release!: () => void
+    const pending = new Promise<void>(resolve => { captured = resolve })
+    const barrier = new Promise<void>(resolve => { release = resolve })
+    await visitor.route('**/api/v1/guest/session', async route => {
+      const response = await route.fetch()
+      captured()
+      await barrier
+      await route.fulfill({ response })
+    }, { times: 1 })
+    try {
+      await button(visitor, 'Send request').click()
+      await pending
+      await expect(visitor.getByText('Awaiting approval')).toBeVisible()
+      await button(visitor, 'Cancel request').click()
+      await expect(visitor.getByText('Cancelled', { exact: true })).toBeVisible()
+      // Count even a transient reappearance before the next heartbeat could mask it.
+      await visitor.evaluate(() => {
+        const observer = new MutationObserver(() => {
+          if (document.querySelector('.item-list')?.textContent?.includes('Awaiting approval'))
+            document.body.dataset.staleRequest = 'true'
+        })
+        observer.observe(document.body, { childList: true, subtree: true, characterData: true })
+        document.addEventListener('done-observing', () => observer.disconnect(), { once: true })
+      })
+    } finally { release() }
+    await expect(button(visitor, 'Send request')).toBeEnabled()
+    const stale = await visitor.evaluate(() => {
+      document.dispatchEvent(new Event('done-observing'))
+      return document.body.dataset.staleRequest === 'true'
+    })
+    expect(stale).toBe(false)
+    await expect(visitor.getByText(/Waiting for the receiver/)).toHaveCount(0)
     await button(visitor, 'Send request').click()
     await expect(visitor.getByText('Awaiting approval')).toBeVisible()
     const interaction = (await api(visitor, '/guest/session', undefined, 'GET', guest)).requests.find((r: {status:string}) => r.status === 'requested')
@@ -178,8 +210,14 @@ test('PIN and mobile guest, live device, modified payload, acceptance and revoca
     })
     await blocked.goto('/guest')
     await expect(blocked.getByText('Session closed')).toBeVisible()
+    await blocked.evaluate(url => location.replace(url), first)
+    await expect(blocked.getByLabel('Your message')).toBeVisible()
     await blocked.evaluate(url => location.replace(url), second)
+    await expect(button(blocked,'Reaction')).toBeVisible()
     await expect(button(blocked,'Send request')).toBeEnabled()
+    const visits = (await api(page,'/links')).links as {label: string, activeGuests: number}[]
+    expect(visits.find(link => link.label === 'Notes')?.activeGuests).toBe(0)
+    expect(visits.find(link => link.label === 'Confetti')?.activeGuests).toBe(1)
     await button(blocked,'Leave session').click()
     await expect(blocked.getByText('Session closed')).toBeVisible()
     await visitor.context().close()

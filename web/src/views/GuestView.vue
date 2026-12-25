@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { Clock, Link2, LockKeyhole, LogOut, MonitorOff, ShieldCheck, ShieldOff } from '@lucide/vue'
-import { api, ApiError, live, message, useClock, useTask } from '../api'
+import { api, ApiError, live, useClock, useTask } from '../api'
 import { t, errorText } from '../localization'
 import { isLive, newId, type GuestPanel, type Interaction } from '../models'
-import { takeSecret } from '../guestSecret'
-import { tabStore } from '../storage'
+import { guestSession, keepGuestSession, takeSecret } from '../guestSecret'
 import Preferences from '../components/Preferences.vue'
 import Brand from '../components/Brand.vue'
 import RequestComposer from '../components/RequestComposer.vue'
@@ -14,21 +13,30 @@ import RequestList from '../components/RequestList.vue'
 type Stage = 'loading' | 'pin' | 'session' | 'closed' | 'retry'
 const stage = ref<Stage>('loading')
 const panel = shallowRef<GuestPanel>()
-const statusText = ref('')
+const reasonCode = ref('')
+const statusText = computed(() => {
+  switch (reasonCode.value) {
+    case '': return ''
+    case 'left': return t('You left the session.', 'Sesja zakończona.')
+    case 'unconfirmed': return t('You left locally. Server confirmation is unavailable.', 'Sesję zakończono lokalnie. Brak potwierdzenia serwera.')
+    default: return errorText(reasonCode.value)
+  }
+})
 const pin = ref('')
 const busy = ref(false)
 const task = useTask()
 const { busy: sending, error } = task
 const now = useClock()
-const connected = ref(false)
+const socket = shallowRef<ReturnType<typeof live>>()
+const connected = computed(() => socket.value?.connected.value ?? false)
 const sent = ref('')
-const sessionKey = 'ip.guest'
+const awaiting = computed(() => panel.value?.requests.some(r => r.id === sent.value && r.status === 'requested'))
 let secret = takeSecret()
-const previous = tabStore.get(sessionKey) ?? ''
+let previous = guestSession()
 let guest = secret ? '' : previous
-if (secret) tabStore.set(sessionKey, null)
-let socket: ReturnType<typeof live> | undefined
+if (secret) keepGuestSession('')
 let generation = 0
+let readVersion = 0
 let noticeTimer: number
 const active = computed(() => panel.value?.requests.filter(isLive).length ?? 0)
 const remaining = computed(() => Math.max(0, (panel.value?.expiresAt ?? now.value) - now.value))
@@ -37,41 +45,45 @@ const canSend = computed(() => !!panel.value && connected.value && panel.value.o
 
 function close(reason: string) {
   ++generation
-  socket?.close()
-  tabStore.set(sessionKey, null)
+  socket.value?.close()
+  socket.value = undefined
+  keepGuestSession('')
   secret = guest = pin.value = ''
   panel.value = undefined
   stage.value = 'closed'
-  statusText.value = reason
+  reasonCode.value = reason
 }
 function failure(e: unknown) {
   const code = e instanceof ApiError ? e.code : 'unavailable'
   if (code === 'pin_required' || code === 'invalid_pin') {
     stage.value = 'pin'
-    statusText.value = code === 'invalid_pin' ? errorText(code) : ''
+    reasonCode.value = code === 'invalid_pin' ? code : ''
     pin.value = ''
   } else if (['link_revoked', 'invalid_link', 'link_expired', 'link_used', 'unauthorized', 'invalid_input'].includes(code)) {
-    close(code === 'unauthorized' ? errorText('link_expired') : errorText(code === 'invalid_input' ? 'invalid_link' : code))
+    close(code === 'unauthorized' ? 'link_expired' : code === 'invalid_input' ? 'invalid_link' : code)
   } else {
     stage.value = 'retry'
-    statusText.value = message(e)
-    socket?.close()
+    reasonCode.value = code
+    socket.value?.close()
   }
 }
 async function reload() {
+  // A later read or authenticated snapshot wins, even when the earlier HTTP response arrives last.
   const current = generation
+  const version = ++readVersion
+  const fresh = () => current === generation && version === readVersion && stage.value === 'session'
   try {
     const data = await api<GuestPanel>('/guest/session', 'GET', undefined, guest)
-    if (current === generation) panel.value = data
+    if (fresh()) panel.value = data
   } catch (e) {
-    if (current === generation) failure(e)
+    if (fresh()) failure(e)
   }
 }
 async function join() {
   if (busy.value) return
   const current = ++generation
   busy.value = true
-  statusText.value = ''
+  reasonCode.value = ''
   try {
     if (!guest) {
       if (!/^l_[A-Za-z0-9_-]{43}$/.test(secret)) throw new ApiError('invalid_link')
@@ -82,19 +94,18 @@ async function join() {
         return
       }
       guest = result.token
-      tabStore.set(sessionKey, guest)
+      keepGuestSession(guest)
       secret = pin.value = ''
     }
     const data = await api<GuestPanel>('/guest/session', 'GET', undefined, guest)
     if (current !== generation) return
     panel.value = data
     stage.value = 'session'
-    connected.value = false
-    socket = live<GuestPanel & { role: 'guest' }>('guest', snapshot => {
+    socket.value = live<GuestPanel & { role: 'guest' }>('guest', snapshot => {
       if (current !== generation) return
+      ++readVersion
       panel.value = snapshot
-      connected.value = true
-    }, guest, code => { if (current === generation) close(errorText(code === 'unauthorized' ? 'link_expired' : code)) })
+    }, guest, code => { if (current === generation) close(code === 'unauthorized' ? 'link_expired' : code) })
   } catch (e) {
     if (current === generation) failure(e)
   } finally { busy.value = false }
@@ -104,9 +115,9 @@ function send(data: Interaction) {
   const current = generation
   void task.run(async () => {
     try {
-      await api('/requests', 'POST', { ...data, requestId: newId() }, guest)
+      const result = await api<{ id: string }>('/requests', 'POST', { ...data, requestId: newId() }, guest)
       if (current !== generation) return
-      sent.value = t('Request sent. Waiting for the receiver.', 'Prośba wysłana. Poczekaj na odbiorcę.')
+      sent.value = result.id
       window.clearTimeout(noticeTimer)
       noticeTimer = window.setTimeout(() => { sent.value = '' }, 3000)
       await reload()
@@ -119,15 +130,13 @@ function send(data: Interaction) {
 }
 async function leave() {
   const token = guest
-  close(t('You left the session.', 'Sesja zakończona.'))
+  close('left')
   try { await api('/guest/session', 'DELETE', {}, token) }
-  catch { statusText.value = t('You left locally. Server confirmation is unavailable.', 'Sesję zakończono lokalnie. Brak potwierdzenia serwera.') }
+  catch { reasonCode.value = 'unconfirmed' }
 }
-const watchConnection = window.setInterval(() => {
-  if (stage.value !== 'session') return
-  if (remaining.value <= 0) close(errorText('link_expired'))
-  else if (!socket?.connected.value) connected.value = false
-}, 500)
+watch([remaining, stage], ([seconds, phase]) => {
+  if (phase === 'session' && seconds <= 0) close('link_expired')
+})
 async function release(token: string) {
   try { await api('/guest/session', 'DELETE', {}, token) }
   catch { /* An unreachable old session remains bounded by its expiry. */ }
@@ -135,13 +144,13 @@ async function release(token: string) {
 onMounted(async () => {
   // A new capability replaces this tab's prior session. Wait for its slot before exchanging.
   if (secret && previous) await release(previous)
+  previous = ''
   if (generation === 0) await join()
 })
-onUnmounted(() => {
+onBeforeUnmount(() => {
   ++generation
-  window.clearInterval(watchConnection)
   window.clearTimeout(noticeTimer)
-  socket?.close()
+  socket.value?.close()
   secret = guest = ''
 })
 </script>
@@ -191,7 +200,7 @@ onUnmounted(() => {
     </p>
     <p v-if="panel.used" class="notice" role="status">{{ t('This single-use link has been used. You can still follow the request below.', 'Link został użyty. Poniżej możesz sprawdzić stan prośby.') }}</p>
     <p v-else-if="active >= panel.maxConcurrent" class="notice" role="status">{{ t('Wait for a request to finish or cancel it below.', 'Poczekaj na zakończenie prośby lub anuluj ją poniżej.') }}</p>
-    <p v-if="sent" class="notice" role="status">{{ sent }}</p>
+    <p v-if="awaiting" class="notice" role="status">{{ t('Request sent. Waiting for the receiver.', 'Prośba wysłana. Poczekaj na odbiorcę.') }}</p>
     <RequestComposer v-if="!panel.used" :allowed="panel.permissions" :busy="sending" :error="error" :disabled="!canSend" @submit="send" />
     <section class="panel">
       <h2>{{ t('Your requests', 'Twoje prośby') }}</h2>
