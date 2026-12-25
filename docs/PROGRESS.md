@@ -363,3 +363,11 @@ Previous checkpoint `0ea099f`.
 * Ran `./scripts/verify-debian -- node --test tests/pilot.mjs` twice on this two-CPU, 8 GiB host, using six on-demand FPM workers. Both runs passed 380 measured authenticated reads and three active guest stops. Each stopped visit was denied and its cancelled work did not restart on resume. The sample is synthetic, on loopback with HTTP, a test database, a small account history and a protocol receiver. It excludes desktop rendering, TLS and WAN latency.
 * Without OPcache, p95 reads at 1/3/6/9 concurrency were 101.6/126.5/350.2/382.0 ms. Stop arrived at the socket after 184.1/386.9/540.2 ms with 1/6/9 overlapping reads. With the recommended Debian OPcache module active, p95 was 26.0/35.8/66.5/100.2 ms. Stop arrived after 152.2/197.2/152.0 ms. Both runs reached the pool limit during a burst. Keep the six-worker starting point and size for real hardware and memory before any pilot. Added an FPM OPcache preflight, interpretation guidance and reproducible commands. No accounts remained. Docs and diff checks passed.
 * Next assess the user-facing flow preview and consent explanation, Windows visibility evidence, and final review and recovery materials.
+
+## 44 · Try flow branches before asking anyone to participate
+
+Previous checkpoint `fab0ecd`.
+
+* Hosted run 51754618326 passed all five checks for fab0ecd. Added a bilingual flow preview using one server validation of the draft. Authors can try answers, decline an invitation or reset the projection. Every branch still needs permission. The preview sums delays and possible points locally and never starts a run.
+* `cd web && npm run build && npm test` passed, 15 tests including four preview cases. `npm run test:e2e -- e2e/flows.spec.ts` passed with two real accounts and a protocol receiver in 68.5 s. The test confirmed one validation request, no writes, no device invitations, keyboard focus restoration and an unchanged draft. Reviewed desktop and 360-pixel phone layouts and ran axe checks including Polish dark mode. `./scripts/check-docs` and `git diff --check` passed.
+* Next run all six browser cases against Debian FPM and nginx, extend packaged Windows verification, and capture a review walkthrough against synthetic data. Physical Windows desktops, independent review and distribution decisions remain open.

@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { test, expect } from '@playwright/test'
+import { test, expect, type Request } from '@playwright/test'
 import { accessible, api, button, id, liveDevice, origin, register } from './support'
 import type { Definition } from '../src/flows/graph'
 
@@ -50,6 +50,40 @@ test('visual flow editing, transfer, elapsed delays, approval, branch, reward an
     const steps = page.locator('.flow-step')
     await expect(steps).toHaveCount(6)
     await accessible(page)
+    // Only structural validation may leave the editor. Exploring outcomes is local.
+    let validations = 0, writes = 0
+    const inspect = (request: Request) => {
+      const path = new URL(request.url()).pathname
+      if (request.method() === 'GET' || path === '/api/v1/socket/ticket') return
+      if (request.method() === 'POST' && path === '/api/v1/flows/validate') validations++
+      else if (path.startsWith('/api/')) writes++
+    }
+    page.on('request', inspect)
+    await button(page,'Preview').click()
+    await expect(page.getByRole('heading', { name:'Flow preview' })).toBeVisible()
+    await expect(page.getByRole('heading', { name:'4 · Reaction' })).toBeVisible()
+    await button(page,'Venus').click()
+    await expect(page.getByText('Mercury is closest.', { exact:false })).toBeVisible()
+    await expect(page.getByRole('heading', { name:'4 · Reaction' })).toHaveCount(0)
+    await button(page, 'Try a decline at step 2').click()
+    await expect(page.getByText('Declined. The flow would stop here.')).toBeVisible()
+    await expect(page.locator('.preview-steps > li')).toHaveCount(2)
+    await button(page, 'Undo decline at step 2').click()
+    await expect(page.getByRole('heading', { name:'5 · Message' })).toBeVisible()
+    await button(page,'Reset preview').click()
+    await expect(button(page,'Mercury')).toHaveAttribute('aria-pressed','true')
+    await page.setViewportSize({ width:360, height:800 })
+    await accessible(page)
+    await page.setViewportSize({ width:1440, height:900 })
+    await button(page,'Back to editor').click()
+    await expect(button(page,'Preview')).toBeFocused()
+    await expect(steps).toHaveCount(6)
+    await expect(page.getByLabel('Flow name')).toHaveValue('Quick quiz')
+    await expect(button(page,'Undo')).toBeDisabled()
+    page.off('request', inspect)
+    expect(validations).toBe(1)
+    expect(writes).toBe(0)
+    expect(receiver.requests()).toHaveLength(0)
     const question = page.getByRole('group',{ name:'2. Quiz' })
     await question.focus()
     await page.keyboard.press('Enter')

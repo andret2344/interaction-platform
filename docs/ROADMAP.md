@@ -17,7 +17,7 @@ The review branch contains the first end-to-end implementation. [Engineering che
 
 * **Recovery and device trust.** Evaluate passkeys and a recovery process that works without collecting relationship or contact information by default. A recovery action must invalidate existing browser credentials and provide a clear way to retire lost devices.
 * **Public sharing.** Evaluate optional guest waiting rooms and temporary per-link admission windows on the evidence from a pilot. Keep private personal use simple. Preserve independent request quotas, PIN protection and immediate owner controls.
-* **Flow usability.** Consider a dry run that explains permissions, projected runtime and what each participant will see. Keep any dry run local and side-effect free. Preserve bounded execution and mandatory approval for real actions.
+* **Flow usability.** Test the [interactive preview](PRODUCT.md#scenarios-and-boundaries) with first-time authors. Check comprehension of alternate branches, random delays, recipient approvals and the difference between projected and actual ledger entries.
 * **Capacity.** A second gateway would require exclusive generation ownership, reliable wakeup routing across workers, one scheduler lease and partition tests. Until those hold, operate one gateway. Measure the existing service first.
 * **Desktop targets.** Validate more Linux shells and audio backends before making support claims. A macOS port needs its own status-item, credential, notification, signing and lifecycle checks.
 

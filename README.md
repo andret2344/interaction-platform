@@ -15,7 +15,7 @@ Share a message, a quiz or a short break with someone at their desktop. The reci
 | **Playground** | Run all 13 interaction types offline using the desktop's real controls and bundled effects. No account required. |
 | **Open Links** | Pick an enrolled desktop, allowed types, lifetime, optional PIN, one use or reusable limits. End one visit, disable or revoke a link, or suspend them all. |
 | **Connections** | Invite a friend, grant access in either direction, see presence, form a private group or block a member. Friendship alone grants no interaction access. |
-| **Flows** | Connect a manual or task trigger to delays, decisions, requests and rewards. Validate, save, import, export, run and stop a graph. Each action needs current permission and local approval. |
+| **Flows** | Connect a manual or task trigger to delays, decisions, requests and rewards. Preview alternate paths and declines. Validate, save, import, export, run and stop a graph. Each action needs current permission and local approval. |
 | **Rewards** | Opt in to personal points, redemptions and one-time achievements. Review the ledger. Opting out also removes point permissions. |
 | **Safety Center** | Review sessions and activity, pause, stop requests and runs, and withdraw access. Desktop Stop works offline. |
 

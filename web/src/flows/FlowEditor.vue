@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
-import { ArrowLeft, CheckCheck, Download, Plus, Redo2, Save, Trash2, Undo2 } from '@lucide/vue'
+import { ArrowLeft, CheckCheck, Download, Eye, Plus, Redo2, Save, Trash2, Undo2 } from '@lucide/vue'
 import { api, ApiError, useTask } from '../api'
 import { language, t } from '../localization'
 import { example, kinds, modules, type Kind } from '../models'
 import { notify } from '../state'
 import InteractionFields from '../components/InteractionFields.vue'
 import FlowCanvas from './FlowCanvas.vue'
+import FlowPreview from './FlowPreview.vue'
 import { arrange, connect, insert, outputs, remove, target, type Draft, type Output, type Step, type StepType, type Validation } from './graph'
 import { nodeTitle, portTitle, stepIcon, stepTitle, taskNote, triggerTitle } from './labels'
 import { download } from './transfer'
@@ -23,6 +24,13 @@ const branch = ref<Output>('yes')
 const addable: Exclude<StepType,'trigger'>[] = ['action', 'delay', 'random_delay', 'condition', 'end']
 const canvas = ref<InstanceType<typeof FlowCanvas>>()
 const valid = ref('')
+const preview = ref<Validation>()
+const previewButton = ref<HTMLButtonElement>()
+async function backToEditor() {
+  preview.value = undefined
+  await nextTick()
+  previewButton.value?.focus()
+}
 const saved = ref(JSON.stringify(state.value))
 const changes = ref<string[]>([])
 const undone = ref<string[]>([])
@@ -85,7 +93,7 @@ function changeTest(value: string) {
     id,x,y,yes,no,type:'condition', ...(value === 'option' ? { test: 'option', index:0 } : { test:'quiz_correct' }),
   }
 }
-function check(mode: 'validate' | 'export' | 'save') {
+function check(mode: 'validate' | 'preview' | 'export' | 'save') {
   void run(async () => {
     valid.value = ''
     const snapshot = serialized.value
@@ -107,6 +115,10 @@ function check(mode: 'validate' | 'export' | 'save') {
       }
       const result = await api<Validation>('/flows/validate', 'POST', { definition })
       if (snapshot !== serialized.value) return
+      if (mode === 'preview') {
+        preview.value = result
+        return
+      }
       if (mode === 'export') download(result.definition, label)
       valid.value = t('Valid flow', 'Poprawny scenariusz') + ' · ' + Math.ceil(result.maxSeconds / 60) + ' ' + t('min maximum', 'min maksymalnie')
     } catch (e) {
@@ -127,7 +139,8 @@ onBeforeRouteLeave(to => to.path === '/login' || confirmLeave())
 </script>
 
 <template>
-  <div class="page-stack editor">
+  <FlowPreview v-if="preview" :label="state.label" :validated="preview" @close="backToEditor" />
+  <div v-else class="page-stack editor">
     <div class="split editor-header">
       <div class="inline">
         <button class="outline icon" :aria-label="t('Back to flows', 'Wróć do scenariuszy')" @click="confirmLeave() && emit('close')"><ArrowLeft /></button>
@@ -136,6 +149,8 @@ onBeforeRouteLeave(to => to.path === '/login' || confirmLeave())
       <div class="actions">
         <button class="outline compact" :disabled="busy" @click="check('export')"><Download />{{ t('Export', 'Eksportuj') }}</button>
         <button class="outline compact" :disabled="busy" @click="check('validate')"><CheckCheck />{{ t('Validate','Sprawdź') }}</button>
+        <button ref="previewButton" class="outline compact" :disabled="busy" @click="check('preview')"
+          :title="t('Validate this draft and explore possible paths','Sprawdź szkic i prześledź możliwe ścieżki')"><Eye />{{ t('Preview','Podgląd') }}</button>
         <button class="primary" :disabled="busy || !state.label.trim()" @click="check('save')"><Save />{{ t('Save flow', 'Zapisz scenariusz') }}</button>
       </div>
     </div>
@@ -265,7 +280,7 @@ onBeforeRouteLeave(to => to.path === '/login' || confirmLeave())
   .editor-tools,.board-foot { padding:13px }
   .editor-tools .flow-title { flex:1; min-width:145px }
   .editor-tools .inline small { display:none }
-  .editor-header .actions { gap:7px }
+  .editor-header .actions { width:100%; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px }
   .editor-header .actions button { padding:9px; font-size:13px; gap:6px }
   .toolbox button { font-size:12px }
 }

@@ -40,7 +40,14 @@ The [v1 catalog](../contracts/catalog.v1.json) defines field types, limits, dura
 
 ## Scenarios and boundaries
 
-Use the [example flows](../contracts/examples) to try a manual sequence, decision and task event. Valid definitions are data. There is no scripting, shell access, global input capture, media URL, screen monitoring or restriction on leaving the app. A decline, revoked permission or lost receiver stops the affected work. See the [API guide](API.md) for graph rules.
+Use the [example flows](../contracts/examples) to try a manual sequence, decision and task event.
+
+1. In **Flows** open **Quick quiz** and choose **Preview**. The first example follows the correct answer. Try another option and inspect the new branch.
+2. Select **Try a decline**. The preview stops at that invitation. Undo the decline or reset the preview to compare the possible points, number of invitations and delay range. Delays exclude the time spent waiting for a task or approval.
+3. **Back to editor** returns to the unsaved draft. The service validates the draft once when you open the preview. Trial answers stay in this browser. No visit, invitation, flow run, sound or ledger entry is created. The preview explores the graph without checking a particular recipient.
+4. Save the flow when ready. A real run requires an online friend who has allowed flows and every required type, including alternate branches, for the same desktop. Each invitation remains optional.
+
+Valid definitions are data. There is no scripting, shell access, global input capture, media URL, screen monitoring or restriction on leaving the app. A decline, revoked permission or lost receiver stops the affected work. See the [API guide](API.md) for graph rules.
 
 The web interface and desktop share neutral language, light and dark themes, selectable accents, English and Polish translations and visible safety state. The PWA caches a public application shell. Network access is required for account data, delivery and changes to sharing. For private offline use, open Playground on the desktop.
 
