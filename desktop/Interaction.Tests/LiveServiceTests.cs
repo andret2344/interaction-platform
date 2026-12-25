@@ -64,7 +64,7 @@ public sealed class LiveServiceTests
             join.EnsureSuccessStatusCode();
             guest.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
                 (await join.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("token").GetString());
-            var gate = new ConsentGate(Catalog.Load(), device.Id, device.Permissions);
+            var gate = new ConsentGate(Catalog.Load(), device.Id, device.Expires, device.Permissions);
             var arrival = new TaskCompletionSource<Invitation>(TaskCreationOptions.RunContinuationsAsynchronously);
             var empty = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             async Task ReadFrames()
@@ -147,7 +147,7 @@ public sealed class LiveServiceTests
             guest.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
                 (await visit.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("token").GetString());
 
-            var gate = new ConsentGate(catalog, device.Id, policy);
+            var gate = new ConsentGate(catalog, device.Id, device.Expires, policy);
             var inbox = Channel.CreateBounded<Delivery>(1);
             using var stream = CancellationTokenSource.CreateLinkedTokenSource(ct);
             async Task Listen()

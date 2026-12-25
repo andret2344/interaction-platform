@@ -14,6 +14,7 @@ public sealed class ServiceException(string code, int status) : Exception("Servi
 
 public interface IDeviceTransport
 {
+    Task UpdateAsync(Enrollment device, string[] permissions, string[] previousPermissions, CancellationToken ct = default);
     Task<SafetyState> SafetyAsync(Enrollment device, string action, CancellationToken ct = default, long? safetyRevision = null);
     Task<Decision> DecideAsync(Enrollment device, Delivery request, string action, object? result = null, CancellationToken ct = default);
     IAsyncEnumerable<StateFrame> ReceiveAsync(Enrollment device, CancellationToken ct);
@@ -25,6 +26,7 @@ public sealed partial class DeviceApi : IDeviceTransport, IDisposable
     private readonly HttpClient _http;
     private readonly Uri _socket;
     private sealed record Problem(string Error);
+    private sealed record DeviceReceipt(string Id);
 
     // Validate the literal address before Uri normalizes aliases, credentials or traversal segments.
     [GeneratedRegex(@"\A(?:https://[a-zA-Z0-9.-]+|http://(?:localhost|127\.0\.0\.1))(?::[0-9]{1,5})?/?\z",
@@ -86,16 +88,24 @@ public sealed partial class DeviceApi : IDeviceTransport, IDisposable
     {
         var device = await Send<Enrollment>(HttpMethod.Post, "devices/enroll", new { handle, password, label, permissions }, null, ct)
             .ConfigureAwait(false);
-        if (!device.IsValid(DateTimeOffset.UtcNow.ToUnixTimeSeconds()) || !permissions.SequenceEqual(device.Permissions))
+        if (!device.IsValid(DateTimeOffset.UtcNow.ToUnixTimeSeconds()) || device.Label != label.Trim() ||
+            !permissions.SequenceEqual(device.Permissions))
             throw new InvalidDataException("Unexpected enrollment response");
         return device;
     }
 
     public Task UpdateAsync(Enrollment device, string[] permissions, string[] previousPermissions, CancellationToken ct = default) =>
-        Send<JsonElement>(HttpMethod.Patch, "devices/" + Wire.RouteId(device.Id), new { permissions, previousPermissions }, device.Token, ct);
+        ChangeDevice(HttpMethod.Patch, device, new { permissions, previousPermissions }, ct);
 
     public Task RevokeAsync(Enrollment device, CancellationToken ct = default) =>
-        Send<JsonElement>(HttpMethod.Delete, "devices/" + Wire.RouteId(device.Id), new { }, device.Token, ct);
+        ChangeDevice(HttpMethod.Delete, device, new { }, ct);
+
+    private async Task ChangeDevice(HttpMethod method, Enrollment device, object body, CancellationToken ct)
+    {
+        var route = "devices/" + Wire.RouteId(device.Id);
+        var receipt = await Send<DeviceReceipt>(method, route, body, device.Token, ct).ConfigureAwait(false);
+        if (receipt.Id != device.Id) throw new InvalidDataException("Unconfirmed device change");
+    }
 
     public Task<SafetyState> SafetyAsync(Enrollment device, string action, CancellationToken ct = default, long? safetyRevision = null) =>
         Send<SafetyState>(HttpMethod.Post, "safety",

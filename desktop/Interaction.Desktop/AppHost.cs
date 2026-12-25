@@ -143,6 +143,8 @@ internal sealed class AppHost
     {
         InvalidDataException or System.Text.Json.JsonException => L("Unexpected server response. Verify the connection and settings before continuing.",
             "Nieoczekiwana odpowiedź serwera. Sprawdź połączenie i ustawienia przed kontynuowaniem."),
+        ServiceException { Code: "device_busy" } => L("A device change is in progress. Try again in a moment.",
+            "Trwa zmiana ustawień urządzenia. Spróbuj ponownie za chwilę."),
         ServiceException { Code: "device_limit" } => L("You have 20 desktops. Remove an unused device in web Settings before connecting.",
             "Masz już 20 komputerów. Przed połączeniem usuń nieużywany komputer w ustawieniach w przeglądarce."),
         ServiceException { Code: "device_changed" } => L("Desktop permissions changed. Review the current selection before saving.",
@@ -159,7 +161,8 @@ internal sealed class AppHost
 
     public async Task Enroll(string origin, string handle, string password, string label, string[] allowed, bool remember)
     {
-        if (_busy || Device != null) return;
+        if (_busy) throw new ServiceException("device_busy", 409);
+        if (Device != null) return;
         _busy = true;
         DeviceApi? api = null;
         try
@@ -197,6 +200,11 @@ internal sealed class AppHost
         Device = device;
         Client = new Receiver(api, device, Catalog, Prefs.Safety);
         Client.Changed += Update;
+        Client.PermissionsChanged += allowed =>
+        {
+            Prefs.Permissions = allowed;
+            Save();
+        };
         Client.SafetyChanged += safety =>
         {
             Prefs.Safety = safety;
@@ -211,35 +219,21 @@ internal sealed class AppHost
 
     public async Task ApplyPermissions(string[] selected)
     {
-        if (_api == null || Device == null || Client == null || _busy) return;
-        var client = Client;
-        var previous = client.Gate.ServerPermissions;
-        _busy = true;
+        if (_busy) throw new ServiceException("device_busy", 409);
+        if (Client is not { } client || !Attached) return;
         try
         {
-            // Withdraw locally before waiting for a network response. Only a confirmed update may add permissions.
-            var local = EffectivePermissions.Intersect(selected).ToArray();
-            Prefs.Permissions = local;
-            client.ChangeLocalPermissions(local);
-            Save();
-            if (previous == null || !Connected) throw new HttpRequestException();
-            await _api.UpdateAsync(Device, selected, previous);
-            if (Exiting || Client != client) return;
-            Prefs.Permissions = selected;
-            client.ChangeLocalPermissions(selected);
-            Save();
-            Main.Render();
-            Alert(L("Permissions saved.", "Zapisano uprawnienia."));
+            await client.UpdatePermissionsAsync(selected);
+            if (!Exiting && Client == client)
+                Alert(L("Permissions saved.", "Zapisano uprawnienia."));
         }
         catch (Exception e)
         {
-            if (Exiting) return;
-            Main.Render();
-            Alert(e is ServiceException { Code: "device_changed" } ? Describe(e) :
-                L("Removed permissions are blocked here. Reconnect and save again to update the service.",
-                    "Usunięte uprawnienia są tu zablokowane. Połącz się i zapisz ponownie, aby zmienić je na serwerze."));
+            if (Exiting || Client != client || _busy) return;
+            Alert(e is ServiceException { Code: "device_changed" or "device_busy" } ? Describe(e) :
+                L("Removed permissions are blocked here. Review and save again when connected.",
+                    "Usunięte uprawnienia są tu zablokowane. Po połączeniu sprawdź je i zapisz ponownie."));
         }
-        finally { _busy = false; }
     }
 
     public async Task Disconnect(bool revoke)

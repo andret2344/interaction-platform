@@ -68,11 +68,37 @@ public sealed class DeviceTransportTests
         var reply = Reply(origin, JsonSerializer.Serialize(Device, Wire.Json), ct);
         await Assert.ThrowsAsync<InvalidDataException>(Enroll);
         await reply;
+        reply = Reply(origin, JsonSerializer.Serialize(Device with { Label = "Something else", Permissions = [] }, Wire.Json), ct);
+        await Assert.ThrowsAsync<InvalidDataException>(Enroll);
+        await reply;
         reply = Reply(origin, "{}", ct, Root(other));
         var error = await Assert.ThrowsAsync<ServiceException>(Enroll);
         await reply;
         Assert.Equal(307, error.Status);
         Assert.False(other.Pending());
+    }
+
+    [Fact]
+    public async Task DeviceChangesRequireAReceiptForTheSameEnrollment()
+    {
+        using var origin = Listen();
+        using var api = new DeviceApi(Root(origin));
+        using var timer = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var ct = timer.Token;
+        var wrong = JsonSerializer.Serialize(new { id = Guid.NewGuid().ToString("N") });
+        var reply = Reply(origin, wrong, ct);
+        await Assert.ThrowsAsync<InvalidDataException>(() => api.UpdateAsync(Device, [], Device.Permissions, ct));
+        await reply;
+        reply = Reply(origin, wrong, ct);
+        await Assert.ThrowsAsync<InvalidDataException>(() => api.RevokeAsync(Device, ct));
+        await reply;
+        reply = Reply(origin, "{}", ct);
+        await Assert.ThrowsAsync<JsonException>(() => api.UpdateAsync(Device, [], Device.Permissions, ct));
+        await reply;
+        var correct = JsonSerializer.Serialize(new { id = Device.Id });
+        reply = Reply(origin, correct, ct);
+        await api.RevokeAsync(Device, ct);
+        await reply;
     }
 
     [Fact]

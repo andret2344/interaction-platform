@@ -10,7 +10,11 @@ internal sealed partial class ShellWindow
 {
     private Control Permissions()
     {
-        if (_host.Device == null)
+        if (_host.Client?.SavingPermissions == true)
+            return _ui.Card(Stack(12, _ui.Title(L("Saving permissions…", "Zapisywanie uprawnień…"), 20),
+                _ui.Note(L("Removed interactions are blocked on this computer. New ones require confirmation from the service. You can still pause or stop now.",
+                    "Usunięte interakcje są już zablokowane na tym komputerze. Nowe wymagają potwierdzenia serwera. Nadal możesz wstrzymać lub zatrzymać interakcje."))));
+        if (!_host.Attached)
             return _ui.Card(Stack(14, _ui.Title(L("Connect a device first", "Najpierw połącz urządzenie")),
                 _ui.Note(L("Remote interactions are disabled. The offline Playground is always available.",
                     "Interakcje zdalne są wyłączone. Plac zabaw działa bez internetu.")),

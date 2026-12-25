@@ -4,7 +4,7 @@ using static Interaction.Core.Wire;
 namespace Interaction.Core;
 
 /// <summary>Single-threaded receiver policy. A grant permits presenting an invitation, never starting it.</summary>
-public sealed class ConsentGate(Catalog catalog, string deviceId, IEnumerable<string> allowed, TimeProvider? clock = null)
+public sealed class ConsentGate(Catalog catalog, string deviceId, long enrolledUntil, IEnumerable<string> allowed, TimeProvider? clock = null)
 {
     private readonly HashSet<string> _allowed = new(allowed, StringComparer.Ordinal);
     private readonly Dictionary<string, Invitation> _active = new(StringComparer.Ordinal);
@@ -91,7 +91,8 @@ public sealed class ConsentGate(Catalog catalog, string deviceId, IEnumerable<st
             frame.ServerTime < _serverClock || (_generation != null && !Fresh) ||
             (ServerLabel != null && data.SafetyRevision == SafetyRevision &&
                 (data.Paused != ServerPaused || data.LinksSuspended != ServerLinksOff)) ||
-            data.Role != "device" || data.DeviceId != deviceId || data.ExpiresAt <= frame.ServerTime ||
+            data.Role != "device" || data.DeviceId != deviceId ||
+            data.ExpiresAt <= Math.Max(now, frame.ServerTime) || data.ExpiresAt > enrolledUntil ||
             data.SafetyRevision < SafetyRevision || !Catalog.SafeText(data.Label, 60) ||
             !Identifier().IsMatch(data.Generation) || (_generation != null && data.Generation != _generation) ||
             data.Grants.Length > 256 || data.Requests.Length > 3 || data.Permissions.Length > 64 ||
@@ -150,7 +151,12 @@ public sealed class ConsentGate(Catalog catalog, string deviceId, IEnumerable<st
         Catalog.SafeText(grant.Sender, 60) && request.CreatedAt <= now + 1 &&
         request.Deadline > now && request.Deadline <= request.AuthorizedUntil &&
         request.AuthorizedUntil <= grant.ExpiresAt && grant.ExpiresAt <= device.ExpiresAt &&
-        request.Deadline <= now + (request.Status == "executing" ? request.Duration + 3 : 30) &&
+        request.Deadline <= (request.Status switch
+        {
+            "requested" => request.CreatedAt + 30,
+            "accepted" => now + 6,
+            _ => now + request.Duration + 3,
+        }) &&
         request.Kind != "random" && Permits(_allowed, request) && Permits(device.Permissions, request) &&
         Permits(grant.Permissions, request) && catalog.Validate(request.Spec) &&
         AllowedSurprise(request, grant);
@@ -164,7 +170,7 @@ public sealed class ConsentGate(Catalog catalog, string deviceId, IEnumerable<st
     private static bool Unchanged(Invitation old, Delivery current, Grant grant) =>
         (old.Request.Status == current.Status ? current.Deadline <= old.Request.Deadline :
             old.Request.Status == "requested" || old.Request.Status == "accepted" && current.Status == "executing") &&
-        old.Grant.Sender == grant.Sender && old.Grant.Source == grant.Source &&
+        old.Grant.Sender == grant.Sender && old.Grant.Source == grant.Source && old.Grant.AllowFlows == grant.AllowFlows &&
         old.Request.RunId == current.RunId && old.Request.GrantId == current.GrantId && old.Request.Kind == current.Kind &&
         old.Request.Randomized == current.Randomized && old.Request.Duration == current.Duration &&
         old.Request.CreatedAt == current.CreatedAt && old.Request.AuthorizedUntil == current.AuthorizedUntil &&

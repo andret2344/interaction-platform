@@ -196,7 +196,7 @@ internal sealed partial class ShellWindow : Window
 
     public void Refresh()
     {
-        var permissions = string.Join(',', _host.EffectivePermissions);
+        var permissions = $"{_host.Attached}|{_host.Client?.SavingPermissions}|{string.Join(',', _host.EffectivePermissions)}";
         var key = $"{permissions}|{_host.Client?.Gate.ServerLabel}|{_host.Status}|{_host.Paused}|{_host.LinksOff}|{_host.PendingSafety}|{string.Join(',', _host.ActiveWindows.Select(w => w.ActivityKey))}|{_host.Receipts.FirstOrDefault()}|{_host.Device?.Id}";
         if (_lastState == key) return;
         ShowNotice();

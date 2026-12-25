@@ -24,10 +24,12 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
     private Task? _loop;
     private long _safetyEpoch;
     public ConnectionStatus Status { get; private set; } = ConnectionStatus.Offline;
-    public ConsentGate Gate { get; } = new(catalog, device.Id, device.Permissions, clock);
+    public ConsentGate Gate { get; } = new(catalog, device.Id, device.Expires, device.Permissions, clock);
     public LocalSafety Safety { get; private set; } = local;
     public event Action? Changed;
     public event Action<LocalSafety>? SafetyChanged;
+    public event Action<string[]>? PermissionsChanged;
+    public bool SavingPermissions { get; private set; }
     public event Action<string>? Problem;
 
     public void Start()
@@ -138,10 +140,43 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
         SetSafety(links ? Safety with { LinksOff = state.LinksSuspended } : Safety with { Paused = state.Paused });
     }
 
-    public void ChangeLocalPermissions(string[] allowed)
+    private void SetPermissions(string[] allowed)
     {
         Gate.SetPermissions(allowed);
         Changed?.Invoke();
+        PermissionsChanged?.Invoke(allowed);
+    }
+
+    public async Task UpdatePermissionsAsync(string[] selected)
+    {
+        if (SavingPermissions) throw new ServiceException("device_busy", 409);
+        var ct = _shutdown.Token;
+        var previous = Gate.ServerPermissions;
+        var generation = Gate.Generation;
+        var epoch = _safetyEpoch;
+        var requested = selected.ToArray();
+        SavingPermissions = true;
+        try
+        {
+            // Withdraw immediately. Network failure can never restore a local permission.
+            var retained = Gate.Allowed.Intersect(requested);
+            if (previous != null) retained = retained.Intersect(previous);
+            SetPermissions(retained.ToArray());
+            if (previous == null || Status != ConnectionStatus.Online || !Gate.Fresh)
+                throw new ServiceException("confirmation_required", 409);
+
+            await api.UpdateAsync(device, requested, previous, ct);
+            ct.ThrowIfCancellationRequested();
+            // An older confirmation cannot expand access after Stop, disconnection or a new connection.
+            if (epoch != _safetyEpoch || generation != Gate.Generation || !Gate.Fresh)
+                throw new ServiceException("confirmation_required", 409);
+            SetPermissions(requested);
+        }
+        finally
+        {
+            SavingPermissions = false;
+            if (!ct.IsCancellationRequested) Changed?.Invoke();
+        }
     }
 
     private async Task RunAsync()
@@ -215,8 +250,10 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
         try
         {
             var accepted = await api.DecideAsync(device, request, "accept", ct: ct);
+            // The six-second start window is reported in whole seconds. A boundary can fall between clock samples.
             if (!Current() || accepted.Id != request.Id || accepted.Status != "accepted" ||
-                accepted.Deadline <= Gate.CurrentTime || accepted.Deadline > request.AuthorizedUntil) return null;
+                accepted.Deadline <= Gate.CurrentTime || accepted.Deadline > Gate.CurrentTime + 7 ||
+                accepted.Deadline > request.AuthorizedUntil) return null;
             var started = await api.DecideAsync(device, request, "start", ct: ct);
             return Current() && started.Id == request.Id && started.Status == "executing" &&
                 started.Deadline > Gate.CurrentTime && started.Deadline <= request.AuthorizedUntil &&
