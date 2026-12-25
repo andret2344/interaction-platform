@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+use Interaction\Maintenance\ExistingIndex;
 use Interaction\Support\Config;
 use Interaction\Support\Database;
 
@@ -27,7 +28,9 @@ try {
         }
         // DDL implicitly commits in MySQL. Keep each migration restartable.
         foreach (preg_split('/;\s*(?:\r?\n|$)/', $sql, -1, PREG_SPLIT_NO_EMPTY) as $statement) {
-            $db->execute($statement);
+            if (!ExistingIndex::matches($db, $statement)) {
+                $db->execute($statement);
+            }
         }
         $db->execute('INSERT INTO migrations VALUES (?, ?, ?)', [$name, $checksum, time()]);
         echo "Applied $name\n";

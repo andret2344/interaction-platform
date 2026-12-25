@@ -121,7 +121,7 @@ nginx -t
 systemctl reload nginx
 ```
 
-Create the nginx symlink only once. The migration service is a one-shot command. Check its result and the migration checksums before enabling traffic. The CLI acquires a named database lock, applies numbered SQL files in lexical order and rejects changes to an applied file. MySQL DDL may commit each statement. Never edit an applied migration or assume a multi-file rollback.
+Create the nginx symlink only once. The migration service is a one-shot command. Check its result and the migration checksums before enabling traffic. The CLI acquires a named database lock, applies numbered SQL files in lexical order and rejects changes to an applied file. MySQL DDL may commit each statement. For the link and visit indexes, a retry verifies the complete column order and index properties before accepting an existing index. A conflicting index must be investigated. Never edit an applied migration or assume a multi-file rollback.
 
 Check the public health endpoint, the private status of MySQL and Redis, a browser session, a real WebSocket handshake and disconnect, and the 11-step scenario in a staging environment before opening access. The health endpoint checks SQL and Redis. Only a live socket test verifies the gateway. Use a synthetic account. Do not capture request headers, payloads, PINs, fragments or cookies in monitoring.
 

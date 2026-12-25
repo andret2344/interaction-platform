@@ -55,6 +55,47 @@ final class RealtimeChangeTest extends ApiCase
         self::assertSame($this->revision($member), $this->send('GET', '/auth/session', [], $member['token'])['revision']);
     }
 
+    public function testOwnerRevisionTracksGuestExpiryEvenWhenNothingElseIsWritten(): void
+    {
+        $owner = $this->member();
+        $other = $this->member();
+        $device = $this->enroll($owner);
+        $link = $this->send('POST', '/links', [
+            'label' => 'Visit', 'deviceId' => $device['id'], 'permissions' => ['message'],
+            'expiresIn' => 3600, 'singleUse' => false,
+        ], $owner['token'], 201);
+        $access = ['token' => parse_url($link['url'], PHP_URL_FRAGMENT)];
+        $first = $this->send('POST', '/guest/access', $access, status: 201);
+        $second = $this->send('POST', '/guest/access', $access, status: 201);
+        $count = fn () => $this->send('GET', '/links', [], $owner['token'])['links'][0]['activeGuests'];
+        self::assertSame(2, $count());
+        $original = $this->revision($owner);
+        $unrelated = $this->revision($other);
+        // Move only the first expiry across the clock boundary without an audit write.
+        $this->s->db->execute('UPDATE guests SET expires_at = ? WHERE id = ?', [time(), $first['sessionId']]);
+        self::assertSame('link_expired', $this->send('GET', '/guest/session', [], $first['token'], 410)['error']);
+        self::assertSame($second['sessionId'], $this->send('GET', '/guest/session', [], $second['token'])['sessionId']);
+        self::assertSame(1, $count());
+        $next = $this->revision($owner);
+        self::assertNotSame($original, $next);
+        self::assertSame($next, $this->revision($owner), 'An idle account should settle after the refresh.');
+        self::assertSame($unrelated, $this->revision($other));
+    }
+
+    public function testOwnerRevisionTracksAnotherBrowserSessionTimingOut(): void
+    {
+        $owner = $this->member();
+        $login = $this->call('POST', '/auth/login', ['handle' => $owner['handle'], 'password' => $owner['password']]);
+        $second = $login->headers->getCookies()[0]->getValue();
+        $sessions = fn () => $this->send('GET', '/me', [], $owner['token'])['sessions'];
+        self::assertCount(2, $sessions());
+        $before = $this->revision($owner);
+        $this->s->db->execute('UPDATE sessions SET expires_at = ? WHERE digest = ?', [time(), Secrets::digest($second)]);
+        $this->send('GET', '/me', [], $second, 401);
+        self::assertCount(1, $sessions());
+        self::assertNotSame($before, $this->revision($owner));
+    }
+
     public function testNoticesAndRevisionRespectOuterTransactionRollback(): void
     {
         $member = $this->member();

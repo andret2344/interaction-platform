@@ -58,6 +58,15 @@ try {
         }
         measure($member, 'Member with 5,000 interactions and 20,000 transitions');
         measure($desktop, 'Device with 5,000 interactions and 20,000 transitions');
+        // Reuse the synthetic rows as distinct visits and expired links, still inside the rollback.
+        $db->execute("INSERT INTO open_links (id, owner_id, device_id, label, digest, permissions,
+                single_use, max_requests, max_concurrent, max_guests, created_at, expires_at)
+            SELECT id, owner_id, device_id, 'Sample', request_key, JSON_ARRAY('message'),
+                0, 1, 1, 1, created_at, deadline FROM interactions WHERE owner_id = ?", [$actor->owner]);
+        $db->execute('INSERT INTO guests (id, link_id, digest, created_at, expires_at)
+            SELECT id, id, digest, created_at, expires_at FROM open_links WHERE owner_id = ?', [$actor->owner]);
+        measure($member, 'Member with archived requests and 5,000 expired guest links');
+        measure($desktop, 'Device with archived requests and 5,000 expired guest links');
         throw new RollBackSample();
     });
 } catch (RollBackSample) {

@@ -1,0 +1,26 @@
+<?php
+declare(strict_types=1);
+
+namespace Interaction\Tests;
+
+use Interaction\Maintenance\ExistingIndex;
+
+final class MigrationTest extends ApiCase
+{
+    public function testRetryRecognizesOnlyExactIndexDefinitions(): void
+    {
+        $db = $this->s->db;
+        $migration = file_get_contents(dirname(__DIR__).'/migrations/007_link_expiry_indexes.sql');
+        $indexes = preg_split('/;\s*(?:\r?\n|$)/', $migration, -1, PREG_SPLIT_NO_EMPTY);
+        self::assertCount(3, $indexes);
+        foreach ($indexes as $statement) {
+            self::assertTrue(ExistingIndex::matches($db, $statement));
+        }
+        self::assertFalse(ExistingIndex::matches($db, 'CREATE INDEX owner_link_expiry ON open_links (owner_id, expires_at, revoked_at)'));
+        self::assertFalse(ExistingIndex::matches($db, 'CREATE INDEX owner_link_expiry ON open_links (owner_id, revoked_at)'));
+        self::assertFalse(ExistingIndex::matches($db, 'CREATE INDEX owner_link_expiry ON guests (owner_id, revoked_at, expires_at)'));
+        self::assertFalse(ExistingIndex::matches($db, 'CREATE INDEX digest ON guests (digest)'));
+        self::assertFalse(ExistingIndex::matches($db, 'CREATE UNIQUE INDEX owner_link_expiry ON open_links (owner_id, revoked_at, expires_at)'));
+        self::assertFalse(ExistingIndex::matches($db, 'SELECT 1'));
+    }
+}

@@ -102,13 +102,20 @@ final readonly class State
     {
         $id = $actor->owner;
         $now = time();
+        // Time alone can change the lists shown in Safety Center. Include only private
+        // counts in the digest so a quiet account refreshes once at the expiry boundary.
         $user = $this->db->one(
-            'SELECT paused, links_suspended, rewards_enabled, v.revision AS safety_revision, a.revision AS activity_revision
+            'SELECT paused, links_suspended, rewards_enabled, v.revision AS safety_revision, a.revision AS activity_revision,
+                (SELECT COUNT(*) FROM sessions WHERE user_id = users.id AND expires_at > ?) AS active_sessions,
+                (SELECT COUNT(*) FROM open_links l JOIN guests g ON g.link_id = l.id
+                 WHERE l.owner_id = users.id AND l.revoked_at IS NULL AND l.expires_at > ?
+                   AND g.revoked_at IS NULL AND g.expires_at > ?) AS active_guests
              FROM users JOIN activity_versions a ON a.owner_id = users.id
-             LEFT JOIN safety_versions v ON v.owner_id = users.id WHERE users.id = ?', [$id]
+             LEFT JOIN safety_versions v ON v.owner_id = users.id WHERE users.id = ?', [$now, $now, $now, $id]
         ) ?? throw new Fault('unauthorized', 401);
         $devices = $this->db->all(
-            'SELECT id, live_until > ? AS online FROM devices WHERE owner_id = ? ORDER BY id', [$now, $id]
+            'SELECT id, live_until > ? AND expires_at > ? AS online FROM devices WHERE owner_id = ? ORDER BY id',
+            [$now, $now, $id]
         );
         // Only accepted friends affect this opaque change signal. No device metadata leaves the service.
         $friends = $this->db->all(

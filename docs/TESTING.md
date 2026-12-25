@@ -53,7 +53,7 @@ export MYSQL_DATABASE=interactions_test
 export REDIS_URL=redis://127.0.0.1:36379/11
 ```
 
-Start the data services only. The first run of MySQL creates the selected database and grants access to the generated application user. Check the two migration runs for an initial apply followed by a no-op. The benchmark requires zero members, inserts history inside a transaction, reports latency and rolls back.
+Start the data services only. The first run of MySQL creates the selected database and grants access to the generated application user. Check the two migration runs for an initial apply followed by a no-op. The benchmark requires zero members. It times member and device snapshots before and after 5,000 historical interactions, 20,000 transitions and 5,000 expired guest links, then rolls back the transaction.
 
 ```sh
 docker compose up -d --wait db cache
