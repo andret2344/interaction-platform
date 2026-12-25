@@ -37,6 +37,15 @@ public static extern System.IntPtr FindWindowW(string className, string title);
 public static extern bool ShowWindowAsync(System.IntPtr window, int command);
 [System.Runtime.InteropServices.DllImport("user32.dll")]
 public static extern bool SetWindowPos(System.IntPtr window, System.IntPtr after, int x, int y, int width, int height, uint flags);
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+private struct Rect { public int Left, Top, Right, Bottom; }
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+private static extern bool GetWindowRect(System.IntPtr window, out Rect bounds);
+public static int[] WindowSize(System.IntPtr window) {
+    Rect bounds;
+    if (!GetWindowRect(window, out bounds)) throw new System.InvalidOperationException("Failed to read window size.");
+    return new int[] { bounds.Right - bounds.Left, bounds.Bottom - bounds.Top };
+}
 '@
 $exe = Join-Path $folder 'Interaction.Desktop.exe'
 $app = $null
@@ -151,7 +160,8 @@ try {
     $app.Refresh()
     $main = $app.MainWindowHandle
     $dashboard = [System.Windows.Automation.AutomationElement]::FromHandle($main)
-    $original = $dashboard.Current.BoundingRectangle
+    # SetWindowPos sizes the full Win32 window. UI Automation may report just its client area.
+    $original = [Test.InteractionShell]::WindowSize($main)
     Set-InteractionSize $main 616 364
     Wait-InteractionState {
         $dashboard.Current.BoundingRectangle.Width -le 640 -and $dashboard.Current.BoundingRectangle.Height -le 400 -and
@@ -161,8 +171,14 @@ try {
     Wait-InteractionState { (Get-InteractionPreference).safety.paused } 'Offline Stop was not persisted.'
     Invoke-InteractionButton 'Resume'
     Wait-InteractionState { (Get-InteractionPreference).safety.paused -eq $false } 'Offline resume was not persisted.'
-    Set-InteractionSize $main $original.Width $original.Height
-    Wait-InteractionState { $dashboard.Current.BoundingRectangle.Width -eq $original.Width } 'Could not restore dashboard size.'
+    Set-InteractionSize $main $original[0] $original[1]
+    Wait-InteractionState {
+        $size = [Test.InteractionShell]::WindowSize($main)
+        $size[0] -eq $original[0] -and $size[1] -eq $original[1] -and
+            (Test-InteractionControls $main @('Emergency stop', 'Pause', 'Exit application'))
+    } 'Could not restore dashboard size and controls.'
+
+    Write-Output 'Compact safety controls, offline Stop, resume and size restoration passed.'
 
     # Both buttons must work in the interaction window while the service is unreachable.
     Invoke-InteractionButton 'Playground'
@@ -180,7 +196,7 @@ try {
     }
     Invoke-InteractionButton 'Resume' $main
     Wait-InteractionState { (Get-InteractionPreference).safety.paused -eq $false } 'Could not resume after preview Stop.'
-    Write-Output 'Compact safety controls, offline Message, Dismiss and preview Stop passed.'
+    Write-Output 'Offline Message, Dismiss and preview Stop passed.'
     Invoke-InteractionButton 'Settings'
     $startup = 'Launch when I sign in to Windows'
     Set-InteractionOption $startup $true

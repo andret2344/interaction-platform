@@ -379,3 +379,10 @@ Previous checkpoint `c80773d`.
 * Hosted run 51755873163 passed all five checks for c80773d. The OPcache-enabled `./scripts/verify-debian -- bash -ec 'cd web && IP_TEST_PWA=1 npm run test:e2e'` passed unit syntax, FPM and nginx routing, authentication and all six browser cases including the preview. Vite was restored on loopback.
 * Extend the hosted Windows package smoke test. Check accessible Pause, Stop and Exit bounds after a resize. Invoke Dismiss and Stop in distinct offline Message windows and verify the persisted pause state. Look for the exact public offline icon label on the taskbar or overflow and require its removal if Explorer exposes it. No unrelated shell contents are recorded.
 * `./scripts/check-docs` and `git diff --check` passed. Windows test changes require an actual hosted run. Next inspect that result, finish the synthetic walkthrough and review remaining safety and distribution checks.
+
+## 46 · Read and restore Windows bounds in the same coordinate system
+
+Previous checkpoint `e25ce74`.
+
+* Hosted Windows package run 51756431715 installed and launched the app. It passed close and minimize, restoration, the compact control check, Stop and resume. It failed the test harness size restoration check before the Playground portion. UI Automation's accessible rectangle and the outer dimensions expected by SetWindowPos need not match.
+* Capture and compare the width and height with GetWindowRect on both sides of the resize. Still check visibility, enabled state and containment with UI Automation. `git diff --check` passed. Rerun the Windows workflow and inspect every result before relying on the expanded test.
