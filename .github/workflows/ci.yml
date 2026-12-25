@@ -47,23 +47,42 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-      - run: |
+      - name: Build and verify the service archive
+        run: |
+          python3 scripts/package-service.py
+          bundle="Interaction-Platform-service-${GITHUB_SHA:0:12}.tar.gz"
+          (cd artifacts && sha256sum --check "$bundle.sha256")
+          release=$(mktemp -d "$RUNNER_TEMP/ip-release.XXXXXXXX")
+          tar -xzf "artifacts/$bundle" -C "$release"
+          test "$(cat "$release/REVISION")" = "$GITHUB_SHA"
+          php -r 'if (json_decode(file_get_contents($argv[1]), true, flags: JSON_THROW_ON_ERROR)["dev"] !== false) exit(1);' "$release/backend/vendor/composer/installed.json"
+          echo "IP_TEST_RELEASE=$release" >> "$GITHUB_ENV"
+      - name: Install browser test dependencies
+        run: |
           cd web
           npm ci
           google-chrome --version
           echo "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"
-          npm run build
-      - run: |
+      - name: Run the live protocol and browser suites against the extracted service
+        run: |
           set -a
           source .env
+          set +a
+          unset MYSQL_ROOT_PASSWORD
           export APP_ENV=test
-          PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8789 backend/public/index.php > /dev/null 2>&1 &
-          php backend/bin/realtime.php start &
+          RUNTIME_DIRECTORY=$(mktemp -d "$RUNNER_TEMP/ip-gateway.XXXXXXXX")
+          export RUNTIME_DIRECTORY
+          php "$IP_TEST_RELEASE/backend/bin/migrate.php"
+          PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8789 -t "$IP_TEST_RELEASE/backend/public" "$IP_TEST_RELEASE/backend/public/index.php" > /dev/null 2>&1 &
+          php "$IP_TEST_RELEASE/backend/bin/realtime.php" start &
+          unset MYSQL_PASSWORD REDIS_URL
           curl --retry 8 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8789/api/v1/health
           node --test tests/realtime.mjs
           cd web
-          npm run preview &
+          npm run preview -- --outDir "$IP_TEST_RELEASE/web/dist" &
           curl --retry 8 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:5173/api/v1/health
+          curl -fsS http://127.0.0.1:5173/sw.js -o "$RUNNER_TEMP/served-worker.js"
+          cmp "$IP_TEST_RELEASE/web/dist/sw.js" "$RUNNER_TEMP/served-worker.js"
           IP_TEST_PWA=1 npm run test:e2e
   web:
     runs-on: ubuntu-latest

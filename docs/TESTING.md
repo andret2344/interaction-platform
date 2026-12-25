@@ -143,6 +143,8 @@ Repeat these steps in both languages, with a narrow viewport and a full-size win
 
 ## Check a packaged service on Debian
 
+The hosted `service` job builds the archive from its checkout, verifies the checksum and revision, checks for a production Composer installation, then runs the migration CLI, HTTP and WebSocket services from the extraction. It serves the extracted PWA through Vite preview and compares the served worker with the archived one before running the live browser suite. The separate Compose jobs exercise container builds and nginx. The Debian procedure below adds PHP-FPM, service credentials and separate database roles.
+
 Use `--release` to exercise a trusted, extracted [service bundle](DEPLOYMENT.md#1-build-on-a-trusted-linux-machine) instead of the checkout. The harness requires a revision marker and production-only Composer dependencies. It runs nginx and FPM with the release's templates, PHP code and static assets. Only the test commands after `--` run from the checkout. Use the same commit for both and install the browser dependencies there.
 
 On a private Debian 13 test machine, provision fresh loopback MySQL and Redis instances with the [separate grants and Redis ACL](DEPLOYMENT.md#2-prepare-the-machine). Stop all other listeners on 5173 and other gateways for that database. Load `APP_ENV=test`, `APP_ORIGIN=http://127.0.0.1:5173`, `SOCKET_LISTEN=127.0.0.1:8790`, the local MySQL host, port and database, and the authenticated `REDIS_URL`. Keep `release` set to the absolute path of the verified extraction in each terminal. Keep secrets out of shell history. Use the migration login for these two commands only.
