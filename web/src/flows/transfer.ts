@@ -1,10 +1,11 @@
 import { ApiError, api } from '../api'
+import { parseFlowFile } from './file'
 import type { Definition, Validation } from './graph'
 
 export async function importDefinition(file: File): Promise<Definition> {
   if (file.size > 65536) throw new ApiError('too_large')
   let definition: unknown
-  try { definition = JSON.parse(await file.text()) }
+  try { definition = parseFlowFile(await file.arrayBuffer()) }
   catch { throw new ApiError('invalid_file') }
   const normalized = await api<Validation>('/flows/validate', 'POST', { definition })
   return normalized.definition

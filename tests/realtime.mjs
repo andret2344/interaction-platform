@@ -61,6 +61,7 @@ function framesUntilClosed(first, onState = () => {}) {
 
 test('WebSocket accepts only a bounded JSON text authentication message', async () => {
   assert.deepEqual(await framesUntilClosed('[]'), ['invalid_json'])
+  assert.deepEqual(await framesUntilClosed('{"v":2,"\\u0076":1,"type":"auth"}'), ['invalid_json'])
   assert.deepEqual(await framesUntilClosed(JSON.stringify({ v: 1, type: 'ack', seq: 1 })), ['unknown_field'])
   assert.deepEqual(await framesUntilClosed(JSON.stringify({ v: 2, type: 'auth' })), ['invalid_input'])
   assert.deepEqual(await framesUntilClosed('x'.repeat(1025)), ['rate_limited'])

@@ -24,14 +24,39 @@ final class Json
         try {
             $root = json_decode($value, false, 32, JSON_THROW_ON_ERROR);
             Fault::require($root instanceof \stdClass, 'invalid_json', 400);
-            return (array) self::normalize($root);
+            $members = 0;
+            $result = (array) self::normalize($root, $members);
+            Fault::require($members === self::sourceMembers($value), 'invalid_json', 400);
+            return $result;
         } catch (\JsonException) {
             throw new Fault('invalid_json', 400);
         }
     }
 
+    /**
+     * In syntactically valid JSON, every colon outside a string introduces exactly one value.
+     * json_decode collapses duplicate names, including aliases written with Unicode escapes.
+     * Compare counts after native decoding so we never have to interpret the keys ourselves.
+     */
+    private static function sourceMembers(string $json): int
+    {
+        $count = 0;
+        $quoted = false;
+        $length = strlen($json);
+        for ($i = 0; $i < $length; ++$i) {
+            if ($quoted && $json[$i] === '\\') {
+                ++$i;
+            } elseif ($json[$i] === '"') {
+                $quoted = !$quoted;
+            } elseif (!$quoted && $json[$i] === ':') {
+                ++$count;
+            }
+        }
+        return $count;
+    }
+
     /** Preserve empty objects and reject numeric property names that PHP would reinterpret as list indexes. */
-    private static function normalize(mixed $value): mixed
+    private static function normalize(mixed $value, int &$members): mixed
     {
         if ($value instanceof \stdClass) {
             $properties = get_object_vars($value);
@@ -39,8 +64,14 @@ final class Json
                 Fault::require(is_string($key), 'invalid_json', 400);
             }
             if (!$properties) return $value;
-            return array_map(self::normalize(...), $properties);
+            $members += count($properties);
+            $value = $properties;
         }
-        return is_array($value) ? array_map(self::normalize(...), $value) : $value;
+        if (is_array($value)) {
+            foreach ($value as $key => $child) {
+                $value[$key] = self::normalize($child, $members);
+            }
+        }
+        return $value;
     }
 }

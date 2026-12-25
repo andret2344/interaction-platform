@@ -49,6 +49,8 @@ Use the [example flows](../contracts/examples) to try a manual sequence, decisio
 3. **Back to editor** returns to the unsaved draft. The service validates the draft once when you open the preview. Trial answers stay in this browser. No visit, invitation, flow run, sound or ledger entry is created. The preview explores the graph without checking a particular recipient.
 4. Save the flow when ready. A real run requires an online friend who has allowed flows and every required type, including alternate branches, for the same desktop. Each invitation remains optional.
 
+Import a UTF-8 JSON definition of up to 65,536 bytes. The browser rejects malformed text and repeated object properties before validation. Only the validated definition reaches the editor.
+
 Valid definitions are data. There is no scripting, shell access, global input capture, media URL, screen monitoring or restriction on leaving the app. A decline, revoked permission or lost receiver stops the affected work. See the [API guide](API.md) for graph rules.
 
 The web interface and desktop share neutral language, light and dark themes, selectable accents, English and Polish translations and visible safety state. The PWA caches a public application shell. Network access is required for account data, delivery and changes to sharing. For private offline use, open Playground on the desktop.

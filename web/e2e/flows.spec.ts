@@ -139,6 +139,9 @@ test('visual flow editing, transfer, elapsed delays, approval, branch, reward an
     const input = page.locator('input[type=file]')
     const cycle = { version:1, nodes:file.nodes.map(n => n.id === 'hint' ? { ...n, next:'question' } : n) }
     const upload = (buffer: Buffer) => input.setInputFiles({ name:'flow.json', mimeType:'application/json', buffer })
+    await upload(Buffer.from(bytes.toString().replace('"version"', '"\\u0076ersion":0,"version"')))
+    await expect(page.getByRole('alert')).toContainText('Choose a valid v1 flow JSON file')
+    await expect(page.getByRole('heading', { name:'Flow editor' })).toHaveCount(0)
     await upload(Buffer.from(JSON.stringify(cycle)))
     await expect(page.getByRole('alert')).toContainText('cannot loop')
     await upload(bytes)
