@@ -94,6 +94,22 @@ Choose a set that fits the registration limits. For example, run the protocol an
 
 Before running the native rows, install the [Linux tray test dependencies](#live-guest-and-tray-acceptance).
 
+### Additional browser engines
+
+The browser compatibility job uses one fresh Compose stack. Each command consumes four synthetic registrations. Let the rate limit window expire or use another isolated stack before running other suites. From the repository root with the stack running and web dependencies installed, use the commands below. Playwright's `--with-deps` option also installs host libraries on supported Linux machines. On a prepared host omit that option.
+
+```sh
+cd web
+unset PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
+npx playwright install --with-deps firefox webkit
+IP_TEST_PWA=1 npm run test:e2e -- --browser firefox e2e/guest.spec.ts e2e/flows.spec.ts e2e/offline.spec.ts
+IP_TEST_PWA=1 npm run test:e2e -- --browser webkit e2e/guest.spec.ts e2e/flows.spec.ts e2e/offline.spec.ts
+```
+
+These are desktop browser engines with responsive viewports. Repeat on actual phones to check the virtual keyboard, safe areas, browser history and installation behavior.
+
+### Debian routing and local concurrency
+
 The Debian check uses `nginx`, `php-fpm8.4`, `php8.4` and `systemd-analyze` on Debian 13. It runs under a normal user in a temporary directory, substitutes a loopback listener for TLS and never starts system units. Use `./scripts/verify-debian -- bash -ec 'cd web && IP_TEST_PWA=1 npm run test:e2e'` with an available registration window to exercise the full frontend through FPM. [Production deployment](DEPLOYMENT.md) still requires host, DNS, TLS, isolation and backup checks.
 
 The local concurrency check targets only `127.0.0.1:5173`. It measures 20 batches each of 1, 3, 6 and 9 simultaneous reads using the same synthetic account, then starts three separate guest interactions. For each, the owner submits Stop alongside a batch of reads. The test records the time to the HTTP confirmation and the first device snapshot showing pause, link suspension and no active requests. It checks the cancelled history, rejects reuse of the visit, resumes and verifies no replay. These are service timings. They exclude UI rendering, WAN latency, TLS setup and the physical device. Compare repeated runs on the target hardware before adjusting worker counts. No production service should be used.

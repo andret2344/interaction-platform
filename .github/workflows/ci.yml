@@ -171,3 +171,34 @@ jobs:
           test ! -f .runtime/demo-accounts.json
       - if: always()
         run: docker compose down
+  browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install browser engines from the locked Playwright version
+        working-directory: web
+        run: |
+          npm ci
+          npx playwright install --with-deps firefox webkit
+      - name: Prepare an isolated stack for eight synthetic registrations
+        id: stack
+        run: |
+          ./scripts/init-env
+          docker compose build migrate web
+          docker compose up -d --wait --wait-timeout 180
+          curl -fsS http://127.0.0.1:5173/api/v1/health
+      - name: Firefox guest, safety, flow and offline checks
+        working-directory: web
+        run: IP_TEST_PWA=1 npm run test:e2e -- --browser firefox e2e/guest.spec.ts e2e/flows.spec.ts e2e/offline.spec.ts
+      - name: WebKit guest, safety, flow and offline checks
+        if: ${{ !cancelled() && steps.stack.outcome == 'success' }}
+        working-directory: web
+        run: IP_TEST_PWA=1 npm run test:e2e -- --browser webkit e2e/guest.spec.ts e2e/flows.spec.ts e2e/offline.spec.ts
+      - if: always() && steps.stack.outcome != 'skipped'
+        run: docker compose down
