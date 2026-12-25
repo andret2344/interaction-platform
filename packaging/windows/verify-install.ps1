@@ -32,7 +32,10 @@ function Wait-InteractionState([scriptblock] $Condition, [string] $Failure) {
 }
 Add-Type -Name InteractionShell -Namespace Test -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("user32.dll", CharSet=System.Runtime.InteropServices.CharSet.Unicode, ExactSpelling=true)]
-public static extern System.IntPtr FindWindowW(string className, string title);
+private static extern System.IntPtr FindWindowW(string className, string title);
+// Keep null as a true Win32 wildcard. Windows PowerShell can coerce null strings to "".
+public static System.IntPtr WindowByClass(string name) { return FindWindowW(name, null); }
+public static System.IntPtr WindowByTitle(string title) { return FindWindowW(null, title); }
 [System.Runtime.InteropServices.DllImport("user32.dll")]
 public static extern bool ShowWindowAsync(System.IntPtr window, int command);
 [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -61,7 +64,7 @@ try {
         if (!$second.WaitForExit(7000) -or $second.ExitCode -ne 0) { throw 'Second instance did not hand off.' }
         Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -ne 0 } 'Second launch did not restore the first window.'
     }
-    $hasTray = [Test.InteractionShell]::FindWindowW('Shell_TrayWnd', $null) -ne [IntPtr]::Zero
+    $hasTray = [Test.InteractionShell]::WindowByClass('Shell_TrayWnd') -ne [IntPtr]::Zero
     if (!$app.CloseMainWindow()) { throw 'Could not close the dashboard.' }
     if ($hasTray) {
         Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -eq 0 } 'Close did not hide the dashboard.'
@@ -103,14 +106,28 @@ try {
     }
     function Find-InteractionPreview {
         $dot = [char]0x00b7
-        [Test.InteractionShell]::FindWindowW($null, "Preview $dot Message $dot Interaction Platform")
+        $name = "Preview $dot Message $dot Interaction Platform"
+        $match = [Test.InteractionShell]::WindowByTitle($name)
+        if ($match -ne [IntPtr]::Zero) { return $match }
+        $app.Refresh()
+        if ($app.HasExited) { throw 'Receiver exited during Playground verification.' }
+        $owner = [System.Windows.Automation.PropertyCondition]::new(
+            [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $app.Id)
+        $windows = [System.Windows.Automation.AutomationElement]::RootElement.FindAll(
+            [System.Windows.Automation.TreeScope]::Children, $owner)
+        foreach ($candidate in $windows) {
+            try {
+                if ($candidate.Current.Name -eq $name) { return [IntPtr]$candidate.Current.NativeWindowHandle }
+            } catch [System.Windows.Automation.ElementNotAvailableException] { continue }
+        }
+        return [IntPtr]::Zero
     }
     function Test-InteractionIcon {
         # Ask only for this product's public offline status. Explorer can hide overflow items from UIA.
         $condition = [System.Windows.Automation.PropertyCondition]::new(
             [System.Windows.Automation.AutomationElement]::NameProperty, "Interaction Platform $([char]0x00b7) Offline")
         foreach ($class in 'Shell_TrayWnd', 'NotifyIconOverflowWindow', 'TopLevelWindowForOverflowXamlIsland') {
-            $handle = [Test.InteractionShell]::FindWindowW($class, $null)
+            $handle = [Test.InteractionShell]::WindowByClass($class)
             if ($handle -eq [IntPtr]::Zero) { continue }
             try {
                 $shell = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
@@ -184,12 +201,16 @@ try {
     Invoke-InteractionButton 'Playground'
     foreach ($action in 'Dismiss', 'Emergency stop') {
         Invoke-InteractionButton 'Run preview' $main
-        Wait-InteractionState { (Find-InteractionPreview) -ne [IntPtr]::Zero } 'Missing local Message window.'
+        Wait-InteractionState {
+            if ((Get-InteractionPreference).safety.paused) { throw 'Playground was still paused.' }
+            (Find-InteractionPreview) -ne [IntPtr]::Zero
+        } "Missing local Message window for $action."
         $preview = Find-InteractionPreview
         Wait-InteractionState { Test-InteractionControls $preview @('Dismiss', 'Emergency stop') } 'Missing preview safety controls.'
         Invoke-InteractionButton $action $preview
         Wait-InteractionState { (Find-InteractionPreview) -eq [IntPtr]::Zero } 'Preview stayed open after cancellation.'
         if ($app.HasExited) { throw 'Dismissing a preview closed the receiver.' }
+        Write-Output "Closed an active Message preview with $action."
         Wait-InteractionState {
             (Get-InteractionPreference).safety.paused -eq ($action -eq 'Emergency stop')
         } 'Preview cancellation left the wrong safety state.'

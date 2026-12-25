@@ -394,3 +394,10 @@ Previous checkpoint `1154420`.
 * The five platform jobs for e25ce74 passed (51756431752). While capturing the real browser and native receiver with a synthetic owner, found singular session and desktop totals displayed as English plurals. Use Intl.PluralRules for the English and Polish inflections of requests, sessions, devices, active links, nodes, steps and points.
 * `cd web && npm run build && npm test` passed 17 tests. `npm run test:e2e -- e2e/guest.spec.ts e2e/rewards.spec.ts` passed all three cases, including exact session and device counts and total earnings after redemptions. No guest token or owner URL appears in the walkthrough images. Both synthetic accounts were deleted.
 * Next inspect the corrected Windows verifier on a fresh runner, improve readability of the flow canvas on laptops and small screens, and refresh the walkthrough against the running service.
+
+## 48 · Identify the packaged preview without depending on implicit null conversion
+
+Previous checkpoint `9be72c7`.
+
+* Hosted run 51757045359 passed the five platform jobs for 9be72c7. Windows package run 51757045408 passed the corrected size restoration check and failed to locate the Message window by native title. Earlier checks of the same packaged build passed compact Stop and resume, close and minimize and two launch handoffs.
+* Pass a native null wildcard in the C# interop wrapper instead of relying on PowerShell string conversion. Fall back to the same exact accessible title among windows owned by the launched process. Require visible, enabled Dismiss and Stop, a real window closure and the expected persisted pause state. Added diagnostic steps that disclose no user data. `git diff --check` passed. Windows rerun required.
