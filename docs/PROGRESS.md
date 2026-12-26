@@ -730,3 +730,12 @@ Previous checkpoint `8c4e646`.
 * Preserve v1 summaries for old clients. New current and paged views cover the retained records beyond 200 links or 100 visits. Reuse an exclusive creation-time and ID cursor with the participant history. In a single database read, pin all open visits before each page of ended visits. Member queries no longer select secret digests or PIN hashes. Added the guest creation index in 009.
 * Applied migrations twice with a clean second pass. Tested 208 private links, 125 ended visits, the older active visit on every page, same-second ties, loss of a visit, role isolation and malformed cursors. Regenerated the 60-operation OpenAPI contract. The independent validator passed. PHPStan flagged two non-exhaustive string matches. Narrowed the input to the supported view names, then passed all 68 PHPUnit cases (7,240 assertions) and PHPStan.
 * The isolated benchmark rolled back its sample. With concurrent QA traffic the median of 30 reads of the page after 4,500 of 5,000 records was 3.14 ms for links and 4.67 ms for visits. These figures are local only. Next ship the bilingual navigation and test keyboard, small-screen and live invalidation paths against the updated backend.
+
+## 85 · Navigate older visits and withdraw from the same page
+
+Previous checkpoint `de83502`.
+
+* Links, guest visits, request timelines and the security log now share navigation and keyboard focus handling. Switching filters clears earlier cursors. The dashboard and Safety Center use the current-only query. No private history is stored in the URL or browser storage.
+* Ran the production build and all six Chromium browser scenarios on the current service, including the delayed visit list across Stop. Ran TypeScript checking and all 44 Vitest cases, including cross-filter cursors and stale responses. All passed.
+* Ran `cd web && IP_TEST_PAGED_HISTORY=1 npm run test:e2e -- e2e/history.spec.ts` separately. The test used 27 real visits and one owner, with 26 ended sessions. At 360 × 760 it passed the axe check, opened a request and returned via the keyboard, ended the active visit on page two and verified loss of access. Confirmed no test accounts or visits remained. No rate limits were changed.
+* Next try the registered notification callback and real contextual commands against the isolated installed Windows package. The shell's physical gestures remain manual.

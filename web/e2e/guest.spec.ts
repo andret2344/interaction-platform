@@ -382,7 +382,7 @@ test('PIN and mobile guest, live device, modified payload, acceptance and revoca
     const pendingToken = await guestToken(visitor)
     let reading = false, unblock!: () => void
     const releaseRead = new Promise<void>(resolve => { unblock = resolve })
-    await page.route('**/api/v1/links/*/visits', async route => {
+    await page.route('**/api/v1/links/*/visits?view=all', async route => {
       const response = await route.fetch()
       reading = true
       await releaseRead

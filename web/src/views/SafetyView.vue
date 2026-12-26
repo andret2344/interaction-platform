@@ -13,7 +13,7 @@ import GuestHistory from '../components/GuestHistory.vue'
 import LoadState from '../components/LoadState.vue'
 
 const { data, failure, reload } = useResource<History>('/activity')
-const links = useResource<{ links: OpenLink[] }>('/links')
+const links = useResource<{ links: OpenLink[] }>('/links?view=current')
 const contacts = useResource<Contacts>('/connections')
 const active = computed(() => data.value?.interactions.filter(isLive) ?? [])
 const guests = computed(() => links.data.value?.links.filter(l => l.activeGuests))

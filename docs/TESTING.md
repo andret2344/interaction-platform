@@ -91,6 +91,7 @@ Choose a set that fits the registration limits. For example, run the protocol an
 | Full native | `./scripts/verify-tray` | Real browser, backend, tray icon, hidden receiver, OCR, disconnection, recovery, cancellation and process shutdown |
 | Debian | `./scripts/verify-debian` | Service templates, private PHP-FPM, nginx, headers, SPA fallback, cookie handling and authenticated device traffic. Run with the isolated gateway available and port 5173 free. |
 | Local concurrency | `./scripts/verify-debian -- node --test tests/pilot.mjs` | Requires `APP_ENV=test`. Measure bounded owner reads, Stop during traffic and withdrawal across multiple active receivers. |
+| Visit history | `cd web && IP_TEST_PAGED_HISTORY=1 npm run test:e2e -- e2e/history.spec.ts` | With a fresh guest exchange window, open 27 real visits and leave one active. On page two, browse its requests with the keyboard, then withdraw that visit. Uses one account. |
 
 Before running the native rows, install the [Linux tray test dependencies](#live-guest-and-tray-acceptance).
 
@@ -127,7 +128,7 @@ Stop foreground processes with Ctrl+C. To stop the QA data services, use `docker
 | Area | High-value failure cases |
 | --- | --- |
 | Account and session isolation | Password changes across two active browsers, expired socket tickets, login session limits, wrong password, missing origin protection, duplicate handle, cross-account object IDs, revoked browser and device sessions, changed cookie in another tab, stale profile and safety updates, deletion |
-| Open Links | Bad bearer and PIN, changed payload, expiry, wrong link, concurrency, single-use race, simultaneous requests, guest removal, emergency and active revocation. Test blocked site storage and a second fragment in the same tab. Delay an actual HTTP response until a cancellation arrives and check that the old status never returns. |
+| Open Links | Bad bearer and PIN, changed payload, expiry, wrong link, concurrency, single-use race, simultaneous requests, guest removal, emergency and active revocation. Test blocked site storage and a second fragment in the same tab. Check older links and visits, including a live session on an older page. Delay an actual HTTP response until a cancellation arrives and check that the old status never returns. |
 | Limit access | Withdraw one type from an active link. Check cancellation of affected invitations including Surprise, continued access for other types, unchanged guest ID and a fresh selection if the selected action vanished. Test simultaneous edits, a disabled link and the last removal. |
 | Browser recovery | Hold the socket close handshake, advance both clocks, deliver stale frames, drop the guest network and reconnect. Confirm the button is disabled immediately, a draft survives the outage, the same visit returns and no request is submitted automatically. |
 | Request timeline | Check participant-only reads, identical 404s for foreign and missing requests, device label privacy, ordered same-second events, terminal cleanup and deletion. Open details with the keyboard. In a phone-sized Safety Center, end the correct one of two visits to the same link and check the other can still send. |

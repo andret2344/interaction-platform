@@ -14,7 +14,7 @@ import LoadState from '../components/LoadState.vue'
 const now = useClock(5)
 const guide = ref(false)
 const { data, failure, reload } = useResource<History>('/activity')
-const links = useResource<{ links: OpenLink[] }>('/links')
+const links = useResource<{ links: OpenLink[] }>('/links?view=current')
 const activeLinks = computed(() => links.data.value?.links.filter(l => l.state === 'active' && l.expiresAt > now.value))
 const devices = computed(() => member.value?.devices.filter(d => d.expiresAt > now.value) ?? [])
 const active = computed(() => data.value?.interactions.filter(isLive) ?? [])

@@ -5,19 +5,22 @@ import { api, ApiError, useTask, useClock } from '../api'
 import { count, date, t } from '../localization'
 import { selectable, validScope, type Kind, type OpenLink } from '../models'
 import { member, notify, safety } from '../state'
-import { useResource } from '../resources'
+import { usePages } from '../resources'
 import Modal from '../components/Modal.vue'
 import PermissionPicker from '../components/PermissionPicker.vue'
 import CopyValue from '../components/CopyValue.vue'
 import ScopeSummary from '../components/ScopeSummary.vue'
 import DeviceGuide from '../components/DeviceGuide.vue'
 import GuestHistory from '../components/GuestHistory.vue'
+import HistoryPaging from '../components/HistoryPaging.vue'
 import LinkPermissions from '../components/LinkPermissions.vue'
 import ExpiryField from '../components/ExpiryField.vue'
 import LoadState from '../components/LoadState.vue'
 
 const now = useClock(5)
-const { data, failure, reload } = useResource<{ links: OpenLink[], safetyRevision: number }>('/links')
+const filter = ref<'current' | 'all'>('current')
+const { data, failure, reload, heading, page, move } =
+  usePages<{ links: OpenLink[], safetyRevision: number }>(() => '/links?view=' + filter.value)
 const { busy, error, run } = useTask()
 const devices = computed(() => member.value?.devices.filter(d => d.expiresAt > now.value) ?? [])
 const device = (id: string) => member.value?.devices.find(d => d.id === id)
@@ -33,7 +36,6 @@ const form = ref(fresh())
 const allowed = computed(() => selectable(device(form.value.deviceId)?.permissions ?? [], !!member.value?.rewardsEnabled))
 watch(() => form.value.deviceId, () => { form.value.permissions = [] })
 watch(allowed, kinds => { form.value.permissions = form.value.permissions.filter(k => kinds.includes(k)) })
-const filter = ref<'current' | 'all'>('current')
 const current = (link: OpenLink) => link.expiresAt > now.value && !['revoked', 'expired'].includes(link.state) && (link.state !== 'used' || link.activeGuests)
 const links = computed(() => data.value?.links.filter(link => filter.value === 'all' || current(link)) ?? [])
 const editing = computed(() => dialog.value === 'permissions'
@@ -116,9 +118,13 @@ function viewVisits(link: OpenLink) {
         {{ member.linksSuspended ? t('Enable links', 'Włącz linki') : t('Suspend all links', 'Wstrzymaj wszystkie linki') }}
       </button>
     </div>
+    <h2 v-if="filter === 'all'" ref="heading" class="link-history" tabindex="-1">
+      {{ t('Link history', 'Historia linków') }}<template v-if="page > 1"> · {{ t('Page', 'Strona') }} {{ page }}</template>
+    </h2>
     <LoadState :loaded="!!data" :failure="failure" @retry="reload" />
     <p v-if="error && !dialog" class="error" role="alert">{{ error }}</p>
-    <section v-if="data && !links.length" class="panel empty hero-empty">
+    <p v-if="data && !links.length && page > 1" class="panel empty">{{ t('No older links remain.', 'Nie ma już starszych linków.') }}</p>
+    <section v-else-if="data && !links.length" class="panel empty hero-empty">
       <span class="tile-icon"><Link2 /></span>
       <h2>{{ t('No links here yet', 'Brak linków') }}</h2>
       <p>{{ devices.length ? t('Start with a short, single-use link. Every request still needs your approval on the desktop.', 'Zacznij od krótkiego linku jednorazowego. Każda prośba nadal wymaga potwierdzenia na komputerze.') :
@@ -145,7 +151,10 @@ function viewVisits(link: OpenLink) {
         </div>
         <p class="small">{{ link.singleUse ? t('Single use', 'Jednorazowy') : count(link.maxRequests, 'request') + ' / min · ' + link.maxConcurrent + ' ' + t('at once', 'jednocześnie') }}</p>
         <footer class="split">
-          <button class="text-button" :disabled="busy" @click="viewVisits(link)"><UsersRound />{{ link.activeGuests }}/{{ count(link.maxGuests, 'guest') }}<Eye /></button>
+          <button class="text-button" :disabled="busy" :aria-describedby="'link-' + link.id"
+            :title="t('Guest history', 'Historia gości')" @click="viewVisits(link)">
+            <UsersRound />{{ link.activeGuests }}/{{ count(link.maxGuests, 'guest') }}<Eye />
+          </button>
           <div v-if="current(link)" class="actions">
             <button v-if="link.state !== 'used'" class="compact outline" :disabled="busy" @click="update(link)">
               {{ link.state === 'disabled' ? t('Enable', 'Włącz') : t('Disable', 'Wyłącz') }}
@@ -155,6 +164,7 @@ function viewVisits(link: OpenLink) {
         </footer>
       </article>
     </div>
+    <HistoryPaging :page="page" :next="data?.next" @move="move" />
     <Modal v-if="dialog === 'guide'" :title="t('Connect a desktop', 'Połącz komputer')" @close="close"><DeviceGuide /></Modal>
     <Modal v-if="dialog === 'new'" wide :title="t('Create Open Link', 'Utwórz otwarty link')" @close="close">
       <form class="form-stack" @submit.prevent="create">
@@ -207,3 +217,7 @@ function viewVisits(link: OpenLink) {
     <LinkPermissions v-if="editing" :key="editing.id" :link="editing" @close="close" @changed="close(); reload()" />
   </template>
 </template>
+
+<style scoped>
+.link-history { margin:0 0 16px; scroll-margin-top:100px }
+</style>
