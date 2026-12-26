@@ -623,3 +623,11 @@ Previous checkpoint `b214114`.
 * Ran the new backend cases against the prior handler, observed 422 on the new operation, then implemented it. On a separate MySQL schema and Redis database, `composer test` passed 58 tests and 5,685 assertions. `composer analyse`, OpenAPI regeneration (57 operations, 81 schemas), asset, link and diff checks passed. Tested foreign actors, stale tabs, disabled links, simultaneous guests, invalid identifiers, late decisions and cancellation during execution.
 * `npm run build` and 23 Vitest cases passed. The mobile PIN guest test passed with Chromium and axe including the new dialog. The live `./scripts/verify-tray` passed on Linux in 36.6 seconds with one withdrawn invitation, preservation of a different draft and the same visit, network loss and tray Stop. No synthetic interaction remained in the live test database.
 * Next verify the hosted Windows run, harden the browser heartbeat timeout and check visit-level history with multiple guests.
+
+## 73 · Isolate the Windows PowerShell module path
+
+Previous checkpoint `c88c59b`.
+
+* Hosted platform run 51955097198 passed all six jobs. In the companion Windows run 51955097078 the second invocation failed at the combined file read and digest line, before the receiver started. The same setup passed the first check in Windows PowerShell. The second launch is via PowerShell 7 and Node.
+* Let Windows PowerShell build its own module path instead of inheriting the PowerShell 7 path through Node. Kept SHA-256 verification mandatory, separated the two reads with literal paths and allowlisted diagnostics by error category. The offline preflight still rejects a non-hosted profile. Tested digest acceptance and rejection with a disposable file under a path containing spaces and brackets. PowerShell parsing, type checking, actionlint and diff checks passed.
+* Next inspect the hosted job for confirmation. Continue the browser connection and guest history work.

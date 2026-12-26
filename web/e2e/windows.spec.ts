@@ -10,8 +10,11 @@ import { api, assertRevoked, button, createLink, guestToken, id, openGuest, orig
 function installReceiver() {
   const script = resolve('../packaging/windows/verify-install.ps1')
   const annotations = test.info().annotations
+  // The service launcher runs in PowerShell 7. A Node child otherwise passes its
+  // module search path to Windows PowerShell 5.1, including incompatible cmdlets.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toLowerCase() !== 'psmodulepath'))
   const runner = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', script, '-Live'], {
-    stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
+    env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
   })
   const steps: string[] = []
   const report = (description: string) => annotations.push({ type: 'receiver', description })
@@ -25,7 +28,8 @@ function installReceiver() {
   const lines = createInterface({ input: runner.stdout })
   lines.on('line', line => {
     if (/^verified [a-z-]+$/.test(line)) steps.push(line.slice('verified '.length))
-    if (/^failed (guest-delivery|verify-install)\.ps1:\d+$/.test(line)) report(line)
+    if (/^failed (guest-delivery|verify-install)\.ps1:\d+$/.test(line) ||
+        /^category-[a-z]+$/.test(line)) report(line)
   })
   let ended = false
   const exit = new Promise<number | null>(resolve => {
@@ -35,7 +39,7 @@ function installReceiver() {
   runner.stdin.on('error', () => { ended = true })
   return {
     async step(name: string, ...inputs: string[]) {
-      report(name)
+      report('waiting-' + name)
       if (inputs.length) runner.stdin.write(inputs.join('\n') + '\n')
       await expect.poll(() => ended || steps.length > 0, {
         timeout: 35_000, message: 'Waiting for installed receiver at ' + name,

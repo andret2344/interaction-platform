@@ -3,8 +3,9 @@ param([switch] $Live)
 $ErrorActionPreference = 'Stop'
 trap {
     if ($Live) {
-        # The preflight can fail before setup has started. Forward only a line number.
+        # Only the source location and the standard PowerShell category may leave the harness.
         [Console]::Out.WriteLine("failed verify-install.ps1:$($_.InvocationInfo.ScriptLineNumber)")
+        [Console]::Out.WriteLine("category-$($_.CategoryInfo.Category.ToString().ToLowerInvariant())")
         [Console]::Out.Flush()
     }
     break
@@ -19,7 +20,9 @@ if ($Live -and ($env:IP_WINDOWS_TRAY -ne '1' -or $env:IP_TEST_ORIGIN -cne 'http:
 $targets = @(Get-ChildItem (Join-Path $PSScriptRoot '..\..\artifacts') -Filter '*-setup.exe')
 if ($targets.Count -ne 1) { throw 'Expected one installer.' }
 $setup = $targets[0].FullName
-if ((Get-FileHash $setup -Algorithm SHA256).Hash -ne ((Get-Content "$setup.sha256") -split ' ')[0]) {
+$expected = ((Get-Content -LiteralPath "$setup.sha256" -Raw) -split ' ')[0]
+$actual = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash
+if ($expected -notmatch '^[0-9a-f]{64}$' -or $actual -ne $expected) {
     throw 'Installer checksum mismatch.'
 }
 $folder = Join-Path $env:RUNNER_TEMP ('interaction-smoke-' + [guid]::NewGuid().ToString('N'))
