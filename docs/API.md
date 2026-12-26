@@ -60,6 +60,12 @@ Wrong current passwords return 403. Reusing the current password or submitting a
 
 Links last 60 seconds to 30 days, capped by device validity. A visit ends no later than 30 minutes after exchange. Reusable links allow 1–30 visitors, 1–20 requests per minute and 1–3 concurrent requests. For one use all limits equal one. Owners may have up to 50 current links. `GET /links` returns up to 200 rows with current links first. Visits list at most 100 records. A guest sees at most 15 of their own requests. The server permits three outstanding invitations per recipient across all sources.
 
+### Withdraw individual link permissions
+
+The owner may send `PATCH /links/{id}` with `{"removePermissions":["reaction"]}` for an unused single-use link or a reusable link. The list must contain distinct, exact catalog identifiers. Do not mix it with activation or a safety revision. This operation also works on disabled links and leaves them disabled. Adding access requires a new link.
+
+The server subtracts the list from the current stored permissions while holding the owner lock. An already absent type has no effect. Removing a pool choice also removes `random` when fewer than two choices qualify. Any change advances the safety revision, ends dependent requests and returns the updated link. A nonempty scope preserves the URL, visits and unrelated requests. If concurrent changes leave no choices the server revokes the link and closes its visits. Revoked, expired and consumed links return 410.
+
 ## Interaction catalog and results
 
 Use the [catalog](../contracts/catalog.v1.json) for exact field lengths, number ranges, selectable values, localized descriptions and examples. Unknown configurations are denied. A `complete` decision requires `result` even when empty. No other decision accepts that field.

@@ -1378,7 +1378,7 @@
           "Open Links"
         ],
         "operationId": "switchLink",
-        "summary": "Enable or disable a link and end disabled visits",
+        "summary": "Enable, disable or permanently narrow an Open Link",
         "security": [
           {
             "member": []
@@ -6252,6 +6252,19 @@
             "required": [
               "enabled",
               "safetyRevision"
+            ]
+          },
+          {
+            "description": "Permanently remove types from the current scope. An empty remaining scope revokes the link.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "removePermissions": {
+                "$ref": "#/components/schemas/GrantedScope"
+              }
+            },
+            "required": [
+              "removePermissions"
             ]
           }
         ]

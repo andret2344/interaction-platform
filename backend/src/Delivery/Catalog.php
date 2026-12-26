@@ -15,10 +15,16 @@ final class Catalog
         $this->modules = $definition['interactions'];
     }
 
+    public function kinds(Input $input, string $key, bool $allowEmpty = false): array
+    {
+        $permissions = $input->strings($key, $allowEmpty ? 0 : 1, count($this->modules), 32);
+        Fault::require($permissions === $input->data[$key] && !array_diff($permissions, array_keys($this->modules)), 'invalid_permissions');
+        return $permissions;
+    }
+
     public function permissions(Input $input, bool $allowEmpty = false): array
     {
-        $permissions = $input->strings('permissions', $allowEmpty ? 0 : 1, count($this->modules), 32);
-        Fault::require(!array_diff($permissions, array_keys($this->modules)), 'invalid_permissions');
+        $permissions = $this->kinds($input, 'permissions', $allowEmpty);
         if (in_array('random', $permissions, true)) {
             $pool = $this->modules['random']['fields']['pool']['options'];
             Fault::require(count(array_intersect($pool, $permissions)) >= 2, 'random_pool_required');
@@ -49,7 +55,7 @@ final class Catalog
             Fault::require($config['answer'] < count($config['options']), field: 'answer');
         }
         if ($kind === 'random') {
-            Fault::require(!array_diff($config['pool'], $fields['pool']['options']), field: 'pool');
+            Fault::require($config['pool'] === $data->data['pool'] && !array_diff($config['pool'], $fields['pool']['options']), field: 'pool');
         }
         return compact('kind', 'config', 'duration');
     }

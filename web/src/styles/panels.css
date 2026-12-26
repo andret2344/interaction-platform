@@ -67,6 +67,9 @@ html[data-theme=dark] :is(.mi-click,.mi-quiz,.mi-typing,.mi-choice) { background
 .link-card { display:flex; flex-direction:column; align-items:stretch; gap:15px }
 .link-card header h2 { font-size:18px }
 .link-card header .inline { gap:13px }
+.link-scope { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; justify-content:space-between }
+.link-scope .chips { flex:1 1 190px }
+.link-scope button { padding-inline:0 }
 .link-card footer { padding-top:16px; border-top:1px solid var(--line); margin-top:auto; flex-wrap:wrap }
 .link-card footer button { font-size:13px; gap:6px }
 .link-card footer svg { width:17px }

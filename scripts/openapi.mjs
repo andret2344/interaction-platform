@@ -210,6 +210,8 @@ component('Respond', record({ accept: flag }))
 component('EnableLink', one(
   record({ enabled: { const: false } }),
   record({ enabled: { const: true }, safetyRevision: int() }),
+  { description: 'Permanently remove types from the current scope. An empty remaining scope revokes the link.',
+    ...record({ removePermissions: scope }) },
 ))
 
 const securitySchemes = {
@@ -297,7 +299,7 @@ route('Groups', 'DELETE', '/groups/{id}', 'deleteGroup', 'Delete a private group
 route('Groups', 'POST', '/groups/{id}/requests', 'sendGroup', 'Submit one request per friend atomically', member, 'SendGroup', 'GroupReceipt', 201)
 route('Open Links', 'GET', '/links', 'listLinks', 'List current and previous links without secrets', member, null, 'OpenLinks')
 route('Open Links', 'POST', '/links', 'createLink', 'Create a scoped capability and reveal its URL once', member, 'NewOpenLink', 'OpenLinkIssued', 201)
-route('Open Links', 'PATCH', '/links/{id}', 'switchLink', 'Enable or disable a link and end disabled visits', member, 'EnableLink', 'OpenLink')
+route('Open Links', 'PATCH', '/links/{id}', 'switchLink', 'Enable, disable or permanently narrow an Open Link', member, 'EnableLink', 'OpenLink')
 route('Open Links', 'DELETE', '/links/{id}', 'revokeLink', 'Permanently revoke the capability and end visits', member, 'Empty', 'OpenLink')
 route('Open Links', 'GET', '/links/{id}/visits', 'visits', 'Review anonymous access history', member, null, 'Visits')
 route('Open Links', 'DELETE', '/guest-sessions/{id}', 'endVisit', 'End one guest session', member, 'Empty', 'IdReceipt')

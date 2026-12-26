@@ -48,6 +48,11 @@ export function example(kind: Kind, locale: Locale, allowed = kinds): Interactio
 export function validScope(permissions: Kind[]) {
   return !permissions.includes('random') || poolOptions.filter(k => permissions.includes(k)).length >= 2
 }
+export function permitsDraft(draft: Interaction, allowed: Kind[]) {
+  if (!allowed.includes(draft.kind)) return false
+  const pool = draft.config.pool
+  return draft.kind !== 'random' || (Array.isArray(pool) && pool.every(option => allowed.some(k => k === option)))
+}
 export function selectable(permissions: Kind[], rewards: boolean) {
   const result = kinds.filter(k => permissions.includes(k) && (k !== 'points' || rewards))
   return validScope(result) ? result : result.filter(k => k !== 'random')

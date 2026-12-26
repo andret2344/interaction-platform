@@ -89,6 +89,23 @@ final readonly class Lifecycle
         foreach ($runs as $run) $this->stopRun($run['id'], 'rewards_disabled');
     }
 
+    /** Caller holds the owner lock and supplies a subset of the live scope. Empty means revoke. */
+    public function narrowLink(string $owner, string $id, array $remaining): void
+    {
+        if (!$remaining) {
+            $this->db->execute('UPDATE open_links SET revoked_at = ?, enabled = 0 WHERE id = ? AND owner_id = ?', [time(), $id, $owner]);
+            $this->endLink($id, 'link_revoked');
+            $this->db->audit($owner, 'link_revoked', $id);
+            return;
+        }
+        $this->db->execute('UPDATE open_links SET permissions = ? WHERE id = ? AND owner_id = ?', [Json::encode($remaining), $id, $owner]);
+        // A surprise needs both its concrete type and the separate random permission.
+        $marks = implode(',', array_fill(0, count($remaining), '?'));
+        $this->stop("link_id = ? AND (kind NOT IN ($marks) OR (randomized = 1 AND ? = 0))",
+            [$id, ...$remaining, in_array('random', $remaining, true)], 'link_narrowed', false);
+        $this->db->audit($owner, 'link_narrowed', $id);
+    }
+
     public function endLink(string $linkId, string $reason): void
     {
         $this->db->execute('UPDATE guests SET revoked_at = ? WHERE link_id = ? AND revoked_at IS NULL', [time(), $linkId]);

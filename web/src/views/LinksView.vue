@@ -12,6 +12,7 @@ import CopyValue from '../components/CopyValue.vue'
 import ScopeSummary from '../components/ScopeSummary.vue'
 import DeviceGuide from '../components/DeviceGuide.vue'
 import GuestHistory from '../components/GuestHistory.vue'
+import LinkPermissions from '../components/LinkPermissions.vue'
 import ExpiryField from '../components/ExpiryField.vue'
 import LoadState from '../components/LoadState.vue'
 
@@ -20,7 +21,7 @@ const { data, failure, reload } = useResource<{ links: OpenLink[], safetyRevisio
 const { busy, error, run } = useTask()
 const devices = computed(() => member.value?.devices.filter(d => d.expiresAt > now.value) ?? [])
 const device = (id: string) => member.value?.devices.find(d => d.id === id)
-const dialog = ref<'new' | 'copy' | 'guide' | 'revoke' | 'visits' | ''>('')
+const dialog = ref<'new' | 'copy' | 'guide' | 'revoke' | 'visits' | 'permissions' | ''>('')
 const target = ref<OpenLink>()
 const url = ref('')
 const fresh = () => ({
@@ -35,6 +36,14 @@ watch(allowed, kinds => { form.value.permissions = form.value.permissions.filter
 const filter = ref<'current' | 'all'>('current')
 const current = (link: OpenLink) => link.expiresAt > now.value && !['revoked', 'expired'].includes(link.state) && (link.state !== 'used' || link.activeGuests)
 const links = computed(() => data.value?.links.filter(link => filter.value === 'all' || current(link)) ?? [])
+const editing = computed(() => dialog.value === 'permissions'
+  ? data.value?.links.find(link => link.id === target.value?.id && current(link) && link.state !== 'used') : undefined)
+watch(editing, (next, was) => {
+  if (was && !next && dialog.value === 'permissions') {
+    close()
+    notify(t('This link is no longer available for changes.', 'Tego linku nie można już zmienić.'))
+  }
+})
 const state = (link: OpenLink) => ({
   active: t('Active', 'Aktywny'), used: t('Used', 'Użyty'), expired: t('Expired', 'Wygasł'),
   disabled: t('Disabled', 'Wyłączony'), revoked: t('Revoked', 'Cofnięto'),
@@ -118,7 +127,7 @@ function viewVisits(link: OpenLink) {
     <div v-else class="card-grid">
       <article v-for="link in links" :key="link.id" class="panel link-card">
         <header class="split">
-          <div class="inline"><span class="tile-icon"><Link2 /></span><h2>{{ link.label }}</h2></div>
+          <div class="inline"><span class="tile-icon"><Link2 /></span><h2 :id="'link-' + link.id">{{ link.label }}</h2></div>
           <span class="badge" :class="{ ok: link.state === 'active' && !member.linksSuspended && !member.paused && current(link) }">
             {{ link.state === 'active' && current(link) && (member.linksSuspended || member.paused) ? t('Suspended', 'Wstrzymano') : state(link) }}
           </span>
@@ -128,7 +137,12 @@ function viewVisits(link: OpenLink) {
           <span><Clock />{{ date(link.expiresAt) }}</span>
           <span v-if="link.pinProtected"><KeyRound />PIN</span>
         </div>
-        <ScopeSummary :permissions="link.permissions" />
+        <div class="link-scope">
+          <ScopeSummary :permissions="link.permissions" />
+          <button v-if="current(link) && link.state !== 'used' && link.permissions.length > 1"
+            class="text-button compact" :disabled="busy" :aria-describedby="'link-' + link.id"
+            @click="target = link; dialog = 'permissions'">{{ t('Limit access', 'Ogranicz dostęp') }}</button>
+        </div>
         <p class="small">{{ link.singleUse ? t('Single use', 'Jednorazowy') : count(link.maxRequests, 'request') + ' / min · ' + link.maxConcurrent + ' ' + t('at once', 'jednocześnie') }}</p>
         <footer class="split">
           <button class="text-button" :disabled="busy" @click="viewVisits(link)"><UsersRound />{{ link.activeGuests }}/{{ count(link.maxGuests, 'guest') }}<Eye /></button>
@@ -190,5 +204,6 @@ function viewVisits(link: OpenLink) {
       </div>
     </Modal>
     <GuestHistory v-if="dialog === 'visits' && target" :key="target.id" :link="target" @close="close" @changed="reload" />
+    <LinkPermissions v-if="editing" :key="editing.id" :link="editing" @close="close" @changed="close(); reload()" />
   </template>
 </template>

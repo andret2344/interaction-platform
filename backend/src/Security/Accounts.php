@@ -245,13 +245,11 @@ final readonly class Accounts
                 if (!array_intersect($scope, $removed)) continue;
                 $remaining = $this->catalog->effective(array_diff($scope, $removed), $scope, true);
                 $id = $row['id'];
-                if ($remaining) {
-                    $this->db->execute("UPDATE $table SET permissions = ? WHERE id = ?", [Json::encode($remaining), $id]);
-                    $this->db->audit($owner, $links ? 'link_narrowed' : 'permission_narrowed', $id);
-                } elseif ($links) {
-                    $this->db->execute('UPDATE open_links SET revoked_at = ?, enabled = 0 WHERE id = ?', [$now, $id]);
-                    $this->life->endLink($id, 'link_revoked');
-                    $this->db->audit($owner, 'link_revoked', $id);
+                if ($links) {
+                    $this->life->narrowLink($owner, $id, $remaining);
+                } elseif ($remaining) {
+                    $this->db->execute('UPDATE permissions SET permissions = ? WHERE id = ?', [Json::encode($remaining), $id]);
+                    $this->db->audit($owner, 'permission_narrowed', $id);
                 } else {
                     $this->life->stop('grant_id = ?', [$id], 'permission_revoked');
                     $this->db->execute('DELETE FROM permissions WHERE id = ?', [$id]);

@@ -28,6 +28,93 @@ final class OpenLinksTest extends ApiCase
         return $this->send('POST', '/guest/access', $extra + ['token' => $token], status: 201)['token'];
     }
 
+    public function testRemovingOneLinkPermissionStopsOnlyDependentRequests(): void
+    {
+        $owner = $this->member();
+        $scope = ['message', 'reaction', 'random'];
+        $device = $this->enroll($owner, $scope);
+        $generation = $this->online($device);
+        [$id, $url] = $this->link($owner, $device, ['permissions' => $scope, 'maxConcurrent' => 3]);
+        [, $otherUrl] = $this->link($owner, $device, ['permissions' => $scope]);
+        $a = $this->join($url);
+        $b = $this->join($url);
+        $other = $this->join($otherUrl);
+        $reaction = fn () => $this->message(['kind' => 'reaction', 'config' => ['symbol' => 'heart'], 'duration' => 5]);
+        $running = $this->send('POST', '/requests', $reaction(), $a, 201)['id'];
+        $this->command($running, $device, $generation, 'accept');
+        $this->command($running, $device, $generation, 'start');
+        $surprise = $this->send('POST', '/requests', $this->message([
+            'kind' => 'random', 'config' => ['pool' => ['message', 'reaction']], 'duration' => 5,
+        ]), $b, 201)['id'];
+        $kept = $this->send('POST', '/requests', $this->message(), $b, 201)['id'];
+        $revision = $this->safetyVersion($owner['token']);
+        $remove = ['removePermissions' => ['reaction']];
+        $link = $this->send('PATCH', "/links/$id", $remove, $owner['token']);
+        self::assertSame(['message'], $link['permissions']);
+        self::assertSame(2, $link['activeGuests']);
+        self::assertSame('active', $link['state']);
+        self::assertSame($revision + 1, $this->safetyVersion($owner['token']));
+        $this->send('PATCH', "/links/$id", $remove, $owner['token']);
+        self::assertSame($revision + 1, $this->safetyVersion($owner['token']));
+        self::assertSame(1, $this->s->db->value("SELECT COUNT(*) FROM audit WHERE subject_id = ? AND event = 'link_narrowed'", [$id]));
+        foreach ([$a, $b, $this->join($url)] as $guest) {
+            self::assertSame(['message'], $this->send('GET', '/guest/session', [], $guest)['permissions']);
+            $this->send('POST', '/requests', $reaction(), $guest, 403);
+        }
+        self::assertSame($scope, $this->send('GET', '/guest/session', [], $other)['permissions']);
+        $snapshot = $this->s->state->snapshot($this->s->auth->identify($device['token']), $generation);
+        self::assertSame([$kept], array_column($snapshot['requests'], 'id'));
+        self::assertSame(['message'], array_column($snapshot['grants'], 'permissions', 'id')[$id]);
+        self::assertSame(2, $this->s->db->value(
+            "SELECT COUNT(*) FROM interactions WHERE id IN (?, ?) AND status = 'cancelled'
+                AND config IS NULL AND reason = 'link_narrowed'", [$running, $surprise]
+        ));
+        $this->command($running, $device, $generation, 'complete', [], 409);
+        $this->command($surprise, $device, $generation, 'accept', status: 409);
+        $this->command($kept, $device, $generation, 'accept');
+        $this->command($kept, $device, $generation, 'start');
+        $this->command($kept, $device, $generation, 'complete', []);
+        $this->send('POST', '/requests', $reaction(), $other, 201);
+    }
+
+    public function testPermissionCutsCannotAddAccessOrResumeAnOlderLink(): void
+    {
+        $owner = $this->member();
+        $foreign = $this->member();
+        $permissions = ['message', 'reaction', 'sound'];
+        $device = $this->enroll($owner, $permissions);
+        [$id, $url] = $this->link($owner, $device, compact('permissions'));
+        $path = "/links/$id";
+        $guest = $this->join($url);
+        $remove = ['removePermissions' => ['sound']];
+        $this->send('PATCH', $path, $remove, $foreign['token'], 404);
+        foreach ([$guest, $device['token']] as $token) $this->send('PATCH', $path, $remove, $token, 403);
+        foreach ([[], null, 'sound', [false], ['sound', 'sound'], ['unknown'], [' sound ']] as $invalid) {
+            $this->send('PATCH', $path, ['removePermissions' => $invalid], $owner['token'], 422);
+        }
+        foreach (['enabled' => true, 'permissions' => ['task'], 'safetyRevision' => 0] as $key => $value) {
+            $this->send('PATCH', $path, $remove + [$key => $value], $owner['token'], 422);
+        }
+        self::assertSame($permissions, $this->send('GET', '/guest/session', [], $guest)['permissions']);
+        $this->send('PATCH', $path, ['enabled' => false], $owner['token']);
+        $old = $this->safetyVersion($owner['token']);
+        $disabled = $this->send('PATCH', $path, $remove, $owner['token']);
+        self::assertSame('disabled', $disabled['state']);
+        $this->send('PATCH', $path, ['enabled' => true, 'safetyRevision' => $old], $owner['token'], 409);
+        $this->send('POST', '/guest/access', ['token' => $url], status: 403);
+        $this->send('PATCH', $path, ['enabled' => true, 'safetyRevision' => $old + 1], $owner['token']);
+        $next = $this->join($url);
+        // A second tab removes a different type based on its original view.
+        $link = $this->send('PATCH', $path, ['removePermissions' => ['message']], $owner['token']);
+        self::assertSame(['reaction'], $link['permissions']);
+        $last = $this->send('PATCH', $path, ['removePermissions' => ['reaction']], $owner['token']);
+        self::assertSame('revoked', $last['state']);
+        self::assertSame(0, $last['activeGuests']);
+        $this->send('GET', '/guest/session', [], $next, 410);
+        $this->send('POST', '/guest/access', ['token' => $url], status: 410);
+        $this->send('PATCH', $path, $remove, $owner['token'], 410);
+    }
+
     public function testLossOfRedisPreventsNewAdmissionButLeavesWithdrawalAndStopAvailable(): void
     {
         $owner = $this->member();

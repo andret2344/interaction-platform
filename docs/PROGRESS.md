@@ -613,3 +613,13 @@ Previous checkpoint `11b4c01`.
 * Hosted platform run 51954184089 passed all six jobs. In run 51954184061 the offline preview and full installation check passed, as did 51 Windows tests including live transport. The helper exited before the browser received confirmation of enrollment. No exception contents were printed.
 * Wait for confirmation that the installed app and its icon are ready before sending any synthetic input. Corrected the missing hide signal for the next step. A rejected preflight and an error in the helper can now identify a source line without exposing form values. PowerShell parsing and the local refusal check (status 1 with a safe location) passed, as did TypeScript and diff checks.
 * Next inspect the hosted handshake and complete the permission withdrawal checks.
+
+## 72 · Withdraw one permission without replacing the guest URL
+
+Previous checkpoint `b214114`.
+
+* Added **Limit access** to current links in both languages and a subtraction-only PATCH to the existing endpoint. The server serializes withdrawals with admission and decisions. It cancels dependent work, including Surprise when its pool becomes too small, clears configurations, keeps other invitations and visits, and revokes an empty grant. A stale form cannot add permissions. Desktop, guest and owner snapshots converge on the reduced scope.
+* The composer keeps drafts that are still authorized. If the selected type or a selected Surprise option is withdrawn it clears the selection and waits for an explicit choice. Picking a replacement automatically could have sent a different request under an already moving pointer.
+* Ran the new backend cases against the prior handler, observed 422 on the new operation, then implemented it. On a separate MySQL schema and Redis database, `composer test` passed 58 tests and 5,685 assertions. `composer analyse`, OpenAPI regeneration (57 operations, 81 schemas), asset, link and diff checks passed. Tested foreign actors, stale tabs, disabled links, simultaneous guests, invalid identifiers, late decisions and cancellation during execution.
+* `npm run build` and 23 Vitest cases passed. The mobile PIN guest test passed with Chromium and axe including the new dialog. The live `./scripts/verify-tray` passed on Linux in 36.6 seconds with one withdrawn invitation, preservation of a different draft and the same visit, network loss and tray Stop. No synthetic interaction remained in the live test database.
+* Next verify the hosted Windows run, harden the browser heartbeat timeout and check visit-level history with multiple guests.

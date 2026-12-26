@@ -132,12 +132,26 @@ test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore a
 
     const desktop = (await api(page, '/me')).devices[0]
     const extra = await api(page, '/links', {
-      deviceId: desktop.id, label: 'Break room', permissions: ['message'], singleUse: false,
+      deviceId: desktop.id, label: 'Break room', permissions: ['message', 'reaction'], singleUse: false,
       expiresIn: 600, maxGuests: 1, maxRequests: 6, maxConcurrent: 3,
     })
     const resumed = await openGuest(browser, extra.url)
     await expect(button(resumed, 'Send request')).toBeEnabled()
     const access = await guestToken(resumed)
+    const draft = id()
+    await resumed.getByLabel('Your message').fill(draft)
+    await api(resumed, '/requests', {
+      requestId: id(), kind: 'reaction', config: { symbol: 'heart' }, duration: 5,
+    }, 'POST', access)
+    await expect.poll(invitation).toBe(true)
+    await api(page, '/links/' + extra.link.id, { removePermissions: ['reaction'] }, 'PATCH')
+    await expect.poll(invitation, { message: 'Removing one permission closes the affected invitation' }).toBe(false)
+    await expect(button(resumed, 'Reaction')).toHaveCount(0)
+    await expect(resumed.getByLabel('Your message')).toHaveValue(draft)
+    await expect(resumed.getByText('Cancelled', { exact: true })).toHaveCount(1)
+    expect(await guestToken(resumed) === access).toBe(true)
+    expect(main()).toBe(false)
+    expect(tray()).toBe(true)
     const submit = () => api(resumed, '/requests', {
       requestId: id(), kind: 'message', config: { text: 'Coffee together?' }, duration: 90,
     }, 'POST', access)
@@ -151,7 +165,7 @@ test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore a
     expect(tray()).toBe(true)
     network.restore()
     await expect(button(resumed, 'Send request')).toBeEnabled({ timeout: 18000 })
-    await expect(resumed.getByText('Cancelled', { exact: true })).toBeVisible()
+    await expect(resumed.getByText('Cancelled', { exact: true })).toHaveCount(2)
     expect(invitation()).toBe(false)
     expect(main()).toBe(false)
     await submit()
@@ -168,7 +182,7 @@ test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore a
     expect((await api(page, '/me')).linksSuspended).toBe(true)
     await assertRevoked(resumed, access)
     await expect.poll(async () => (await api(page, '/activity')).interactions
-      .filter((entry: { status: string }) => entry.status === 'cancelled').length).toBe(5)
+      .filter((entry: { status: string }) => entry.status === 'cancelled').length).toBe(6)
     expect(main()).toBe(false)
     expect(tray()).toBe(true)
     await resumed.context().close()

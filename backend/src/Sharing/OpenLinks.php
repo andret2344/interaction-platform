@@ -61,7 +61,9 @@ final readonly class OpenLinks
 
     private function owned(Principal $actor, string $id): array
     {
-        return $this->db->one('SELECT * FROM open_links WHERE id = ? AND owner_id = ?', [$id, $actor->owner])
+        return $this->db->one(
+            'SELECT l.*, (SELECT COUNT(*) FROM guests g WHERE g.link_id = l.id AND g.revoked_at IS NULL AND g.expires_at > ?) active_guests
+             FROM open_links l WHERE l.id = ? AND l.owner_id = ?', [time(), $id, $actor->owner])
             ?? throw new Fault('not_found', 404);
     }
 
@@ -114,7 +116,19 @@ final readonly class OpenLinks
             $this->auth->current($actor);
             $link = $this->owned($actor, $id);
             Fault::require(!$link['revoked_at'], 'link_revoked', 410);
-            if ($settings) {
+            if ($settings === null) {
+                $this->life->advanceSafety($actor->owner);
+                $this->life->narrowLink($actor->owner, $id, []);
+            } elseif (array_key_exists('removePermissions', $settings->data)) {
+                $removed = $this->catalog->kinds($settings->only('removePermissions'), 'removePermissions');
+                Fault::require($link['expires_at'] > time() && !$link['used_at'], 'link_expired', 410);
+                // Subtract from the current grant. A delayed editor cannot restore an earlier permission.
+                $scope = Json::decode($link['permissions']);
+                $remaining = $this->catalog->effective(array_diff($scope, $removed), $scope, true);
+                if ($scope === $remaining) return $this->present($link);
+                $this->life->advanceSafety($actor->owner);
+                $this->life->narrowLink($actor->owner, $id, $remaining);
+            } else {
                 $enabled = $settings->flag('enabled');
                 $settings->only('enabled', ...($enabled ? ['safetyRevision'] : []));
                 $this->life->advanceSafety($actor->owner, $enabled ? $settings->integer('safetyRevision', 0, PHP_INT_MAX) : null);
@@ -124,13 +138,8 @@ final readonly class OpenLinks
                 if (!$enabled) {
                     $this->life->endLink($id, $event);
                 }
-            } else {
-                $this->life->advanceSafety($actor->owner);
-                $event = 'link_revoked';
-                $this->db->execute('UPDATE open_links SET revoked_at = ?, enabled = 0 WHERE id = ?', [time(), $id]);
-                $this->life->endLink($id, $event);
+                $this->db->audit($actor->owner, $event, $id);
             }
-            $this->db->audit($actor->owner, $event, $id);
             return $this->present($this->owned($actor, $id));
         });
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { example, icons, isLive, kinds, modules, newId, poolOptions, selectable, validScope, type RequestSummary } from './models'
+import { example, icons, isLive, kinds, modules, newId, permitsDraft, poolOptions, selectable, validScope, type RequestSummary } from './models'
 
 describe('catalog and client restrictions', () => {
   it('starts empty and intersects random and reward choices', () => {
@@ -10,6 +10,15 @@ describe('catalog and client restrictions', () => {
     expect(validScope(['message', 'random', 'reaction'])).toBe(true)
     expect(example('random', 'pl', ['message', 'reaction', 'random']).config.pool).toEqual(['reaction', 'message'])
     expect(example('random', 'en').config.pool).toEqual(poolOptions)
+  })
+
+  it('keeps only drafts whose entire selection is still permitted', () => {
+    const surprise = example('random', 'en', ['reaction', 'message', 'random'])
+    expect(permitsDraft(surprise, ['reaction', 'message', 'random', 'sound'])).toBe(true)
+    expect(permitsDraft(surprise, ['sound', 'message', 'random'])).toBe(false)
+    expect(permitsDraft(surprise, ['reaction', 'message'])).toBe(false)
+    expect(permitsDraft(example('reaction', 'pl'), ['message'])).toBe(false)
+    expect(permitsDraft(example('message', 'pl'), ['message'])).toBe(true)
   })
 
   it('offers typed defaults for both languages without mutating the shared definition', () => {
