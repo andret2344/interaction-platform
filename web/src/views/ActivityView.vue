@@ -13,6 +13,7 @@ const tabs = computed(() => ({
 }))
 const tab = ref<keyof typeof tabs.value>('all')
 const events = computed<Record<string,string>>(() => ({
+  service_restored: t('Service restored from backup. Access withdrawn.', 'Przywrócono kopię zapasową i cofnięto dostęp.'),
   reward_saved: t('Reward saved', 'Zapisano nagrodę'), reward_deleted: t('Reward deleted','Usunięto nagrodę'),
   reward_claimed: t('Reward claimed','Odebrano nagrodę'), manual_points: t('Points added','Dodano punkty'),
   flow_saved: t('Flow saved', 'Zapisano scenariusz'), flow_deleted: t('Flow deleted','Usunięto scenariusz'),

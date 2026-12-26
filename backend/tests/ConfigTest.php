@@ -61,6 +61,24 @@ final class ConfigTest extends TestCase
         self::assertFalse(Config::load()->production);
     }
 
+    public function testRestoreNeedsASeparateOfflineConfigurationAndDoesNotReadCacheCredentials(): void
+    {
+        file_put_contents($this->path.'/mysql-password', Secrets::id());
+        foreach (['prod', 'dev', 'test', 'restore'] as $mode) {
+            putenv('APP_ENV='.$mode);
+            try {
+                Config::load(offlineRestore: true);
+                self::fail('Restore accepted a normal environment or database');
+            } catch (\RuntimeException $error) {
+                self::assertSame($mode === 'restore' ? 'Invalid database name' :
+                    'Restore mode is reserved for offline recovery', $error->getMessage());
+            }
+        }
+        putenv('MYSQL_DATABASE=sample_restore');
+        $this->checkRefusal('Restore mode is reserved for offline recovery');
+        self::assertSame('', Config::load(offlineRestore: true)->redisUrl);
+    }
+
     private function checkRefusal(string $reason): void
     {
         try {

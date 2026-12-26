@@ -166,6 +166,21 @@ Repeat these steps in both languages, with a narrow viewport and a full-size win
 3. Open an account form. Verify that Stop remains reachable and receives no automatic focus. Check that an unsuccessful Stop is announced, remains visible on dismissal and can be retried. Live background changes must not interrupt typing or move focus.
 4. In a separate guest window, submit a wrong PIN. Check that focus returns to the field and the error explains what happened. Submit the real PIN with Enter. Check the guest heading, connection status, allowed types and expiry. When the request is pending, the **Cancel request** button should identify its request and state. Activate it with the keyboard. Check announcements for cancellation, revocation and expiry without continuous repetition.
 
+## Encrypted recovery rehearsal
+
+On Linux, use a regular user with Python 3.11+, PHP 8.4 with the service extensions, Oracle MySQL 8.4 (`mysqld`, `mysql`, `mysqldump`), Redis 7+ and `age` with `age-keygen`. Have the binaries on PATH, reserve about 1 GiB of temporary storage and allow loopback connections. The rehearsal accepts no existing database, credential or backup. Run from the checkout after installing backend dependencies, or point it at the verified service extraction.
+
+```sh
+./scripts/verify-restore
+./scripts/verify-restore --release "$release"
+```
+
+The [test harness](../scripts/verify-restore) creates two empty MySQL instances below a private directory in `/tmp`. The source listens only on loopback. The target accepts only a local socket. Each has a separate socket-only cache and generated credentials. The [fixture](../tests/restore.php) uses the service to create five accounts, access grants, a link with a PIN, a guest, an active message, a running flow and a balance. With writes stopped, a read-only account exports a transactional snapshot. A disposable age identity encrypts the archive. A truncated archive must fail verification before any SQL import.
+
+The test then deletes one account, blocks another member, changes a password and adds two points on the source. It uses file and position replication to bring the restored snapshot through those real transactions, checks the recovery point and disconnects replication. It exercises the [offline quarantine command](DEPLOYMENT.md#withdraw-access-on-an-isolated-copy), including wrong targets, dry runs, an injected transaction failure and restart. It verifies cancellation, content removal, password and block integrity, the balance, retired credentials and retained history. Temporary data, credentials and processes are removed on exit.
+
+This is a synthetic rehearsal with a reachable source. In a disaster, the full snapshot, protected binary logs and their trusted recovery coordinates must survive independently. The rehearsal does not test the operator's remote backup provider, key custody, outage duration or production recovery point.
+
 ## Check a packaged service on Debian
 
 The hosted `service` job builds the archive from its checkout, verifies the checksum and revision, checks for a production Composer installation, then runs the migration CLI, HTTP and WebSocket services from the extraction. It serves the extracted PWA through Vite preview and compares the served worker with the archived one before running the live browser suite. The separate Compose jobs exercise container builds and nginx. The Debian procedure below adds PHP-FPM, service credentials and separate database roles.

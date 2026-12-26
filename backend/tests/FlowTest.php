@@ -3,7 +3,8 @@ declare(strict_types=1);
 
 namespace Interaction\Tests;
 
-use Interaction\Support\{Json, Secrets};
+use Interaction\Maintenance\RestoreQuarantine;
+use Interaction\Support\{Fault, Input, Json, Secrets};
 
 final class FlowTest extends ApiCase
 {
@@ -71,6 +72,68 @@ final class FlowTest extends ApiCase
         foreach (['accept','start','complete'] as $action) {
             $this->command($id, $this->device, $this->generation, $action, $action === 'complete' ? $result : null);
         }
+    }
+
+    public function testRecoveryRetiresOldAccessAndScrubsWaitingWorkWithoutLosingTheLedger(): void
+    {
+        $owner = $this->receiver['id'];
+        $session = $this->receiver['token'];
+        $this->send('POST', '/rewards/points', ['requestId' => Secrets::id(), 'amount' => 3, 'label' => 'Walk'], $session, 201);
+        $flow = $this->save();
+        $run = $this->start($flow)['id'];
+        self::assertTrue($this->tick($run)['waiting']);
+        $url = $this->send('POST', '/links', [
+            'deviceId' => $this->device['id'], 'permissions' => ['message'], 'label' => 'Test',
+            'singleUse' => false, 'pin' => '3628', 'expiresIn' => 600,
+        ], $session, 201)['url'];
+        $access = ['token' => parse_url($url, PHP_URL_FRAGMENT), 'pin' => '3628'];
+        $guest = $this->send('POST', '/guest/access', $access, status: 201)['token'];
+        $request = $this->send('POST', '/requests', $this->message(), $guest, 201)['id'];
+        foreach (['accept', 'start'] as $action) $this->command($request, $this->device, $this->generation, $action);
+        $credentials = [$session, $this->device['token'], $guest];
+        $tickets = array_map(fn ($token) => $this->send('POST', '/socket/ticket', [], $token)['ticket'], $credentials);
+        $db = $this->s->db;
+        $recovery = new RestoreQuarantine($db);
+        self::assertGreaterThanOrEqual(2, $recovery->pending()['interactions']);
+        $version = $this->safetyVersion($session);
+        $recovery->withdraw($owner);
+        $recovery->withdraw($owner);
+        self::assertSame($version + 1, $this->s->life->safetyRevision($owner));
+        self::assertSame(1, $db->value("SELECT COUNT(*) FROM audit WHERE owner_id = ? AND event = 'service_restored'", [$owner]));
+        foreach ($credentials as $token) $this->send('POST', '/socket/ticket', [], $token, 401);
+        foreach ($tickets as $ticket) {
+            try {
+                $this->s->auth->redeem($ticket);
+                self::fail('A restored ticket became usable');
+            } catch (Fault $fault) {
+                self::assertContains($fault->error, ['unauthorized', 'link_revoked', 'bad_ticket']);
+            }
+        }
+        $this->send('POST', '/guest/access', $access, status: 404);
+        $this->s->runner->tick();
+        self::assertSame('cancelled', $this->read($run)['status']);
+        self::assertSame('service_restored', $this->read($run)['reason']);
+        self::assertNull($db->value("SELECT JSON_EXTRACT(definition, '$.graph') FROM flow_runs WHERE id = ?", [$run]));
+        self::assertSame(2, $db->value("SELECT COUNT(*) FROM interactions WHERE owner_id = ? AND status = 'cancelled'
+            AND config IS NULL AND reason = 'service_restored'", [$owner]));
+        self::assertSame(0, $db->value('SELECT COUNT(*) FROM permissions WHERE owner_id = ?', [$owner]));
+        self::assertNull($db->value('SELECT pin_hash FROM open_links WHERE owner_id = ?', [$owner]));
+        $old = $db->one('SELECT generation, live_until, expires_at, permissions FROM devices WHERE owner_id = ?', [$owner]);
+        self::assertNull($old['generation']);
+        self::assertSame(0, $old['live_until']);
+        self::assertLessThanOrEqual(time(), $old['expires_at']);
+        self::assertSame([], Json::decode($old['permissions']));
+
+        $login = $this->s->accounts->login(new Input([
+            'handle' => $this->receiver['handle'], 'password' => $this->receiver['password'],
+        ]), $this->ip);
+        $fresh = $this->send('GET', '/me', [], $login['token']);
+        self::assertTrue($fresh['paused']);
+        self::assertTrue($fresh['linksSuspended']);
+        self::assertFalse($fresh['rewardsEnabled']);
+        self::assertSame(3, $this->send('GET', '/rewards', [], $login['token'])['balance']);
+        self::assertSame('revoked', $this->send('GET', '/links', [], $login['token'])['links'][0]['state']);
+        self::assertSame('cancelled', $this->send('GET', "/activity/$request", [], $login['token'])['interaction']['status']);
     }
 
     public function testIsolationExplicitFlowOptInReplayAndLiveEditSnapshot(): void

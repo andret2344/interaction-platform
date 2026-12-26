@@ -62,6 +62,8 @@ export function reasonLabel(reason: string | null) {
     case 'reconnected': return t('The desktop reconnected. Interrupted requests stay closed.', 'Komputer połączył się ponownie. Przerwane prośby pozostają zamknięte.')
     case 'disconnected':
     case 'device_unavailable': return t('The desktop went offline.', 'Komputer utracił połączenie.')
+    case 'service_restored': return t('The service was restored from a backup. Interrupted requests stay closed.',
+      'Usługę przywrócono z kopii zapasowej. Przerwane prośby pozostaną zamknięte.')
     case 'deadline':
     case 'expired': return t('The time limit was reached.', 'Upłynął wyznaczony czas.')
     case 'permission_expired': return t('The permission expired.', 'Uprawnienie wygasło.')

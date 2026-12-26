@@ -13,7 +13,7 @@ if (!in_array(array_slice($argv, 1), [[], ['--apply'], ['--dry-run']], true)) {
 }
 $apply = ($argv[1] ?? '') === '--apply';
 try {
-    $db = new Database(Config::load());
+    $db = new Database(Config::load(offlineRestore: getenv('APP_ENV') === 'restore'));
     if (!$db->value("SELECT GET_LOCK(CONCAT('ip-prune-', DATABASE()), 0)")) {
         throw new RuntimeException('Cleanup already running');
     }

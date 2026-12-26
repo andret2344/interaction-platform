@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+"""Rehearse an encrypted backup and recovery on disposable MySQL instances."""
+import argparse
+from contextlib import contextmanager
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import socket
+import subprocess as sp
+import tempfile
+from time import monotonic, sleep
+
+
+ROOT = Path(__file__).resolve().parents[1]
+DATABASE = 'ip_drill_restore'
+ENV = {key: os.environ[key] for key in ('PATH', 'LD_LIBRARY_PATH', 'PHPRC', 'PHP_INI_SCAN_DIR') if key in os.environ}
+ENV['PATH'] += ':/usr/sbin'
+
+
+def check(condition, message):
+    if not condition:
+        raise SystemExit(message)
+
+
+def run(command, *, data=None, env=ENV, expect=0):
+    # Failures from SQL clients or service code may include values from the fixture.
+    result = sp.run(command, input=data, capture_output=True, env=env, timeout=90)
+    if result.returncode != expect:
+        code = re.search(rb'ERROR (\d{3,5})', result.stderr)
+        at = re.search(rb'Fixture stopped at [a-zA-Z]+[.]php:\d+', result.stderr)
+        detail = ' (SQL error ' + code[1].decode() + ')' if code else ''
+        if at:
+            detail += ' ' + at[0].decode()
+        raise SystemExit(f'{Path(command[0]).name} exited with {result.returncode}{detail}')
+    return result.stdout
+
+
+def free_port():
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        return sock.getsockname()[1]
+
+
+@contextmanager
+def worker(command, ready):
+    process = sp.Popen(command, env=ENV, stdin=sp.DEVNULL, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+    try:
+        deadline = monotonic() + 40
+        while not ready():
+            check(process.poll() is None and monotonic() < deadline, 'Private worker did not start: ' + command[0])
+            sleep(0.1)
+        yield
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=25)
+            except sp.TimeoutExpired:
+                process.kill()
+                process.wait()
+
+
+class Instance:
+    def __init__(self, base, number, release):
+        self.dir = base / str(number)
+        self.dir.mkdir()
+        self.release = release
+        self.server = self.dir / 'mysql.sock'
+        self.cache = self.dir / 'cache.sock'
+        self.port = free_port() if number == 1 else None
+        self.roles = {}
+        self.replica_secret = secrets.token_hex(16)
+        # All SQL literals below are generated in this process, never supplied by a caller.
+        commands = [f'CREATE DATABASE {DATABASE} CHARACTER SET utf8mb4;']
+        for role, privileges in [('root', ''), ('backup', 'SELECT'), ('app', 'SELECT,INSERT,UPDATE,DELETE'),
+                                 ('schema_user', 'SELECT,INSERT,UPDATE,DELETE,CREATE,ALTER,INDEX,REFERENCES')]:
+            folder = self.dir / role
+            folder.mkdir()
+            self.roles[role] = folder
+            password = secrets.token_hex(24)
+            verb = 'ALTER' if role == 'root' else 'CREATE'
+            commands.append(f"{verb} USER '{role}'@'localhost' IDENTIFIED BY '{password}';")
+            if privileges:
+                commands.append(f"GRANT {privileges} ON {DATABASE}.* TO '{role}'@'localhost';")
+            (folder / 'client.cnf').write_text(f'[client]\nprotocol=SOCKET\nsocket={self.server}\nuser={role}\npassword={password}\n')
+            (folder / 'mysql-password').write_text(password)
+            if role in ('app', 'schema_user') and self.port:
+                (folder / 'redis-url').write_text('unix://' + str(self.cache))
+        if self.port:
+            commands.extend([
+                f"CREATE USER 'drill_replica'@'127.0.0.1' IDENTIFIED BY '{self.replica_secret}';",
+                "GRANT REPLICATION SLAVE ON *.* TO 'drill_replica'@'127.0.0.1';",
+            ])
+        init = self.dir / 'init.sql'
+        init.write_text('\n'.join(commands) + '\n')
+        data = self.dir / 'data'
+        binary = Path(shutil.which('mysqld', path=ENV['PATH'])).resolve()
+        self.server_command = [str(binary), '--no-defaults', f'--basedir={binary.parent.parent}', f'--datadir={data}',
+                               f'--server-id={number}', f'--socket={self.server}', f'--pid-file={self.dir}/server.pid',
+                               f'--log-error={self.dir}/mysql.err', '--secure-file-priv=NULL', '--mysqlx=OFF',
+                               '--skip-name-resolve', '--auto-generate-certs=OFF', '--innodb-buffer-pool-size=64M',
+                               '--innodb-redo-log-capacity=32M', '--skip-replica-start']
+        run([*self.server_command, '--skip-networking', '--skip-log-bin', '--initialize-insecure', f'--init-file={init}'])
+        init.unlink()
+        if self.port:
+            self.server_command += ['--bind-address=127.0.0.1', f'--port={self.port}', '--log-bin=changes']
+        else:
+            self.server_command += ['--skip-networking', '--skip-log-bin', '--relay-log=updates', '--replica-parallel-workers=1']
+
+    def client(self, role='root', binary='mysql'):
+        return [binary, f'--defaults-file={self.roles[role]}/client.cnf', '--no-login-paths']
+
+    def sql(self, query):
+        return run([*self.client(), '--batch', '--skip-column-names', DATABASE], data=query.encode()).decode().strip()
+
+    def ready(self):
+        return self.server.exists() and sp.run([*self.client(), '--execute=SELECT 1'], env=ENV,
+                                              stdout=sp.DEVNULL, stderr=sp.DEVNULL, timeout=5).returncode == 0
+
+    @contextmanager
+    def start(self):
+        with worker(self.server_command, self.ready):
+            check(self.sql('SELECT @@socket') == str(self.server), 'Wrong MySQL instance')
+            with worker(['redis-server', '--port', '0', '--unixsocket', str(self.cache), '--unixsocketperm', '700',
+                         '--appendonly', 'no', '--save', '', '--dir', str(self.dir)], self.cache.exists):
+                yield self
+
+    def php(self, role, script, *args, data=None, expect=0, fixture=False):
+        mode = 'test' if self.port or fixture else 'restore'
+        if fixture:
+            (self.roles[role] / 'redis-url').write_text('unix://' + str(self.cache))
+            args = (str(self.release), script)
+        env = dict(ENV, APP_ENV=mode, APP_ORIGIN='https://restore.example.invalid', MYSQL_HOST='localhost',
+                   MYSQL_DATABASE=DATABASE, MYSQL_USER=role, CREDENTIALS_DIRECTORY=str(self.roles[role]),
+                   IP_SQL_SOCKET=str(self.server))
+        path = ROOT / 'tests/restore.php' if fixture else self.release / 'backend/bin' / script
+        return run(['php', '-d', f'pdo_mysql.default_socket={self.server}', '-d', 'display_errors=0', str(path),
+                    *args], env=env, data=data, expect=expect)
+
+    def position(self):
+        file, offset, *_ = self.sql('SHOW BINARY LOG STATUS').split('\t')
+        check(re.fullmatch(r'changes\.[0-9]+', file) and offset.isdigit(), 'Unexpected log position')
+        return file, int(offset)
+
+
+def replay(source, target, start):
+    # No writers during the snapshot or after the last synthetic change.
+    end = source.position()
+    check(start != end, 'No changes to replay')
+    target.sql(f"""CHANGE REPLICATION SOURCE TO SOURCE_HOST='127.0.0.1', SOURCE_PORT={source.port},
+        SOURCE_USER='drill_replica', SOURCE_PASSWORD='{source.replica_secret}', GET_SOURCE_PUBLIC_KEY=1,
+        SOURCE_LOG_FILE='{start[0]}', SOURCE_LOG_POS={start[1]}, SOURCE_CONNECT_RETRY=1;
+        START REPLICA;""")
+    waited = target.sql(f"SELECT SOURCE_POS_WAIT('{end[0]}', {end[1]}, 20)")
+    check(waited.isdigit(), 'Replica did not reach the recovery point')
+    target.sql('STOP REPLICA; RESET REPLICA ALL;')
+    check(source.position() == end, 'Source changed during recovery')
+    print('Replayed MySQL binary log through the final committed source position.')
+
+
+def copy_snapshot(tmp, source, target):
+    identity = tmp / 'identity'
+    recipients = tmp / 'recipients'
+    run(['age-keygen', '-o', str(identity)])
+    recipients.write_bytes(run(['age-keygen', '-y', str(identity)]))
+    start = source.position()
+    # Keep plaintext SQL in memory only. This harness owns a tiny synthetic dataset.
+    dump = run([*source.client('backup', 'mysqldump'), '--single-transaction', '--no-tablespaces',
+                '--skip-triggers', '--skip-add-drop-table', '--skip-add-locks', '--skip-disable-keys',
+                '--default-character-set=utf8mb4', '--set-gtid-purged=OFF', DATABASE])
+    check(source.position() == start, 'Writes during snapshot')
+    encrypted = tmp / 'snapshot.sql.age'
+    run(['age', '-R', str(recipients), '-o', str(encrypted)], data=dump)
+    restore = ['age', '-d', '-i', str(identity)]
+    run(restore, data=encrypted.read_bytes()[:-1], expect=1)
+    plaintext = run([*restore, str(encrypted)])
+    check(plaintext == dump, 'Archive round trip failed')
+    run([*target.client('schema_user'), DATABASE], data=plaintext)
+    check(target.sql('SELECT COUNT(*) FROM users') == '5', 'Incomplete recovery image')
+    print('Encrypted the consistent snapshot, rejected a truncated copy and restored all five synthetic accounts.')
+    return start
+
+
+def rehearse(tmp, release):
+    source = Instance(tmp, 1, release)
+    target = Instance(tmp, 2, release)
+    with source.start(), target.start():
+        print('Two private MySQL 8.4 instances and separate socket-only caches started.')
+        source.php('schema_user', 'migrate.php')
+        check(source.sql('SELECT COUNT(*) FROM users') == '0', 'Source must be empty')
+        fixture = source.php('app', 'seed', fixture=True)
+        start = copy_snapshot(tmp, source, target)
+        fixture = source.php('app', 'change', fixture=True, data=fixture)
+        replay(source, target, start)
+        check(target.sql('SELECT COUNT(*) FROM users') == '4', 'Missing post-snapshot deletion')
+        target.php('schema_user', 'migrate.php')
+        quarantine = 'quarantine-restore.php'
+        apply = '--apply-to=' + DATABASE
+        source.php('app', quarantine, apply, expect=2)
+        target.php('app', quarantine, '--apply-to=other_restore', expect=2)
+        dry = json.loads(target.php('app', quarantine, '--dry-run'))
+        check(not dry['applied'] and dry['remaining'] == dry['before'], 'Dry run disagreed')
+        check(dry['before'] == dict(users=4, sessions=3, permissions=1, connections=1, interactions=1,
+                                    flow_runs=1, devices=1, guests=1, open_links=2), 'Unexpected access before withdrawal')
+        # Fail the second owner's final audit write. Their entire transaction must roll back.
+        target.sql("""DELIMITER //
+            CREATE TRIGGER drill_failure BEFORE INSERT ON audit FOR EACH ROW
+            BEGIN
+              IF NEW.owner_id = (SELECT id FROM users ORDER BY id LIMIT 1 OFFSET 1) THEN
+                SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Synthetic interruption';
+              END IF;
+            END//
+            DELIMITER ;
+            """)
+        target.php('app', quarantine, apply, expect=1)
+        target.sql('DROP TRIGGER drill_failure')
+        check(target.sql("SELECT COUNT(*) FROM audit WHERE event = 'service_restored'") == '1', 'Unexpected commit count')
+        pending = json.loads(target.php('app', quarantine, '--dry-run'))['remaining']
+        check(pending['users'] == 3, 'Partial account change survived rollback')
+        print('Interrupted the second account. One completed transaction remained and the next was rolled back.')
+        result = json.loads(target.php('app', quarantine, apply))
+        check(result['applied'] and result['before'] == pending and not any(result['remaining'].values()),
+              'Quarantine incomplete')
+        again = json.loads(target.php('app', quarantine, apply))
+        check(not any(again['before'].values()), 'Quarantine was not idempotent')
+        check(target.sql("SELECT COUNT(*) FROM audit WHERE event = 'service_restored'") == '4', 'Duplicate recovery events')
+        target.php('app', 'prune.php', '--apply')
+        target.php('app', 'verify', data=fixture, fixture=True)
+        print('Rejected old access. Confirmed deletion, block, password change, balance and cancelled work after a second run.')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--release', type=Path, default=ROOT, help='verified service extraction or current checkout')
+    release = parser.parse_args().release.resolve()
+    check(os.geteuid() != 0, 'Run as an ordinary user.')
+    check((release / 'backend/vendor/autoload.php').is_file(), 'Install the PHP dependencies first.')
+    for tool in ('mysqld', 'mysql', 'mysqldump', 'age', 'age-keygen', 'redis-server', 'php'):
+        check(shutil.which(tool, path=ENV['PATH']), f'Missing {tool}')
+    check(b' 8.4.' in run(['mysqld', '--no-defaults', '--version']), 'Requires MySQL 8.4.')
+    os.umask(0o077)
+    with tempfile.TemporaryDirectory(prefix='ip-rehearse-', dir='/tmp') as tmp:
+        ENV.update(HOME=tmp, TMPDIR=tmp)
+        rehearse(Path(tmp), release)
+
+
+if __name__ == '__main__':
+    main()

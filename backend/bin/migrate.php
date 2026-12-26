@@ -7,7 +7,7 @@ use Interaction\Support\Database;
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-$db = new Database(Config::load());
+$db = new Database(Config::load(offlineRestore: getenv('APP_ENV') === 'restore'));
 if (!$db->value("SELECT GET_LOCK(CONCAT('ip-migrate-', DATABASE()), 15)")) {
     throw new RuntimeException('Another migration is running');
 }

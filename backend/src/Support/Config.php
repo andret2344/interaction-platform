@@ -15,7 +15,7 @@ final readonly class Config
         public bool $production,
     ) {}
 
-    public static function load(): self
+    public static function load(bool $offlineRestore = false): self
     {
         $env = static function (string $key, ?string $default = null): string {
             $value = getenv($key);
@@ -36,8 +36,12 @@ final readonly class Config
             }
             return $value;
         };
+        $environment = $env('APP_ENV', 'prod');
+        if (($environment === 'restore') !== $offlineRestore || ($offlineRestore && PHP_SAPI !== 'cli')) {
+            throw new \RuntimeException('Restore mode is reserved for offline recovery');
+        }
         $origin = $env('APP_ORIGIN');
-        $production = $env('APP_ENV', 'prod') !== 'dev' && $env('APP_ENV', 'prod') !== 'test';
+        $production = !in_array($environment, ['dev', 'test'], true);
         $secure = preg_match('~^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?$~D', $origin);
         $local = preg_match('~^http://(localhost|127\.0\.0\.1)(:[0-9]{1,5})?$~D', $origin);
         if (!$secure && ($production || !$local)) {
@@ -46,12 +50,12 @@ final readonly class Config
         $host = $env('MYSQL_HOST', '127.0.0.1');
         $port = $env('MYSQL_PORT', '3306');
         $name = $env('MYSQL_DATABASE');
-        if (!preg_match('/^[a-zA-Z0-9_]+$/D', $name)) {
+        if (!preg_match('/^[a-zA-Z0-9_]+$/D', $name) || ($offlineRestore && !str_ends_with($name, '_restore'))) {
             throw new \RuntimeException('Invalid database name');
         }
         return new self(
             $origin, "mysql:host=$host;port=$port;dbname=$name;charset=utf8mb4",
-            $env('MYSQL_USER'), $credential('mysql-password', 'MYSQL_PASSWORD'), $credential('redis-url', 'REDIS_URL'),
+            $env('MYSQL_USER'), $credential('mysql-password', 'MYSQL_PASSWORD'), $offlineRestore ? '' : $credential('redis-url', 'REDIS_URL'),
             $env('SOCKET_LISTEN', '127.0.0.1:8790'), $production
         );
     }
