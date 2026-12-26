@@ -7,6 +7,111 @@ use Interaction\Support\{Json, Secrets};
 
 final class HistoryTest extends ApiCase
 {
+    public function testHistoryRejectsNonMembersAndAmbiguousCursors(): void
+    {
+        $owner = $this->member();
+        $device = $this->enroll($owner);
+        foreach (['/activity/requests', '/activity/security'] as $path) {
+            $this->send('GET', $path, [], null, 401);
+            $this->send('GET', $path, [], $device['token'], 403);
+            foreach (['owner='.Secrets::id(), 'before[]=1', 'before=0.1', 'before=', 'before=1000000000000.1'] as $query) {
+                $this->send('GET', "$path?$query", [], $owner['token'], 422);
+            }
+        }
+        foreach (['filter=any', 'filter[]=guests', 'visit=123', 'visit[]=abc', 'filter=outgoing&visit='.Secrets::id(),
+            'before=100.1', 'before=100.'.Secrets::id().'%0A'] as $query) {
+            $this->send('GET', '/activity/requests?'.$query, [], $owner['token'], 422);
+        }
+        foreach (['filter=all', 'visit='.Secrets::id(), 'before=100.0', 'before=100.01', 'before=100.100000'] as $query) {
+            $this->send('GET', '/activity/security?'.$query, [], $owner['token'], 422);
+        }
+    }
+
+    public function testPagingAcrossBothDirectionsUsesTheCreationTimeAndIdOfTheLastVisibleRow(): void
+    {
+        $a = $this->member();
+        $b = $this->member();
+        $other = $this->member();
+        $first = $this->enroll($a);
+        $second = $this->enroll($b);
+        $insert = function (array $to, array $from, array $device, int $at): string {
+            $id = Secrets::id();
+            $this->s->db->execute("INSERT INTO interactions (id, owner_id, sender_id, device_id, generation, grant_id,
+                request_key, kind, randomized, duration, status, deadline, authorized_until, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'message', 0, 5, 'completed', ?, ?, ?, ?)",
+                [$id, $to['id'], $from['id'], $device['id'], Secrets::id(), Secrets::id(),
+                    Secrets::digest(Secrets::id()), $at + 15, $at + 60, $at, $at + 5]);
+            return $id;
+        };
+        $at = time() - 60;
+        $expected = [];
+        for ($i = 0; $i < 109; ++$i) {
+            $time = $at - intdiv($i, 63);
+            $id = $i % 2 ? $insert($a, $b, $first, $time) : $insert($b, $a, $second, $time);
+            $expected[] = ['id' => $id, 'createdAt' => $time, 'direction' => $i % 2 ? 'incoming' : 'outgoing'];
+        }
+        $insert($b, $other, $second, $at);
+        usort($expected, static fn ($x, $y) => $y['createdAt'] <=> $x['createdAt'] ?: strcmp($y['id'], $x['id']));
+        $path = '/activity/requests';
+        $page = $this->send('GET', $path, [], $a['token']);
+        self::assertSame($expected[24]['createdAt'].'.'.$expected[24]['id'], $page['next']);
+        $new = $insert($a, $b, $first, $at + 10);
+        $this->s->db->execute('UPDATE interactions SET updated_at = ? WHERE id = ?', [time(), $expected[56]['id']]);
+        $seen = [];
+        for ($i = 0; $i < 5; ++$i) {
+            if ($i) $page = $this->send('GET', $path.'?before='.$page['next'], [], $a['token']);
+            foreach ($page['entries'] as $row) {
+                self::assertSame($b['handle'], $row['peer']);
+                $seen[] = array_intersect_key($row, $expected[0]);
+            }
+        }
+        self::assertSame($expected, $seen);
+        self::assertNull($page['next']);
+        self::assertSame($new, $this->send('GET', $path, [], $a['token'])['entries'][0]['id']);
+        foreach (['incoming', 'outgoing'] as $direction) {
+            $entries = $this->send('GET', "$path?filter=$direction", [], $a['token'])['entries'];
+            self::assertCount(25, $entries);
+            self::assertSame([$direction], array_unique(array_column($entries, 'direction')));
+        }
+        self::assertSame([], $this->send('GET', "$path?filter=guests", [], $a['token'])['entries']);
+    }
+
+    public function testSecurityTiesAreScopedToOneAccountEvenAsNewRecordsArrive(): void
+    {
+        $a = $this->member();
+        $b = $this->member();
+        $insert = function (string $owner, int $time): string {
+            $id = Secrets::id();
+            $this->s->db->execute("INSERT INTO audit (owner_id, event, subject_id, context, occurred_at)
+                VALUES (?, 'session_revoked', ?, JSON_OBJECT(), ?)", [$owner, $id, $time]);
+            return $id;
+        };
+        $at = time() + 10;
+        $ids = [];
+        foreach ([$at => 64, $at - 1 => 42] as $second => $amount) {
+            for ($n = 0; $n < $amount; ++$n) {
+                $insert($b['id'], $second);
+                $ids[] = $insert($a['id'], $second);
+            }
+        }
+        $path = '/activity/security';
+        $page = $this->send('GET', $path, [], $a['token']);
+        self::assertSame($at.'.25', $page['next']);
+        array_splice($ids, 64, 0, [$insert($a['id'], $at)]);
+        $latest = $insert($a['id'], $at + 1);
+        $seen = [];
+        for ($i = 0; $i < 5; ++$i) {
+            if ($i) $page = $this->send('GET', $path.'?before='.$page['next'], [], $a['token']);
+            foreach ($page['entries'] as $row) {
+                self::assertArrayNotHasKey('id', $row);
+                if ($row['event'] === 'session_revoked') $seen[] = $row['subjectId'];
+            }
+        }
+        self::assertNull($page['next']);
+        self::assertSame($ids, $seen);
+        self::assertSame($latest, $this->send('GET', $path, [], $a['token'])['entries'][0]['subjectId']);
+    }
+
     public function testOnlyParticipantsCanReadTheOrderedRequestTimeline(): void
     {
         $owner = $this->member();
@@ -73,7 +178,13 @@ final class HistoryTest extends ApiCase
         $id = $this->send('POST', '/requests', $this->message(), $first['token'], 201)['id'];
         $otherId = $this->send('POST', '/requests', $this->message(), $second['token'], 201)['id'];
         $path = "/activity/$id";
-        foreach ([$first, $second] as $visit) $this->send('GET', $path, [], $visit['token'], 403);
+        $scoped = '/activity/requests?filter=guests&visit='.$first['sessionId'];
+        foreach ([$first, $second] as $visit) {
+            foreach ([$path, $scoped, '/activity/security'] as $url) $this->send('GET', $url, [], $visit['token'], 403);
+        }
+        self::assertSame([$id], array_column($this->send('GET', $scoped, [], $owner['token'])['entries'], 'id'));
+        self::assertSame(['entries' => [], 'next' => null], $this->send('GET', $scoped, [], $other['token']));
+        self::assertCount(2, $this->send('GET', '/activity/requests?filter=guests', [], $owner['token'])['entries']);
         $this->send('GET', $path, [], $other['token'], 404);
         $detail = $this->send('GET', $path, [], $owner['token']);
         self::assertSame('Workshop', $detail['interaction']['peer']);
@@ -84,6 +195,7 @@ final class HistoryTest extends ApiCase
         $this->send('DELETE', '/guest-sessions/'.$detail['interaction']['guestId'], [], $owner['token']);
         $this->send('GET', '/guest/session', [], $first['token'], 410);
         $ended = $this->send('GET', $path, [], $owner['token']);
+        self::assertSame([$ended['interaction']], $this->send('GET', $scoped, [], $owner['token'])['entries']);
         self::assertSame(['requested', 'cancelled'], array_column($ended['timeline'], 'status'));
         self::assertSame('guest_removed', $ended['interaction']['reason']);
         self::assertNull($ended['visitExpiresAt']);

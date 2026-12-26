@@ -90,6 +90,11 @@ Random selection requires both `random` and every member of the requested pool. 
 
 ### Request timeline
 
+Members can read older retained records in pages of 25. Each response has `entries` and `next`. Pass the exact string from `next` as `before` on the same endpoint with unchanged filters. A null value means the end. The pages are live. Return to the first page to see newly created records. Deletion or retention cleanup can shorten the list.
+
+* `GET /activity/requests` orders requests by creation time and ID, newest first. `filter` accepts `all` (default), `incoming`, `outgoing` or `guests`. Incoming includes guests. Add `visit` with a full session ID to view one visit on your links, compatible with `all` or `guests`. Unknown and inaccessible visits each return an empty page. The ID cannot authorize a request.
+* `GET /activity/security` lists the current member's own audit events, newest second first, in insertion order within each second. Its cursor counts only this member's entries at the boundary timestamp.
+
 `GET /activity/{id}` is available to the receiving member and, for member requests, the sending member. An unrelated member gets 404. A device or guest receives 403. The response includes the same `interaction` summary seen in Activity, the requested `duration` in seconds and a `timeline` of up to four status changes. Each step has `status` and `occurredAt`. Keep the returned order even when several steps have the same timestamp.
 
 Only the recipient sees the current `deviceLabel` and, for a still active guest visit, `visitExpiresAt`. Otherwise these fields are null. To end that visit use `DELETE /guest-sessions/{id}` with the full `interaction.guestId`. The last six characters are a display aid only. Ending a visit cancels its requests and preserves other visits on the same link. No timeline response includes request settings, text, secrets or a device generation.

@@ -164,10 +164,15 @@ component('RequestHistory', record({
   visitExpiresAt: { ...nullable(time), description: 'Only present as a timestamp for a current guest visit on the receiving account.' },
   timeline: list(record({ status: summaryFields.status, occurredAt: time }), 4, 1),
 }))
-component('Activity', record({
-  interactions: list(activityEntry, 100),
-  audit: list(record({ event: str(), subjectId: nullable(id), occurredAt: time, context: { type: 'object', additionalProperties: { type: ['string', 'integer'] } } }), 100),
+const auditEntry = component('AuditEntry', record({
+  event: str(), subjectId: nullable(id), occurredAt: time,
+  context: { type: 'object', additionalProperties: { type: ['string', 'integer'] } },
 }))
+component('Activity', record({ interactions: list(activityEntry, 100), audit: list(auditEntry, 100) }))
+const requestCursor = pattern('^[1-9][0-9]{0,11}[.][a-f0-9]{32}$')
+const auditCursor = pattern('^[1-9][0-9]{0,11}[.][1-9][0-9]{0,4}$')
+component('RequestPage', record({ entries: list(activityEntry, 25), next: nullable(requestCursor) }))
+component('SecurityPage', record({ entries: list(auditEntry, 25), next: nullable(auditCursor) }))
 
 // Resolve the flow schema's internal reference against the OpenAPI document root.
 const definition = component('FlowDefinition', JSON.parse(JSON.stringify(graph).replaceAll('#/$defs/interaction', '#/components/schemas/Interaction')))
@@ -235,6 +240,13 @@ const parameters = {
     description: 'Browser tab consistency check. Send the sessionId displayed by this tab to prevent account substitution.' },
   before: { name: 'before', in: 'query', required: false, schema: cursor,
     description: 'Exclusive next cursor returned by the previous ledger page. Keep it a string.' },
+  filter: { name: 'filter', in: 'query', required: false, schema: { ...either('all', 'incoming', 'outgoing', 'guests'), default: 'all' } },
+  visit: { name: 'visit', in: 'query', required: false, schema: id,
+    description: 'Restrict results to one guest session on your links. Compatible with all or guests.' },
+  earlierRequest: { name: 'before', in: 'query', required: false, schema: requestCursor,
+    description: 'Pass next from the previous request page with the same filters.' },
+  earlierAudit: { name: 'before', in: 'query', required: false, schema: auditCursor,
+    description: 'Pass next from the previous security page.' },
 }
 const param = key => ({ $ref: '#/components/parameters/' + key })
 const body = schema => ({ 'application/json': { schema } })
@@ -259,6 +271,8 @@ function route(tag, method, path, operationId, summary, roles, input, output, st
   if (method !== 'GET') headers.push(param('client'))
   if (roles.includes('member')) headers.push(param('tab'))
   if (path === '/rewards/transactions') headers.push(param('before'))
+  if (path === '/activity/requests') headers.push(param('filter'), param('visit'), param('earlierRequest'))
+  if (path === '/activity/security') headers.push(param('earlierAudit'))
   const success = { description: status === 201 ? 'Created' : 'OK', content: body(ref(output)) }
   if (output === 'BrowserSessionIssued' || ['logout', 'deleteAccount', 'changePassword'].includes(operationId)) {
     success.headers = { 'Set-Cookie': { description: 'Set or clear ip_session for /api/v1.', schema: { type: 'string' } } }
@@ -337,6 +351,8 @@ route('Rewards', 'DELETE', '/rewards/{id}', 'deleteReward', 'Remove a definition
 route('Rewards', 'POST', '/rewards/{id}/claim', 'claim', 'Redeem points or claim a one-time achievement', member, 'Claim', 'Totals')
 route('Rewards', 'POST', '/rewards/points', 'addPoints', 'Record a personal positive award', member, 'AddPoints', 'Totals', 201)
 route('Interactions', 'GET', '/activity', 'activity', 'Read recent incoming and outgoing statuses and audit events', member, null, 'Activity')
+route('Interactions', 'GET', '/activity/requests', 'requestPage', 'Browse retained requests by creation time and participant role', member, null, 'RequestPage')
+route('Interactions', 'GET', '/activity/security', 'securityPage', 'Browse the signed-in member’s security events', member, null, 'SecurityPage')
 route('Interactions', 'GET', '/activity/{id}', 'requestHistory', 'Read the ordered request timeline as its recipient or sending member', member, null, 'RequestHistory')
 route('Service', 'POST', '/socket/ticket', 'ticket', 'Issue a fifteen-second, one-use socket ticket', all, 'Empty', 'Ticket')
 

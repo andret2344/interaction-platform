@@ -58,6 +58,15 @@ try {
         }
         measure($member, 'Member with 5,000 interactions and 20,000 transitions');
         measure($desktop, 'Device with 5,000 interactions and 20,000 transitions');
+        $db->execute("INSERT INTO audit (owner_id, event, subject_id, context, occurred_at)
+            SELECT owner_id, 'session_revoked', id, JSON_OBJECT(), created_at FROM interactions WHERE owner_id = ?",
+            [$actor->owner]);
+        $before = $now - 4500 * 60;
+        $requests = new Input(['before' => $before.'.'.str_repeat('0', 32)]);
+        $security = new Input(['before' => $before.'.1']);
+        measure(fn () => $s->history->requests($actor, new Input([])), 'First page of 5,000 requests');
+        measure(fn () => $s->history->requests($actor, $requests), 'Requests after 4,500 entries');
+        measure(fn () => $s->history->security($actor, $security), 'Audit after 4,500 entries');
         // Reuse the synthetic rows as distinct visits and expired links, still inside the rollback.
         $db->execute("INSERT INTO open_links (id, owner_id, device_id, label, digest, permissions,
                 single_use, max_requests, max_concurrent, max_guests, created_at, expires_at)

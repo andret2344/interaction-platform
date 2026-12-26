@@ -134,6 +134,8 @@ final class HttpContractTest extends ApiCase
         $this->send('DELETE', $path, [], $a);
 
         $this->send('GET', '/activity', [], $s);
+        $this->send('GET', '/activity/requests', [], $s);
+        $this->send('GET', '/activity/security', [], $s);
         $this->send('POST', '/safety', ['action'=>'emergency_stop'], $a);
         $this->send('DELETE', "/permissions/$grant", [], $a);
         $this->send('DELETE', "/connections/$connection", [], $s);

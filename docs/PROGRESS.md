@@ -659,3 +659,13 @@ Previous checkpoint `44073e4`.
 
 * The first clean `python3 scripts/package-service.py` run and the hosted Compose build both found TS2307 in the new privacy test. Only the complete checkout contained its helper under `web/e2e`. Moved that unit test beside the helper and added a Vitest pattern outside Playwright's discovery rules. The production input list stays unchanged.
 * `npm test` passed 41 tests. Vue type checking and Playwright discovery passed. Prepared a separate loopback TLS fixture from the existing Debian Go 1.24 test data. Next rebuild from Git, verify the extracted bundle over TLS and check both hosted workflows.
+
+## 77 · Browse retained request and security history
+
+Previous checkpoint `a3f2887` on `develop/interaction-platform`.
+
+* Platform run 51988000540 passed all six jobs, including the clean Compose build, Firefox and WebKit. Both jobs of Windows run 51987844357 for `44073e4` passed.
+* Built the service from clean Git inputs with `python3 scripts/package-service.py` and verified the digest, revision and extraction (1,732 entries). Exercised this archive behind loopback nginx and PHP-FPM, using a local TLS test certificate, isolated MySQL 8.4 roles and a restricted Redis 8 ACL. Three runs of `scripts/verify-debian` covered 51 passing .NET tests including both live transports, the Linux tray and Chromium scenario (27.6 s), two guest scenarios and offline PWA checks. The host, HSTS, cookie and WebSocket origin checks passed. This was an isolated Debian rehearsal. No external deployment or systemd startup test.
+* Added member-only request and security pages with directional and per-visit filters. The current safety summary remains active-first. History orders on immutable fields and excludes content and global event numbers. Migration 008 adds the account and timestamp index. Recovery after MySQL commits DDL now checks each column's sort direction.
+* Applied migrations twice, then ran `composer test` (63 tests, 6,514 assertions), `composer analyse` (no errors), `node scripts/openapi.mjs` (60 operations, 86 schemas), `scripts/check-docs` and `git diff --check`. Negative and traversal cases cover cross-account readers, guests, devices, bad parameters, time ties, new writes and older pages. The rollback-only `php backend/tests/benchmark.php` measured 30 local service samples per case. Among 5,000 requests the first page took 0.96 ms median, 1.63 ms p95. After 4,500 entries the request page took 0.92 / 1.31 ms and audit took 0.33 / 0.52 ms. These timings exclude network and rendering.
+* Next connect the two endpoints to Activity and individual guest visits, then verify mobile, keyboard navigation and stale reads. Windows 10 and 11, accessibility review and production recovery checks remain open.

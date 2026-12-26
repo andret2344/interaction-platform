@@ -2655,6 +2655,86 @@
         }
       }
     },
+    "/activity/requests": {
+      "get": {
+        "tags": [
+          "Interactions"
+        ],
+        "operationId": "requestPage",
+        "summary": "Browse retained requests by creation time and participant role",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tab"
+          },
+          {
+            "$ref": "#/components/parameters/filter"
+          },
+          {
+            "$ref": "#/components/parameters/visit"
+          },
+          {
+            "$ref": "#/components/parameters/earlierRequest"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/activity/security": {
+      "get": {
+        "tags": [
+          "Interactions"
+        ],
+        "operationId": "securityPage",
+        "summary": "Browse the signed-in member’s security events",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tab"
+          },
+          {
+            "$ref": "#/components/parameters/earlierAudit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/activity/{id}": {
       "get": {
         "tags": [
@@ -2806,6 +2886,50 @@
           "pattern": "^[1-9][0-9]{0,18}$"
         },
         "description": "Exclusive next cursor returned by the previous ledger page. Keep it a string."
+      },
+      "filter": {
+        "name": "filter",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "all",
+            "incoming",
+            "outgoing",
+            "guests"
+          ],
+          "default": "all"
+        }
+      },
+      "visit": {
+        "name": "visit",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "$ref": "#/components/schemas/Id"
+        },
+        "description": "Restrict results to one guest session on your links. Compatible with all or guests."
+      },
+      "earlierRequest": {
+        "name": "before",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,11}[.][a-f0-9]{32}$"
+        },
+        "description": "Pass next from the previous request page with the same filters."
+      },
+      "earlierAudit": {
+        "name": "before",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,11}[.][1-9][0-9]{0,4}$"
+        },
+        "description": "Pass next from the previous security page."
       }
     },
     "responses": {
@@ -5122,6 +5246,44 @@
           "timeline"
         ]
       },
+      "AuditEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "event": {
+            "type": "string",
+            "minLength": 1
+          },
+          "subjectId": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "occurredAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "context": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            }
+          }
+        },
+        "required": [
+          "event",
+          "subjectId",
+          "occurredAt",
+          "context"
+        ]
+      },
       "Activity": {
         "type": "object",
         "additionalProperties": false,
@@ -5137,42 +5299,7 @@
           "audit": {
             "type": "array",
             "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "event": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "subjectId": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/Id"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "occurredAt": {
-                  "$ref": "#/components/schemas/Timestamp"
-                },
-                "context": {
-                  "type": "object",
-                  "additionalProperties": {
-                    "type": [
-                      "string",
-                      "integer"
-                    ]
-                  }
-                }
-              },
-              "required": [
-                "event",
-                "subjectId",
-                "occurredAt",
-                "context"
-              ]
+              "$ref": "#/components/schemas/AuditEntry"
             },
             "minItems": 0,
             "maxItems": 100
@@ -5181,6 +5308,64 @@
         "required": [
           "interactions",
           "audit"
+        ]
+      },
+      "RequestPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityEntry"
+            },
+            "minItems": 0,
+            "maxItems": 25
+          },
+          "next": {
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,11}[.][a-f0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "entries",
+          "next"
+        ]
+      },
+      "SecurityPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditEntry"
+            },
+            "minItems": 0,
+            "maxItems": 25
+          },
+          "next": {
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,11}[.][1-9][0-9]{0,4}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "entries",
+          "next"
         ]
       },
       "FlowDefinition": {

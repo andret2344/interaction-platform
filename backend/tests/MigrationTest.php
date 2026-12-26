@@ -20,6 +20,9 @@ final class MigrationTest extends ApiCase
         self::assertFalse(ExistingIndex::matches($db, 'CREATE INDEX owner_link_expiry ON open_links (owner_id, revoked_at)'));
         self::assertFalse(ExistingIndex::matches($db, 'CREATE INDEX owner_link_expiry ON guests (owner_id, revoked_at, expires_at)'));
         self::assertFalse(ExistingIndex::matches($db, 'CREATE INDEX digest ON guests (digest)'));
+        self::assertTrue(ExistingIndex::matches($db, 'CREATE INDEX audit_page ON audit (owner_id, occurred_at DESC, id)'));
+        self::assertFalse(ExistingIndex::matches($db, 'CREATE INDEX audit_page ON audit (owner_id, occurred_at, id)'));
+        self::assertFalse(ExistingIndex::matches($db, 'CREATE INDEX audit_page ON audit (owner_id, occurred_at DESC, id DESC)'));
         self::assertFalse(ExistingIndex::matches($db, 'CREATE UNIQUE INDEX owner_link_expiry ON open_links (owner_id, revoked_at, expires_at)'));
         self::assertFalse(ExistingIndex::matches($db, 'SELECT 1'));
     }
