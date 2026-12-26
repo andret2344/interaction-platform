@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { privateGuestRequest } from '../e2e/guestPrivacy'
+import { privateGuestRequest } from './guestPrivacy'
 
 const origin = 'http://127.0.0.1:5173'
 const allowed = (path: string) => privateGuestRequest(origin + path, origin)

@@ -652,3 +652,10 @@ Previous checkpoint `7a3859b` on `develop/interaction-platform`.
 * Reproduced the missing route with two new negative and live tests. The focused run then passed 5 tests and 979 assertions. Full `composer test` passed 60 tests and 5,971 assertions. PHPStan, Vue type checking, production build, 41 Vitest cases, link and diff checks passed.
 * The guest privacy test mistook a Vite hash containing a two-character prefix for a credential. Replaced that check with full credential detection, guest API path restrictions and monitoring throughout a visit. The same build then passed. Retested the mobile guest journey with Chromium, two visits and keyboard focus restoration (24.4 seconds). Reviewed the Polish dark theme on 360 and 1280 pixel viewports and moved mobile status and date below the sender to avoid narrow wrapping. No horizontal overflow or axe violations in the checked request dialog.
 * Next inspect CI on the development branch, make the older retained records reachable and verify recovery with the packaged service. Manual Windows 10 and 11 acceptance and independent reviews remain open.
+
+## 76 · Keep browser test imports out of the service build
+
+Previous checkpoint `44073e4`.
+
+* The first clean `python3 scripts/package-service.py` run and the hosted Compose build both found TS2307 in the new privacy test. Only the complete checkout contained its helper under `web/e2e`. Moved that unit test beside the helper and added a Vitest pattern outside Playwright's discovery rules. The production input list stays unchanged.
+* `npm test` passed 41 tests. Vue type checking and Playwright discovery passed. Prepared a separate loopback TLS fixture from the existing Debian Go 1.24 test data. Next rebuild from Git, verify the extracted bundle over TLS and check both hosted workflows.
