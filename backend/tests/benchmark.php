@@ -76,6 +76,15 @@ try {
             SELECT id, id, digest, created_at, expires_at FROM open_links WHERE owner_id = ?', [$actor->owner]);
         measure($member, 'Member with archived requests and 5,000 expired guest links');
         measure($desktop, 'Device with archived requests and 5,000 expired guest links');
+        $current = new Input(['view' => 'current']);
+        $older = new Input(['view' => 'all'] + $requests->data);
+        measure(fn () => $s->links->list($actor, $current), 'Current links with 5,000 archived');
+        measure(fn () => $s->links->list($actor, $older), 'Links after 4,500 entries');
+        $link = $db->value('SELECT id FROM open_links WHERE owner_id = ? ORDER BY created_at LIMIT 1', [$actor->owner]);
+        $db->execute('UPDATE guests g JOIN open_links l ON l.id = g.link_id SET g.link_id = ? WHERE l.owner_id = ?',
+            [$link, $actor->owner]);
+        measure(fn () => $s->links->visits($actor, $link, $current), 'Current visits with 5,000 ended');
+        measure(fn () => $s->links->visits($actor, $link, $older), 'Visits after 4,500 entries');
         throw new RollBackSample();
     });
 } catch (RollBackSample) {

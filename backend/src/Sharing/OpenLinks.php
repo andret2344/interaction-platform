@@ -5,10 +5,17 @@ namespace Interaction\Sharing;
 
 use Interaction\Delivery\{Catalog, Lifecycle};
 use Interaction\Security\{Auth, Limiter, Principal};
-use Interaction\Support\{Database, Fault, Input, Json, Secrets};
+use Interaction\Support\{CreationPage, Database, Fault, Input, Json, Secrets};
 
 final readonly class OpenLinks
 {
+    // Member reads require neither credential digests nor PIN hashes.
+    private const MEMBER_LINK = 'SELECT l.id, l.device_id, l.label, l.permissions, l.single_use,
+        l.pin_hash IS NOT NULL pin_protected, l.enabled, l.used_at, l.revoked_at, l.created_at, l.expires_at,
+        l.max_requests, l.max_concurrent, l.max_guests,
+        (SELECT COUNT(*) FROM guests g WHERE g.link_id = l.id AND g.revoked_at IS NULL AND g.expires_at > ?) active_guests
+        FROM open_links l WHERE l.owner_id = ?';
+
     public function __construct(
         private Database $db,
         private Auth $auth,
@@ -30,40 +37,81 @@ final readonly class OpenLinks
         return [
             'id' => $row['id'], 'deviceId' => $row['device_id'], 'label' => $row['label'],
             'permissions' => Json::decode($row['permissions']), 'singleUse' => (bool) $row['single_use'],
-            'pinProtected' => $row['pin_hash'] !== null, 'state' => $state,
+            'pinProtected' => (bool) $row['pin_protected'], 'state' => $state,
             'createdAt' => $row['created_at'], 'expiresAt' => $row['expires_at'],
             'maxRequests' => $row['max_requests'], 'maxConcurrent' => $row['max_concurrent'],
             'maxGuests' => $row['max_guests'], 'activeGuests' => $row['active_guests'] ?? 0,
         ];
     }
 
-    public function list(Principal $actor): array
+    /** @return 'current'|'all'|null */
+    private static function view(Input $query): ?string
     {
-        $revision = $this->life->safetyRevision($actor->owner);
-        $rows = $this->db->all(
-            'SELECT l.*, (SELECT COUNT(*) FROM guests g WHERE g.link_id = l.id AND g.revoked_at IS NULL AND g.expires_at > ?) active_guests
-             FROM open_links l WHERE owner_id = ? ORDER BY (l.revoked_at IS NULL AND l.expires_at > ? AND (l.used_at IS NULL OR active_guests > 0)) DESC, created_at DESC, id LIMIT 200',
-            [time(), $actor->owner, time()]
-        );
-        return ['safetyRevision' => $revision, 'links' => array_map($this->present(...), $rows)];
+        if (!$query->data) return null; // Preserve the original v1 summary for existing clients.
+        if (($query->data['view'] ?? null) === 'all') {
+            $query->only('view', 'before');
+            return 'all';
+        }
+        $query->only('view')->enum('view', ['current']);
+        return 'current';
     }
 
-    public function visits(Principal $actor, string $id): array
+    public function list(Principal $actor, Input $query): array
     {
+        $view = self::view($query);
+        $revision = $this->life->safetyRevision($actor->owner);
+        $now = time();
+        [$before, $values] = CreationPage::boundary($query);
+        $limit = CreationPage::SIZE + 1;
+        // Current links include disabled links and used links with a remaining visit.
+        [$suffix, $params] = match ($view) {
+            'all' => [$before." ORDER BY created_at DESC, id DESC LIMIT $limit", $values],
+            'current' => [' AND l.revoked_at IS NULL AND l.expires_at > ?
+                HAVING l.used_at IS NULL OR active_guests > 0 ORDER BY created_at DESC, id LIMIT 50', [$now]],
+            null => [' ORDER BY (l.revoked_at IS NULL AND l.expires_at > ? AND (l.used_at IS NULL OR active_guests > 0)) DESC,
+                created_at DESC, id LIMIT 200', [$now]],
+        };
+        $rows = $this->db->all(self::MEMBER_LINK.$suffix, [$now, $actor->owner, ...$params]);
+        $page = $view === 'all' ? ['next' => CreationPage::finish($rows)] : [];
+        return ['safetyRevision' => $revision, 'links' => array_map($this->present(...), $rows)] + $page;
+    }
+
+    public function visits(Principal $actor, string $id, Input $query): array
+    {
+        $view = self::view($query);
         $this->owned($actor, $id);
-        $visits = $this->db->all(
-            'SELECT g.id, g.created_at createdAt, g.expires_at expiresAt, g.revoked_at revokedAt,
+        $now = time();
+        [$before, $values] = CreationPage::boundary($query);
+        $limit = CreationPage::SIZE + 1;
+        $current = 'SELECT id, created_at, 1 active FROM guests WHERE link_id = ? AND revoked_at IS NULL AND expires_at > ?';
+        // Pin every live visit on every page, even if it is older than the last ended visit.
+        // Use one database snapshot so a concurrent withdrawal cannot duplicate or drop a visit.
+        [$selection, $params] = match ($view) {
+            'current' => [$current, [$id, $now]],
+            'all' => ["$current UNION ALL (SELECT id, created_at, 0 active FROM guests WHERE link_id = ?
+                AND (revoked_at IS NOT NULL OR expires_at <= ?)$before ORDER BY created_at DESC, id DESC LIMIT $limit)",
+                [$id, $now, $id, $now, ...$values]],
+            null => ['SELECT id, created_at, (revoked_at IS NULL AND expires_at > ?) active FROM guests
+                WHERE link_id = ? ORDER BY active DESC, created_at DESC, id LIMIT 100', [$now, $id]],
+        };
+        $order = $view === null ? 'ASC' : 'DESC';
+        $rows = $this->db->all(
+            "SELECT g.id, g.created_at, g.expires_at, g.revoked_at, page.active,
              (SELECT COUNT(*) FROM interactions i WHERE i.guest_id = g.id) requestCount
-             FROM guests g WHERE g.link_id = ? ORDER BY (g.revoked_at IS NULL AND g.expires_at > ?) DESC, g.created_at DESC, g.id LIMIT 100', [$id, time()]
+             FROM ($selection) page JOIN guests g ON g.id = page.id
+             ORDER BY page.active DESC, page.created_at DESC, page.id $order", $params
         );
-        return ['visits' => $visits];
+        $pinned = count(array_filter(array_column($rows, 'active')));
+        $page = $view === 'all' ? ['next' => CreationPage::finish($rows, $pinned)] : [];
+        return ['visits' => array_map(static fn ($row) => [
+            'id' => $row['id'], 'createdAt' => $row['created_at'], 'expiresAt' => $row['expires_at'],
+            'revokedAt' => $row['revoked_at'], 'requestCount' => $row['requestCount'],
+        ], $rows)] + $page;
     }
 
     private function owned(Principal $actor, string $id): array
     {
-        return $this->db->one(
-            'SELECT l.*, (SELECT COUNT(*) FROM guests g WHERE g.link_id = l.id AND g.revoked_at IS NULL AND g.expires_at > ?) active_guests
-             FROM open_links l WHERE l.id = ? AND l.owner_id = ?', [time(), $id, $actor->owner])
+        return $this->db->one(self::MEMBER_LINK.' AND l.id = ?', [time(), $actor->owner, $id])
             ?? throw new Fault('not_found', 404);
     }
 

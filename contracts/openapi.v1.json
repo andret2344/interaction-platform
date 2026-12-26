@@ -1297,6 +1297,7 @@
         ],
         "operationId": "listLinks",
         "summary": "List current and previous links without secrets",
+        "description": "Default summary includes up to 200 rows with current links first. Current includes disabled links and used links with a live visit. All orders by creation time and ID, newest first, and returns next or null.",
         "security": [
           {
             "member": []
@@ -1305,6 +1306,12 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/tab"
+          },
+          {
+            "$ref": "#/components/parameters/linkView"
+          },
+          {
+            "$ref": "#/components/parameters/earlierLink"
           }
         ],
         "responses": {
@@ -1483,6 +1490,7 @@
         ],
         "operationId": "visits",
         "summary": "Review anonymous access history",
+        "description": "Default summary lists up to 100 visits. Current lists only open sessions. All pins every open session above each page of 25 ended visits ordered by creation time and ID, newest first. Only ended visits advance next.",
         "security": [
           {
             "member": []
@@ -1494,6 +1502,12 @@
           },
           {
             "$ref": "#/components/parameters/tab"
+          },
+          {
+            "$ref": "#/components/parameters/linkView"
+          },
+          {
+            "$ref": "#/components/parameters/earlierLink"
           }
         ],
         "responses": {
@@ -2911,6 +2925,29 @@
         },
         "description": "Restrict results to one guest session on your links. Compatible with all or guests."
       },
+      "linkView": {
+        "name": "view",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "current",
+            "all"
+          ]
+        },
+        "description": "Omit for the original summary. Use current for live management or all for pages of 25 retained entries."
+      },
+      "earlierLink": {
+        "name": "before",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,11}[.][a-f0-9]{32}$"
+        },
+        "description": "Only with view=all. Pass next from the previous page on this resource."
+      },
       "earlierRequest": {
         "name": "before",
         "in": "query",
@@ -4000,6 +4037,17 @@
           "safetyRevision": {
             "type": "integer",
             "minimum": 0
+          },
+          "next": {
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,11}[.][a-f0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -4051,6 +4099,17 @@
             },
             "minItems": 0,
             "maxItems": 100
+          },
+          "next": {
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,11}[.][a-f0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [

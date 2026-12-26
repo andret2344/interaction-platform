@@ -58,7 +58,16 @@ Wrong current passwords return 403. Reusing the current password or submitting a
 8. The desktop validates authority, configuration, local policy and deadlines. It presents an invitation. Only after an explicit local decision may it submit `accept` then `start` to `POST /requests/{id}/decision`. Both commands require the exact current `generation`. The device waits for the server to confirm execution. On completion include the permitted `result` object. A local `decline` rejects a pending request and `cancel` dismisses an active one.
 9. `POST /requests/{id}/cancel` accepts `{}` from an authorized sender, recipient, scoped guest or device. `DELETE /guest/session` ends the caller's visit. The owner can inspect `GET /links/{id}/visits`, end one visit with `DELETE /guest-sessions/{id}`, disable the link with `PATCH /links/{id}` and `{"enabled":false}` or revoke it permanently with `DELETE /links/{id}`. All terminated visits require fresh authorization. To enable one link again send `{"enabled":true,"safetyRevision":4}` with the actual revision shown by `GET /links`.
 
-Links last 60 seconds to 30 days, capped by device validity. A visit ends no later than 30 minutes after exchange. Reusable links allow 1–30 visitors, 1–20 requests per minute and 1–3 concurrent requests. For one use all limits equal one. Owners may have up to 50 current links. `GET /links` returns up to 200 rows with current links first. Visits list at most 100 records. A guest sees at most 15 of their own requests. The server permits three outstanding invitations per recipient across all sources.
+Links last 60 seconds to 30 days, capped by device validity. A visit ends no later than 30 minutes after exchange. Reusable links allow 1–30 visitors, 1–20 requests per minute and 1–3 concurrent requests. For one use all limits equal one. Owners may have up to 50 current links. A guest sees at most 15 of their own requests. The server permits three outstanding invitations per recipient across all sources.
+
+### Owner access history
+
+| Member query | No query string | `?view=current` | `?view=all` |
+| --- | --- | --- | --- |
+| `GET /links` | At most 200, current first | All current links, including disabled ones and used links with a live visit | Up to 25 retained links ordered by creation time and ID, newest first |
+| `GET /links/{id}/visits` | At most 100, current first | Only open sessions on this link | All open sessions first, followed by up to 25 ended visits ordered by creation time and ID, newest first |
+
+Only `view=all` adds a `next` cursor. Append `&before=` and its exact value to the same query. A null cursor marks the end. Live sessions stay at the top of **every** visit page and do not advance the cursor. A session that ends during browsing moves into the ended list at its original creation time. Return to the first page for a fresh view. Cursors grant no access and never extend retention. Removing a desktop also removes its links and visits.
 
 ### Withdraw individual link permissions
 

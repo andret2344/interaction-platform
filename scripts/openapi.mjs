@@ -95,6 +95,7 @@ component('EditGrant', record({
 }, ['allowFlows']))
 component('TimedReceipt', record({ id, expiresAt: time }))
 
+const creationCursor = pattern('^[1-9][0-9]{0,11}[.][a-f0-9]{32}$')
 const guests = int(1, 30), requests = int(1, 20), parallel = int(1, 3)
 const link = component('OpenLink', record({
   id, label, deviceId: id, permissions: scope, singleUse: flag, pinProtected: flag,
@@ -112,10 +113,10 @@ component('NewOpenLink', {
 component('OpenLinkIssued', record({
   link, url: { type: 'string', format: 'uri', description: 'This is the only copy of the complete URL. Keep its fragment private.' },
 }))
-component('OpenLinks', record({ links: list(link, 200), safetyRevision: int() }))
+component('OpenLinks', record({ links: list(link, 200), safetyRevision: int(), next: nullable(creationCursor) }, ['next']))
 component('Visits', record({ visits: list(record({
   id, createdAt: time, expiresAt: time, revokedAt: nullable(time), requestCount: int(),
-}), 100) }))
+}), 100), next: nullable(creationCursor) }, ['next']))
 component('Exchange', record({ token: token('l'), pin }, ['pin']))
 component('GuestIssued', record({ token: token('g'), sessionId: id, expiresAt: time }))
 
@@ -169,9 +170,8 @@ const auditEntry = component('AuditEntry', record({
   context: { type: 'object', additionalProperties: { type: ['string', 'integer'] } },
 }))
 component('Activity', record({ interactions: list(activityEntry, 100), audit: list(auditEntry, 100) }))
-const requestCursor = pattern('^[1-9][0-9]{0,11}[.][a-f0-9]{32}$')
 const auditCursor = pattern('^[1-9][0-9]{0,11}[.][1-9][0-9]{0,4}$')
-component('RequestPage', record({ entries: list(activityEntry, 25), next: nullable(requestCursor) }))
+component('RequestPage', record({ entries: list(activityEntry, 25), next: nullable(creationCursor) }))
 component('SecurityPage', record({ entries: list(auditEntry, 25), next: nullable(auditCursor) }))
 
 // Resolve the flow schema's internal reference against the OpenAPI document root.
@@ -243,7 +243,11 @@ const parameters = {
   filter: { name: 'filter', in: 'query', required: false, schema: { ...either('all', 'incoming', 'outgoing', 'guests'), default: 'all' } },
   visit: { name: 'visit', in: 'query', required: false, schema: id,
     description: 'Restrict results to one guest session on your links. Compatible with all or guests.' },
-  earlierRequest: { name: 'before', in: 'query', required: false, schema: requestCursor,
+  linkView: { name: 'view', in: 'query', required: false, schema: either('current', 'all'),
+    description: 'Omit for the original summary. Use current for live management or all for pages of 25 retained entries.' },
+  earlierLink: { name: 'before', in: 'query', required: false, schema: creationCursor,
+    description: 'Only with view=all. Pass next from the previous page on this resource.' },
+  earlierRequest: { name: 'before', in: 'query', required: false, schema: creationCursor,
     description: 'Pass next from the previous request page with the same filters.' },
   earlierAudit: { name: 'before', in: 'query', required: false, schema: auditCursor,
     description: 'Pass next from the previous security page.' },
@@ -271,6 +275,7 @@ function route(tag, method, path, operationId, summary, roles, input, output, st
   if (method !== 'GET') headers.push(param('client'))
   if (roles.includes('member')) headers.push(param('tab'))
   if (path === '/rewards/transactions') headers.push(param('before'))
+  if (method === 'GET' && ['/links', '/links/{id}/visits'].includes(path)) headers.push(param('linkView'), param('earlierLink'))
   if (path === '/activity/requests') headers.push(param('filter'), param('visit'), param('earlierRequest'))
   if (path === '/activity/security') headers.push(param('earlierAudit'))
   const success = { description: status === 201 ? 'Created' : 'OK', content: body(ref(output)) }
@@ -320,11 +325,13 @@ route('Groups', 'POST', '/groups', 'createGroup', 'Create a private group of fri
 route('Groups', 'PUT', '/groups/{id}', 'editGroup', 'Replace the group name and membership', member, 'EditGroup', 'IdReceipt')
 route('Groups', 'DELETE', '/groups/{id}', 'deleteGroup', 'Delete a private group', member, 'Empty', 'IdReceipt')
 route('Groups', 'POST', '/groups/{id}/requests', 'sendGroup', 'Submit one request per friend atomically', member, 'SendGroup', 'GroupReceipt', 201)
-route('Open Links', 'GET', '/links', 'listLinks', 'List current and previous links without secrets', member, null, 'OpenLinks')
+route('Open Links', 'GET', '/links', 'listLinks', 'List current and previous links without secrets', member, null, 'OpenLinks', 200,
+  'Default summary includes up to 200 rows with current links first. Current includes disabled links and used links with a live visit. All orders by creation time and ID, newest first, and returns next or null.')
 route('Open Links', 'POST', '/links', 'createLink', 'Create a scoped capability and reveal its URL once', member, 'NewOpenLink', 'OpenLinkIssued', 201)
 route('Open Links', 'PATCH', '/links/{id}', 'switchLink', 'Enable, disable or permanently narrow an Open Link', member, 'EnableLink', 'OpenLink')
 route('Open Links', 'DELETE', '/links/{id}', 'revokeLink', 'Permanently revoke the capability and end visits', member, 'Empty', 'OpenLink')
-route('Open Links', 'GET', '/links/{id}/visits', 'visits', 'Review anonymous access history', member, null, 'Visits')
+route('Open Links', 'GET', '/links/{id}/visits', 'visits', 'Review anonymous access history', member, null, 'Visits', 200,
+  'Default summary lists up to 100 visits. Current lists only open sessions. All pins every open session above each page of 25 ended visits ordered by creation time and ID, newest first. Only ended visits advance next.')
 route('Open Links', 'DELETE', '/guest-sessions/{id}', 'endVisit', 'End one guest session', member, 'Empty', 'IdReceipt')
 route('Guests', 'POST', '/guest/access', 'exchange', 'Exchange the fragment token and optional PIN for guest access', '', 'Exchange', 'GuestIssued', 201)
 route('Guests', 'GET', '/guest/session', 'guestSession', 'Read effective capabilities and the current guest’s own history', guest, null, 'GuestPanel')

@@ -68,11 +68,13 @@ final readonly class Api
         $this->route('PUT', '/groups/{id}', 'member', fn ($a, $b, $id) => $s->groups->save($a, $b, $id));
         $this->route('DELETE', '/groups/{id}', 'member', fn ($a, $b, $id) => $s->groups->delete($a, $id));
         $this->route('POST', '/groups/{id}/requests', 'member', fn ($a, $b, $id) => $s->groups->send($a, $id, $b), 201);
-        $this->route('GET', '/links', 'member', fn ($a) => $s->links->list($a));
+        $this->route('GET', '/links', 'member', fn ($a, $b, $id, $ip, Request $r) =>
+            $s->links->list($a, new Input($r->query->all())));
         $this->route('POST', '/links', 'member', fn ($a, $b) => $s->links->create($a, $b), 201);
         $this->route('PATCH', '/links/{id}', 'member', fn ($a, $b, $id) => $s->links->change($a, $id, $b));
         $this->route('DELETE', '/links/{id}', 'member', fn ($a, $b, $id) => $s->links->change($a, $id, null));
-        $this->route('GET', '/links/{id}/visits', 'member', fn ($a, $b, $id) => $s->links->visits($a, $id));
+        $this->route('GET', '/links/{id}/visits', 'member', fn ($a, $b, $id, $ip, Request $r) =>
+            $s->links->visits($a, $id, new Input($r->query->all())));
         $this->route('DELETE', '/guest-sessions/{id}', 'member', fn ($a, $b, $id) => $s->links->endSession($a, $id));
         $this->route('POST', '/guest/access', '', fn ($a, $b, $id, $ip) => $s->links->exchange($b, $ip), 201);
         $this->route('GET', '/guest/session', 'guest', fn ($a) => $s->access->guestInfo($a) + ['requests' => $s->history->guest($a)]);

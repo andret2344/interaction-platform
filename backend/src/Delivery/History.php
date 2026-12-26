@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Interaction\Delivery;
 
 use Interaction\Security\Principal;
-use Interaction\Support\{Database, Fault, Input, Json};
+use Interaction\Support\{CreationPage, Database, Fault, Input, Json};
 
 final readonly class History
 {
@@ -15,7 +15,7 @@ final readonly class History
     private const PEOPLE = ' FROM interactions i JOIN users o ON i.owner_id = o.id
         LEFT JOIN users s ON i.sender_id = s.id LEFT JOIN open_links l ON l.id = i.link_id AND l.owner_id = i.owner_id';
     private const AUDIT = 'SELECT event, subject_id subjectId, occurred_at occurredAt, context FROM audit WHERE owner_id = ?';
-    private const PAGE = 25;
+    private const PAGE = CreationPage::SIZE;
 
     public function __construct(private Database $db) {}
 
@@ -86,13 +86,7 @@ final readonly class History
             Fault::require(in_array($filter, ['all', 'guests'], true), field: 'filter');
             $filter = 'guests';
         }
-        $before = '';
-        $position = [];
-        if (isset($query->data['before'])) {
-            [$time, $id] = explode('.', $query->pattern('before', '/^[1-9][0-9]{0,11}[.][a-f0-9]{32}$/D'));
-            $before = ' AND (created_at < ? OR (created_at = ? AND id < ?))';
-            $position = [(int) $time, (int) $time, $id];
-        }
+        [$before, $position] = CreationPage::boundary($query);
         // Bound each direction before joining labels. Status changes cannot move a row across the cursor.
         $limit = self::PAGE + 1;
         $suffix = $before." ORDER BY created_at DESC, id DESC LIMIT $limit";
@@ -114,9 +108,8 @@ final readonly class History
              JOIN ($candidates) page ON page.id = i.id ORDER BY page.created_at DESC, page.id DESC LIMIT $limit",
             $values
         );
-        $entries = array_map(static fn ($row) => self::entry($row, $owner), array_slice($rows, 0, self::PAGE));
-        $last = $rows[self::PAGE - 1] ?? null;
-        $next = count($rows) > self::PAGE ? $last['created_at'].'.'.$last['id'] : null;
+        $next = CreationPage::finish($rows);
+        $entries = array_map(static fn ($row) => self::entry($row, $owner), $rows);
         return compact('entries', 'next');
     }
 
