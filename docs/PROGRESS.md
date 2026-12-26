@@ -678,3 +678,10 @@ Previous checkpoint `b75b722`.
 * `npm run build` and `npm test` passed (43 tests). The focused Chromium guest and rewards scenarios passed (30.7 and 12.2 seconds). Tested a live and a cancelled request on one visit, switching filters, Stop during a delayed read, moving through two security pages and resetting the filter. Two unit tests cover delayed reads when changing pages.
 * Reviewed actual Polish dark mode displays at 320, 360, 1,152 and 1,280 pixels. No horizontal overflow in the checked views and no axe violations detected in the request and visit dialogs. Aligned narrow audit timestamps and retained the busy state during visit removal. The separate OpenAPI 3.1 validator passed on the generated document. Documentation and diff checks passed.
 * Next inspect the hosted browser results and strengthen the Windows fallback when Explorer is running but has lost this process's notification icon. Keep physical gestures and actual Windows 10 and 11 acceptance separate from hosted checks.
+
+## 79 · Verify both security pages regardless of worker speed
+
+Previous checkpoint `a915ab4`.
+
+* All six jobs passed on `b75b722`. Service run 51989972015 then reported a timeout at `rewards.spec.ts:52` on the extracted bundle. Registration and both opt-in events can share a timestamp. Within that second the registration comes first and can be on page one. The earlier test incorrectly assumed it must be on page two.
+* Compare both pages with the independent activity summary for this small fixture. Require the exact event count, one registration, all 18 new point references and matching reference multiplicities. No delays or quota changes. The Chromium rewards scenario passed locally in 22.3 seconds. `npm run typecheck` passed. Next rerun the full hosted suite with the Windows registration fix.
