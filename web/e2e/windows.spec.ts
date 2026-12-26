@@ -69,6 +69,10 @@ test('installed Windows receiver accepts a browser guest in the tray, revokes, r
     expect(device.permissions).toEqual(['message', 'reaction'])
     const first = await createLink(page)
     await receiver.step('hidden', 'hide')
+    await receiver.step('links-off', 'disable')
+    await expect.poll(async () => (await api(page, '/me')).linksSuspended).toBe(true)
+    await receiver.step('links-on', 'enable')
+    await expect.poll(async () => (await api(page, '/me')).linksSuspended).toBe(false)
     const visit = async (url: string, withReaction = false) => {
       const guest = await openGuest(browser, url)
       await expect(button(guest, 'Send request')).toBeEnabled()

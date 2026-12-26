@@ -97,6 +97,19 @@ public static bool HasIconBounds(System.IntPtr window) {
     return Shell_NotifyIconGetRect(ref item, out bounds) >= 0 &&
         bounds.Right > bounds.Left && bounds.Bottom > bounds.Top;
 }
+// Exercise only the signed-in test process's first registered NotifyIcon. This simulates
+// the callback from Explorer. It neither moves the pointer nor chooses a window by focus.
+// The self-contained .NET 10 WinForms NotifyIcon uses WM_USER + 1024 and icon ID 1.
+[System.Runtime.InteropServices.DllImport("user32.dll", ExactSpelling=true)]
+private static extern bool PostMessageW(System.IntPtr window, uint message, System.IntPtr item, System.IntPtr data);
+public static bool NotifyReceiver(System.IntPtr window, int appPid, bool menu) {
+    if (window == System.IntPtr.Zero || !OwnedBy(window, appPid) || !HasIconBounds(window)) return false;
+    System.IntPtr item = new System.IntPtr(1);
+    // WM_RBUTTONUP opens the context menu. WM_LBUTTONDBLCLK followed by WM_LBUTTONUP restores.
+    if (menu) return PostMessageW(window, 0x0800, item, new System.IntPtr(0x0205));
+    return PostMessageW(window, 0x0800, item, new System.IntPtr(0x0203)) &&
+           PostMessageW(window, 0x0800, item, new System.IntPtr(0x0202));
+}
 // Simulate the shell losing the tested receiver's icon without restarting Explorer.
 [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential,
     CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
@@ -154,6 +167,13 @@ try {
         if (!$second.WaitForExit(7000) -or $second.ExitCode -ne 0) { throw 'Second instance did not hand off.' }
         Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -ne 0 } 'Second launch did not restore the first window.'
     }
+    function Restore-InteractionFromTray {
+        if ($app.HasExited -or $app.Path -ne $exe -or
+            ![Test.InteractionShell]::NotifyReceiver($iconOwner, $app.Id, $false)) {
+            throw 'Cannot verify double-click callback for this receiver.'
+        }
+        Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -ne 0 } 'Double-click callback did not restore the dashboard.'
+    }
     $hasTray = [Test.InteractionShell]::WindowByClass('Shell_TrayWnd') -ne [IntPtr]::Zero
     $iconOwner = [IntPtr]::Zero
     if ($hasTray) {
@@ -177,8 +197,8 @@ try {
         if ($app.HasExited) { throw 'Minimize terminated the application.' }
         Wait-InteractionState { [Test.InteractionShell]::HasIconBounds($iconOwner) } 'Tray item missing after minimize.'
         Write-Output 'Shell still returned the receiver icon rectangle after minimize.'
-        Restore-InteractionWindow
-        Write-Output 'Shell present. Close and minimize hid the window and both second launches restored it.'
+        Restore-InteractionFromTray
+        Write-Output 'Restored after close by second launch and after minimize by the simulated double-click callback.'
     } else {
         if (!$app.WaitForExit(10000) -or $app.ExitCode -ne 0) { throw 'Missing shell must prevent hidden operation.' }
         $app = Start-Process -FilePath $exe -PassThru
@@ -210,6 +230,43 @@ try {
         Wait-InteractionState { Find-InteractionControl $Label $type $Window } "Missing button $Label"
         $button = Find-InteractionControl $Label $type $Window
         $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    }
+    function Find-InteractionMenuItem([string] $Label) {
+        if ($app.HasExited -or $app.Path -ne $exe) { throw 'Test receiver unavailable.' }
+        $owner = [System.Windows.Automation.PropertyCondition]::new(
+            [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $app.Id)
+        $windows = [System.Windows.Automation.AutomationElement]::RootElement.FindAll(
+            [System.Windows.Automation.TreeScope]::Children, $owner)
+        $condition = [System.Windows.Automation.AndCondition]::new(
+            [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $Label),
+            [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                [System.Windows.Automation.ControlType]::MenuItem))
+        foreach ($candidate in $windows) {
+            try {
+                $item = $candidate.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+                if ($item -and $item.Current.ProcessId -eq $app.Id -and !$item.Current.IsOffscreen -and
+                    $item.Current.BoundingRectangle.Width -gt 0 -and $item.Current.BoundingRectangle.Height -gt 0) {
+                    return $item
+                }
+            } catch [System.Windows.Automation.ElementNotAvailableException] { continue }
+        }
+    }
+    function Invoke-InteractionTray([string] $Label, [string] $Status) {
+        if ($app.HasExited -or $app.Path -ne $exe -or
+            ![Test.InteractionShell]::NotifyReceiver($iconOwner, $app.Id, $true)) {
+            throw 'Cannot open the registered receiver menu.'
+        }
+        Wait-InteractionState { Find-InteractionMenuItem $Label } "Tray action missing: $Label"
+        if ($Status) {
+            Wait-InteractionState { Find-InteractionMenuItem $Status } "Missing menu status: $Status"
+            if ((Find-InteractionMenuItem $Status).Current.IsEnabled) { throw 'Menu status must be read only.' }
+        }
+        $item = Find-InteractionMenuItem $Label
+        if (!$item -or !$item.Current.IsEnabled) { throw "Tray action unavailable: $Label" }
+        $item.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        if ($Label -ne 'Exit application') {
+            Wait-InteractionState { !(Find-InteractionMenuItem 'Open application') } 'Tray menu remained open after action.'
+        }
     }
     function Find-InteractionWindow([string] $Name) {
         $match = [Test.InteractionShell]::WindowByTitle($name)
@@ -354,6 +411,25 @@ try {
     } 'Could not restore dashboard size and controls.'
 
     Write-Output 'Compact safety controls, offline Stop, resume and size restoration passed.'
+
+    if ($hasTray) {
+        if (!$app.CloseMainWindow()) { throw 'Could not hide the dashboard for the menu test.' }
+        Wait-InteractionState { ![Test.InteractionShell]::IsWindowVisible($main) } 'Dashboard still visible before menu check.'
+        Invoke-InteractionTray 'Pause interactions' 'Offline'
+        Wait-InteractionState { (Get-InteractionPreference).safety.paused } 'Tray Pause was not saved.'
+        Invoke-InteractionTray 'Resume interactions' 'Offline'
+        Wait-InteractionState { (Get-InteractionPreference).safety.paused -eq $false } 'Tray Resume was not saved.'
+        Invoke-InteractionTray 'Settings' 'Offline'
+        Wait-InteractionState {
+            Find-InteractionControl 'Close to the tray instead of exiting' ([System.Windows.Automation.ControlType]::CheckBox) $main
+        } 'Tray Settings did not open settings.'
+        $app.Refresh()
+        if (!$app.CloseMainWindow()) { throw 'Could not hide settings after menu check.' }
+        Wait-InteractionState { ![Test.InteractionShell]::IsWindowVisible($main) } 'Settings still visible.'
+        Invoke-InteractionTray 'Open application' 'Offline'
+        Wait-InteractionState { [Test.InteractionShell]::IsWindowVisible($main) } 'Tray Open did not restore the window.'
+        Write-Output 'Invoked the installed receiver menu via a simulated shell callback. Offline status, Pause, Resume, Settings and Open passed.'
+    }
 
     # Both buttons must work in the interaction window while the service is unreachable.
     Invoke-InteractionButton 'Playground'

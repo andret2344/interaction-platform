@@ -739,3 +739,10 @@ Previous checkpoint `de83502`.
 * Ran the production build and all six Chromium browser scenarios on the current service, including the delayed visit list across Stop. Ran TypeScript checking and all 44 Vitest cases, including cross-filter cursors and stale responses. All passed.
 * Ran `cd web && IP_TEST_PAGED_HISTORY=1 npm run test:e2e -- e2e/history.spec.ts` separately. The test used 27 real visits and one owner, with 26 ended sessions. At 360 × 760 it passed the axe check, opened a request and returned via the keyboard, ended the active visit on page two and verified loss of access. Confirmed no test accounts or visits remained. No rate limits were changed.
 * Next try the registered notification callback and real contextual commands against the isolated installed Windows package. The shell's physical gestures remain manual.
+
+## 86 · Exercise the installed receiver's menu independently of Explorer visibility
+
+Previous checkpoint `9a73b91`.
+
+* Extended the disposable Windows check using the notification callback documented in the packaging notes. It checks the process and icon owner before exercising the receiver. A simulated callback must restore the minimized application or open its actual menu. UI Automation targets the installed process only. The offline test covers Pause, Resume, Settings, Open and the disabled status item. The online test also checks link controls, Stop during execution, restoration and Exit.
+* Parsed all three PowerShell scripts, compiled the C# interop and passed `npm run typecheck`, documentation and whitespace checks on Linux. No physical shell actions were performed. Next inspect the actual hosted result and retain the distinction between simulated shell callbacks and human Windows acceptance.

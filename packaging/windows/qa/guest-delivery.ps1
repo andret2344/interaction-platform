@@ -86,6 +86,12 @@ if (!$app.CloseMainWindow()) { throw 'Could not close the enrolled dashboard.' }
 Wait-InteractionState { ![Test.InteractionShell]::IsWindowVisible($main) } 'Dashboard still visible.'
 Assert-DashboardHidden
 Confirm-Step 'hidden'
+$null = Read-BrowserInput '^disable$'
+Invoke-InteractionTray 'Disable Open Links' 'Connected'
+Confirm-Step 'links-off'
+$null = Read-BrowserInput '^enable$'
+Invoke-InteractionTray 'Enable Open Links' 'Connected'
+Confirm-Step 'links-on'
 Accept-Invitation 'displayed'
 Confirm-Withdrawal 'revoked'
 Accept-Invitation 'before-cut'
@@ -106,15 +112,18 @@ if ((Find-Invitation) -ne [IntPtr]::Zero) { throw 'Invitation replayed after rec
 Confirm-Step 'no-replay'
 Accept-Invitation 'after-recovery'
 $null = Read-BrowserInput '^stop$'
-Invoke-InteractionButton 'Emergency stop' (Find-Invitation)
+Invoke-InteractionTray 'Emergency stop' 'Interaction active'
 Confirm-Withdrawal 'stopped'
 
 $null = Read-BrowserInput '^restore$'
-Restore-InteractionWindow
+Restore-InteractionFromTray
 Wait-InteractionState {
     Test-InteractionControls $app.MainWindowHandle @('Resume', 'Emergency stop', 'Exit application')
 } 'Restored dashboard did not show the paused state.'
 Confirm-Step 'restored'
-Exit-InteractionApp
+if (!$app.CloseMainWindow()) { throw 'Could not hide the receiver for tray Exit.' }
+Wait-InteractionState { ![Test.InteractionShell]::IsWindowVisible($main) } 'Dashboard remained visible before tray Exit.'
+Invoke-InteractionTray 'Exit application' 'Paused'
+if (!$app.WaitForExit(10000) -or $app.ExitCode -ne 0) { throw 'Tray Exit failed.' }
 Wait-InteractionState { ![Test.InteractionShell]::HasIconBounds($iconOwner) } 'Tray icon remained after Exit.'
 Confirm-Step 'exited'
