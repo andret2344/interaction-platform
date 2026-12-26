@@ -63,6 +63,8 @@ Allocate memory for PHP-FPM concurrency and the database. Each concurrent passwo
 
 The [local concurrency check](TESTING.md#live-suites) exercises foreground Stop during overlapping reads. Monitor the FPM listen queue, warnings about the worker limit, process memory, DB connections, Redis latency and socket cut-off time together. A single busy interval can be a transient burst. Sustained queues or delays on withdrawal require lower admission or more tested capacity. Reserve memory for simultaneous Argon2id work, the database, gateway and OS before increasing the worker count. Avoid response caching on private routes.
 
+The Compose PHP containers bound DNS resolution attempts to keep the event loop responsive if a stopped cache loses its Docker name. Connection timeouts alone may exclude time spent resolving hostnames. On Debian prefer loopback addresses for same-host data services. If using private DNS, bound lookup delays and test service loss as well as startup. The [recovery test](TESTING.md#cache-outage-and-gateway-recovery) measures Stop while Redis is unavailable.
+
 A single gateway admits up to 250 total connections and 24 pending handshakes. Those limits bound admission and do not establish throughput. Keep one gateway per database. Starting another retires the first gateway's live generations.
 
 Create the database with `utf8mb4`. Provision two distinct MySQL users restricted to the application host, with separate generated passwords using your secret manager. Avoid passwords in shell history or SQL logs. For users already provisioned at `127.0.0.1`, the grants for these migrations are as follows.

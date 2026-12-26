@@ -59,14 +59,19 @@ export async function verifyRecovery(t, { stopCache, startCache, restartGateway 
 
   try {
     await stopCache()
+    const outage = performance.now()
     // Operations requiring Redis must fail closed. Existing credentials still permit withdrawal.
     await request('GET', '/health', undefined, null, 503)
     await request('POST', '/socket/ticket', {}, cookie, 503)
     await request('POST', '/guest/access', { token: b.token }, null, 503)
     await request('POST', '/requests', message(), b.guest, 503)
+    t.diagnostic('Four unavailable operations took ' + (performance.now() - outage).toFixed(1) + ' ms')
     await request('DELETE', '/links/' + a.id, {}, cookie)
     await request('GET', '/guest/session', undefined, a.guest, 410)
-    await desktop.wait(s => s.requests?.length === 1 && s.requests[0].id === active, 'withdraw just one link')
+    await desktop.wait(s => {
+      assert.equal(desktop.socket.readyState, WebSocket.OPEN, 'Device connection ended before withdrawal')
+      return s.requests?.length === 1 && s.requests[0].id === active
+    }, 'withdraw just one link')
 
     const start = performance.now()
     const stop = await request('POST', '/safety', { action: 'emergency_stop' }, device.token)

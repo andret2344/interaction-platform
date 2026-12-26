@@ -3,6 +3,9 @@ name: interaction-platform
 x-php: &php
   image: interaction-platform-service:dev
   pull_policy: never
+  # A stopped dependency loses its Docker DNS record. Bound lookups separately from
+  # socket I/O to keep resolution delays within the gateway's heartbeat budget.
+  dns_opt: ["timeout:1", "attempts:1"]
   environment:
     PHP_CLI_SERVER_WORKERS: '4'
     APP_ENV: dev
