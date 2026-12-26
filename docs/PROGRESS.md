@@ -714,3 +714,10 @@ Previous checkpoint `93e8379` on `develop/interaction-platform`.
 * The direct protocol suite passed (last affected receiver snapshot 208.2 ms). The pilot with Vite passed (154.0 ms). Migrated the disposable packaged database through 008 and repeated with verified HTTPS and WSS via nginx and PHP-FPM (66.6 ms). In the latter run, p95 reads took 12.9, 15.4, 36.4 and 36.2 ms at concurrency 1, 3, 6 and 9 respectively. Last observed Stop during overlapping reads took 180.5 ms to reach the receiver. Single-machine measurements do not establish a production budget or a worst case.
 * Both .NET Debug builds succeeded. Passed all 51 .NET tests and the 36.0 s native Linux guest and tray journey against the extracted service via the TLS harness. Verified zero remaining accounts in both test databases. Documentation links, JS syntax and diff checks passed.
 * Next extend the installed Windows journey to exercise a reduction of the permissions on a live link. Review older guest visit availability, capacity and withdrawal under failure. Windows 10 and 11 and an approved host still require independent checks.
+
+## 83 · Exercise a narrower live link in the installed Windows receiver
+
+Previous checkpoint `153eaaf`.
+
+* Extended the installed journey with an executing message and a second permission. The browser owner removes message access, the original guest retries the now-disallowed request directly, then offers the remaining reaction. The script must observe withdrawal, the same authorized visit, a 403 and an actual decline on the receiver. Verify both kinds and all five terminal states independently of timestamp ordering.
+* Ran `npm run typecheck`, the PowerShell parser, document links and diff checks successfully. No Windows UI was available in the local Linux environment. Next inspect the hosted Windows run and both platform suites. Physical shell gestures and human Windows client acceptance remain open.

@@ -56,13 +56,13 @@ export async function accessible(page: Page) {
   expect(issues).toEqual([])
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 }
-export async function createLink(page: Page, pin = '', single = false) {
+export async function createLink(page: Page, pin = '', single = false, permissions = ['Message']) {
   await page.getByRole('navigation').getByRole('link', { name: 'Open Links' }).click()
   await button(page, 'Create link').click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Link label').fill('Coffee break')
   await expect(dialog.getByRole('button', { name: 'Create link' })).toBeDisabled()
-  await dialog.locator('label.scope').filter({ hasText: 'Message' }).click()
+  for (const name of permissions) await dialog.locator('label.scope').filter({ hasText: name }).click()
   if (!single) await dialog.getByLabel(/Single use/).uncheck()
   if (pin) await dialog.getByLabel('PIN (optional)').fill(pin)
   await dialog.getByRole('button', { name: 'Create link' }).click()

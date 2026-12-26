@@ -32,8 +32,7 @@ function Assert-DashboardHidden {
 function Find-Invitation {
     Find-InteractionWindow "Invitation $([char]0x00b7) Interaction Platform"
 }
-function Accept-Invitation([string] $Step) {
-    $message = Read-BrowserInput '^[a-f0-9]{32}$'
+function Wait-GuestInvitation {
     Wait-InteractionState { (Find-Invitation) -ne [IntPtr]::Zero } 'Missing invitation.'
     $window = Find-Invitation
     Wait-InteractionState {
@@ -41,8 +40,14 @@ function Accept-Invitation([string] $Step) {
     } 'Missing invitation controls.'
     Assert-DashboardHidden
     $text = [System.Windows.Automation.ControlType]::Text
-    if (Find-InteractionControl $message $text $window) { throw 'Message visible before approval.' }
     if (!(Find-InteractionControl 'Guest via Coffee break' $text $window)) { throw 'Missing guest source.' }
+    return $window
+}
+function Accept-Invitation([string] $Step) {
+    $message = Read-BrowserInput '^[a-f0-9]{32}$'
+    $window = Wait-GuestInvitation
+    $text = [System.Windows.Automation.ControlType]::Text
+    if (Find-InteractionControl $message $text $window) { throw 'Message visible before approval.' }
     Invoke-InteractionButton 'Accept' $window
     Wait-InteractionState {
         $body = Find-InteractionControl $message $text $window
@@ -71,6 +76,7 @@ Set-ReceiverField 'Server address' $origin
 Set-ReceiverField 'Handle' (Read-BrowserInput '^browser_[a-f0-9]{10}$')
 Set-ReceiverField 'Password' (Read-BrowserInput '^[a-f0-9]{32}$') $true
 Set-InteractionOption 'Messages' $true
+Set-InteractionOption 'Reactions' $true
 Invoke-InteractionButton 'Connect desktop' $main
 Wait-InteractionState { Find-InteractionControl 'Review permissions' ([System.Windows.Automation.ControlType]::Button) $main } 'Enrollment failed.'
 Confirm-Step 'enrolled'
@@ -82,6 +88,16 @@ Assert-DashboardHidden
 Confirm-Step 'hidden'
 Accept-Invitation 'displayed'
 Confirm-Withdrawal 'revoked'
+Accept-Invitation 'before-cut'
+Confirm-Withdrawal 'narrowed'
+$null = Read-BrowserInput '^decline$'
+$reaction = Wait-GuestInvitation
+$heading = "Reaction  $([char]0x00b7)  6 s"
+if (!(Find-InteractionControl $heading ([System.Windows.Automation.ControlType]::Text) $reaction)) {
+    throw 'Expected only a reaction invitation.'
+}
+Invoke-InteractionButton 'Decline' $reaction
+Confirm-Withdrawal 'declined'
 Accept-Invitation 'before-loss'
 Confirm-Withdrawal 'offline'
 $null = Read-BrowserInput '^reconnected$'

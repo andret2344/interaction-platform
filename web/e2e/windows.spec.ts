@@ -66,16 +66,17 @@ test('installed Windows receiver accepts a browser guest in the tray, revokes, r
     await receiver.step('enrolled', network.origin, user.handle, user.password)
     await expect(page.getByText('1 / 1 online')).toBeVisible()
     const device = (await api(page, '/me')).devices[0]
-    expect(device.permissions).toEqual(['message'])
+    expect(device.permissions).toEqual(['message', 'reaction'])
     const first = await createLink(page)
     await receiver.step('hidden', 'hide')
-    const visit = async (url: string) => {
+    const visit = async (url: string, withReaction = false) => {
       const guest = await openGuest(browser, url)
       await expect(button(guest, 'Send request')).toBeEnabled()
-      await expect(button(guest, 'Reaction')).toHaveCount(0)
+      await expect(button(guest, 'Reaction')).toHaveCount(withReaction ? 1 : 0)
       const token = await guestToken(guest)
       return {
         guest,
+        token,
         async approve(step: string) {
           const message = id()
           await guest.getByLabel('Your message').fill(message)
@@ -97,6 +98,33 @@ test('installed Windows receiver accepts a browser guest in the tray, revokes, r
     await receiver.step('revoked')
     await original.checkClosed()
 
+    // Narrow an executing request without evicting the visitor or granting any new kind.
+    const limited = await visit(await createLink(page, '', false, ['Message', 'Reaction']), true)
+    await limited.approve('before-cut')
+    await button(page, 'Limit access').click()
+    const dialog = page.getByRole('dialog')
+    await dialog.locator('label.scope').filter({ hasText: 'Message' }).click()
+    await button(page, 'Remove permissions').click()
+    await expect(dialog).toHaveCount(0)
+    await receiver.step('narrowed')
+    await expect(limited.guest.getByText('Cancelled', { exact: true })).toBeVisible()
+    await expect(button(limited.guest, 'Message')).toHaveCount(0)
+    expect(await guestToken(limited.guest) === limited.token).toBe(true)
+    const denied = await limited.guest.request.post(origin + '/api/v1/requests', {
+      headers: { Authorization: 'Bearer ' + limited.token, 'X-Interaction-Client': '1' },
+      data: { requestId: id(), kind: 'message', duration: 30, config: { text: id() } },
+    })
+    expect(denied.status()).toBe(403)
+    expect((await denied.json()).error).toBe('permission_denied')
+    await button(limited.guest, 'Reaction').click()
+    await limited.guest.getByLabel('Duration in seconds').fill('6')
+    await button(limited.guest, 'Send request').click()
+    await expect(limited.guest.getByText('Awaiting approval', { exact: true })).toBeVisible()
+    await receiver.step('declined', 'decline')
+    await expect(limited.guest.getByText('Declined', { exact: true })).toBeVisible()
+    await revoke(page)
+    await limited.checkClosed()
+
     const resumed = await visit(await createLink(page))
     await resumed.approve('before-loss')
     network.cut()
@@ -113,7 +141,8 @@ test('installed Windows receiver accepts a browser guest in the tray, revokes, r
     await expect.poll(async () => (await api(page, '/me')).paused).toBe(true)
     expect((await api(page, '/me')).linksSuspended).toBe(true)
     const history = (await api(page, '/activity')).interactions
-    expect(history.map((entry: { status: string }) => entry.status)).toEqual(['cancelled', 'cancelled', 'cancelled'])
+    expect(history.map((entry: { kind: string, status: string }) => entry.kind + '/' + entry.status).sort())
+      .toEqual([...Array(4).fill('message/cancelled'), 'reaction/rejected'])
     await receiver.step('restored', 'restore')
     await receiver.step('exited')
     expect(await receiver.close()).toBe(0)
