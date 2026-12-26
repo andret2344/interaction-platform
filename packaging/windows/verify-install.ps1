@@ -69,6 +69,10 @@ private struct Item {
 private delegate bool WindowCallback(System.IntPtr window, System.IntPtr state);
 [System.Runtime.InteropServices.DllImport("user32.dll")]
 private static extern uint GetWindowThreadProcessId(System.IntPtr window, out uint pid);
+public static bool OwnedBy(System.IntPtr window, int appPid) {
+    uint pid;
+    return GetWindowThreadProcessId(window, out pid) != 0 && pid == (uint)appPid;
+}
 [System.Runtime.InteropServices.DllImport("user32.dll")]
 private static extern bool EnumThreadWindows(uint tid, WindowCallback callback, System.IntPtr state);
 [System.Runtime.InteropServices.DllImport("shell32.dll", ExactSpelling=true)]
@@ -151,8 +155,11 @@ try {
         if ($app.HasExited) { return }
         if ($Window -eq [IntPtr]::Zero) { $Window = $app.MainWindowHandle }
         if ($Window -eq [IntPtr]::Zero) { return }
-        $root = [System.Windows.Automation.AutomationElement]::FromHandle($Window)
-        if ($root.Current.ProcessId -ne $app.Id) { throw 'Unexpected window owner.' }
+        if (![Test.InteractionShell]::OwnedBy($Window, $app.Id)) { return }
+        try {
+            $root = [System.Windows.Automation.AutomationElement]::FromHandle($Window)
+            if ($root.Current.ProcessId -ne $app.Id) { return }
+        } catch [System.Windows.Automation.ElementNotAvailableException] { return }
         $condition = [System.Windows.Automation.AndCondition]::new(
             [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $Label),
             [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $Type))
@@ -166,9 +173,10 @@ try {
     }
     function Find-InteractionWindow([string] $Name) {
         $match = [Test.InteractionShell]::WindowByTitle($name)
-        if ($match -ne [IntPtr]::Zero -and [Test.InteractionShell]::IsWindowVisible($match)) {
-            $element = [System.Windows.Automation.AutomationElement]::FromHandle($match)
-            if ($element.Current.ProcessId -ne $app.Id) { throw 'Unexpected window owner.' }
+        # A Win32 window may already be visible while its UI Automation peer is
+        # still being created or removed. Identify the owner via the HWND here.
+        if ($match -ne [IntPtr]::Zero -and [Test.InteractionShell]::IsWindowVisible($match) -and
+            [Test.InteractionShell]::OwnedBy($match, $app.Id)) {
             return $match
         }
         $app.Refresh()
@@ -179,8 +187,10 @@ try {
             [System.Windows.Automation.TreeScope]::Children, $owner)
         foreach ($candidate in $windows) {
             try {
-                if ($candidate.Current.Name -eq $name -and !$candidate.Current.IsOffscreen) {
-                    return [IntPtr]$candidate.Current.NativeWindowHandle
+                if ($candidate.Current.Name -eq $name) {
+                    $handle = [IntPtr]$candidate.Current.NativeWindowHandle
+                    if ([Test.InteractionShell]::IsWindowVisible($handle) -and
+                        [Test.InteractionShell]::OwnedBy($handle, $app.Id)) { return $handle }
                 }
             } catch [System.Windows.Automation.ElementNotAvailableException] { continue }
         }
