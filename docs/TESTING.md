@@ -90,7 +90,7 @@ Choose a set that fits the registration limits. For example, run the protocol an
 | Offline native | `./scripts/verify-tray --playground` | Compact layout at 616×364, draft preservation on resize, all 13 examples, form controls, three clip choices, software playback, cancellation, local stop persistence and Exit |
 | Full native | `./scripts/verify-tray` | Real browser, backend, tray icon, hidden receiver, OCR, disconnection, recovery, cancellation and process shutdown |
 | Debian | `./scripts/verify-debian` | Service templates, private PHP-FPM, nginx, headers, SPA fallback, cookie handling and authenticated device traffic. Run with the isolated gateway available and port 5173 free. |
-| Local concurrency | `./scripts/verify-debian -- node --test tests/pilot.mjs` | Requires `APP_ENV=test`. Measure bounded owner reads and the arrival of Stop at an authenticated test receiver while requests are active. |
+| Local concurrency | `./scripts/verify-debian -- node --test tests/pilot.mjs` | Requires `APP_ENV=test`. Measure bounded owner reads, Stop during traffic and withdrawal across multiple active receivers. |
 
 Before running the native rows, install the [Linux tray test dependencies](#live-guest-and-tray-acceptance).
 
@@ -114,7 +114,11 @@ These are desktop browser engines with responsive viewports. Repeat on actual ph
 
 The Debian check uses `nginx`, `php-fpm8.4`, `php8.4` and `systemd-analyze` on Debian 13. It runs under a normal user in a temporary directory, substitutes a loopback listener for TLS and never starts system units. Use `./scripts/verify-debian -- bash -ec 'cd web && IP_TEST_PWA=1 npm run test:e2e'` with an available registration window to exercise the full frontend through FPM. [Production deployment](DEPLOYMENT.md) still requires host, DNS, TLS, isolation and backup checks.
 
-The local concurrency check targets only `127.0.0.1:5173`. It measures 20 batches each of 1, 3, 6 and 9 simultaneous reads using the same synthetic account, then starts three separate guest interactions. For each, the owner submits Stop alongside a batch of reads. The test records the time to the HTTP confirmation and the first device snapshot showing pause, link suspension and no active requests. It checks the cancelled history, rejects reuse of the visit, resumes and verifies no replay. These are service timings. They exclude UI rendering, WAN latency, TLS setup and the physical device. Compare repeated runs on the target hardware before adjusting worker counts. No production service should be used.
+The local concurrency check targets only `127.0.0.1:5173`. It measures 20 batches each of 1, 3, 6 and 9 simultaneous reads using the same synthetic account. The sample includes both paged activity endpoints. In three separate guest interactions, the owner submits Stop alongside a batch of reads. The test records the time to the HTTP confirmation and the first device snapshot showing pause, link suspension and no active requests. It checks the cancelled history, rejects reuse of the visit, resumes and verifies no replay.
+
+The pilot and the live protocol suite both exercise a further race using the same account. The original receiver stays connected. Three new devices each have their own link, three visits and one executing request. Check that the request reaches only its intended receiver and sending visit. Six more guests attempt to send as one device invokes Stop. Submissions must find the recipient busy or the visit revoked. Every active receiver must drop the grants and work. Every guest must lose access. A stale completion and an outdated resume from another device must fail. After a fresh resume and reactivation, check that devices receive no replay and all nine credentials remain invalid. Retire the devices independently.
+
+The reported last snapshot time is measured from the start of the race to receipt on the slowest of the three active test sockets. Service timings exclude UI rendering, WAN latency and the physical device. Compare repeated runs on the target hardware before adjusting worker counts. Use only a disposable test stack.
 
 Stop foreground processes with Ctrl+C. To stop the QA data services, use `docker compose down` with the **same QA project name**. Keep the volume and matching credentials together. Test cleanup deletes generated accounts, except after an abrupt interruption. Inspect your disposable QA stack before a rerun.
 
@@ -230,7 +234,14 @@ IP_TEST_TLS_CHROMIUM=1 ./scripts/verify-debian --release "$release" --tls-fixtur
   env SSL_CERT_FILE="$fixture/cert.pem" ./scripts/verify-tray
 ```
 
-The two commands above consume five registrations in total. The following full browser suite needs a fresh test stack or a new registration window. It consumes all eight registrations including the harness check.
+The two commands above consume five registrations in total. To repeat the concurrent withdrawal test over HTTPS and WSS, run the following command using the same test fixture. It consumes two further registrations.
+
+```sh
+./scripts/verify-debian --release "$release" --tls-fixture "$fixture" -- \
+  env NODE_EXTRA_CA_CERTS="$fixture/cert.pem" node --test tests/pilot.mjs
+```
+
+The following full browser suite needs a fresh test stack or a new registration window. It consumes all eight registrations including the harness check.
 
 ```sh
 IP_TEST_TLS_CHROMIUM=1 ./scripts/verify-debian --release "$release" --tls-fixture "$fixture" -- \

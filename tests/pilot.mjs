@@ -2,12 +2,14 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { test } from 'node:test'
 import { localClient, until } from './local-client.mjs'
+import { verifyMultipleReceivers } from './multiple-receivers.mjs'
 
 // A bounded, opt-in measurement on a disposable service. This does not claim production capacity.
-const origin = 'http://127.0.0.1:5173'
-const { request, connect } = localClient(origin + '/api/v1', 'ws://127.0.0.1:5173/ws')
+const origin = process.env.IP_TEST_ORIGIN ?? 'http://127.0.0.1:5173'
+assert.ok(['http://127.0.0.1:5173', 'https://127.0.0.1:5173'].includes(origin))
+const { request, connect } = localClient(origin + '/api/v1', origin.replace(/^http/, 'ws') + '/ws')
 const id = () => randomBytes(16).toString('hex')
-const paths = ['/me', '/links', '/connections', '/activity', '/flows']
+const paths = ['/me', '/links', '/connections', '/activity', '/flows', '/activity/requests?filter=guests', '/activity/security']
 const ms = n => n.toFixed(1) + ' ms'
 
 test('loopback reads and emergency stop with a live receiver', { timeout: 90000 }, async t => {
@@ -75,4 +77,5 @@ test('loopback reads and emergency stop with a live receiver', { timeout: 90000 
     await desktop.wait(data => !data.paused && !data.linksSuspended && !data.requests.length, 'empty resume')
     await request('GET', '/guest/session', undefined, guest, 410)
   }
+  await verifyMultipleReceivers(t, { request, connect }, account, cookie)
 })

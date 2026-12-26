@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import { request as upgrade } from 'node:http'
 import { setTimeout as delay } from 'node:timers/promises'
 import { localClient, until } from './local-client.mjs'
+import { verifyMultipleReceivers } from './multiple-receivers.mjs'
 
 const http = process.env.TEST_API ?? 'http://127.0.0.1:8789/api/v1'
 const ws = process.env.TEST_WS ?? 'ws://127.0.0.1:8790/ws'
@@ -158,6 +159,8 @@ test('live HTTP and WebSocket lifecycle, concurrency, revocation, disconnect and
   await request('POST', '/safety', { action: 'enable_links', safetyRevision: resume.safetyRevision }, device.token)
   await request('POST', '/requests', message(), last.guest, 410)
   await restored.wait(s => !s.paused && !s.linksSuspended && !s.requests.length, 'empty resume')
+
+  await verifyMultipleReceivers(t, { request, connect }, { handle, password }, cookie)
 
   // A concurrent login can finish before rotation or fail. No old proof may survive the transaction.
   const next = id()

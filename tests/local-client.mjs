@@ -18,7 +18,9 @@ export function localClient(http, ws) {
     return target.protocol === protocol && ['127.0.0.1', 'localhost', '[::1]'].includes(target.hostname) &&
       !target.username && !target.password && !target.search && !target.hash
   }
-  if (!local(http, 'http:') || !local(ws, 'ws:')) throw new Error('Tests require loopback HTTP and WebSocket addresses')
+  const plain = local(http, 'http:') && local(ws, 'ws:')
+  const secure = local(http, 'https:') && local(ws, 'wss:') && new URL(http).host === new URL(ws).host
+  if (!plain && !secure) throw new Error('Tests require loopback HTTP + WS or same-host HTTPS + WSS')
   async function request(method, path, body, token, expected = 200) {
     const headers = { 'X-Interaction-Client': '1', 'Content-Type': 'application/json' }
     if (token?.startsWith('ip_session=')) headers.Cookie = token
