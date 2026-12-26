@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, shallowRef } from 'vue'
 import { ArrowUpRight, CirclePause, CirclePlay, Link2, Link2Off, OctagonAlert, ShieldCheck } from '@lucide/vue'
 import { member, safety, safetyBusy } from '../state'
 import { count, t } from '../localization'
@@ -9,6 +9,7 @@ import RunHistory from '../flows/RunHistory.vue'
 import BlockList from '../components/BlockList.vue'
 import type { Contacts } from '../connections'
 import RequestList from '../components/RequestList.vue'
+import GuestHistory from '../components/GuestHistory.vue'
 import LoadState from '../components/LoadState.vue'
 
 const { data, failure, reload } = useResource<History>('/activity')
@@ -16,6 +17,11 @@ const links = useResource<{ links: OpenLink[] }>('/links')
 const contacts = useResource<Contacts>('/connections')
 const active = computed(() => data.value?.interactions.filter(isLive) ?? [])
 const guests = computed(() => links.data.value?.links.filter(l => l.activeGuests))
+const visits = shallowRef<OpenLink>()
+function changed() {
+  void reload()
+  void links.reload()
+}
 </script>
 <template>
   <div v-if="member" class="page-stack">
@@ -49,8 +55,7 @@ const guests = computed(() => links.data.value?.links.filter(l => l.activeGuests
     <section class="panel">
       <h2>{{ t('Live requests', 'Aktywne prośby') }}</h2>
       <LoadState :loaded="!!data" :failure="failure" @retry="reload" />
-      <RequestList v-if="active.length" :items="active" @changed="reload" />
-      <p v-else-if="data" class="empty">{{ t('No requests in progress.', 'Brak aktywnych próśb.') }}</p>
+      <RequestList v-if="data" :items="active" :empty="t('No requests in progress.', 'Brak aktywnych próśb.')" @changed="changed" />
     </section>
     <RunHistory active-only />
     <section class="panel">
@@ -64,12 +69,20 @@ const guests = computed(() => links.data.value?.links.filter(l => l.activeGuests
           <strong>{{ t('Active guests', 'Aktywni goście') }}</strong>
           <LoadState :loaded="!!guests" :failure="links.failure.value" @retry="links.reload" />
           <p v-if="guests && !guests.length">{{ t('No active sessions.', 'Brak aktywnych sesji.') }}</p>
-          <p v-for="link in guests" :key="link.id">{{ link.label }} · {{ link.activeGuests }}</p>
+          <button v-for="link in guests" :key="link.id" class="text-button review-guests" aria-haspopup="dialog" @click="visits = link">
+            <bdi>{{ link.label }}</bdi> · {{ count(link.activeGuests, 'guest') }}<ArrowUpRight />
+          </button>
         </div>
         <RouterLink class="inline" to="/links">{{ t('Review Open Links', 'Zarządzaj linkami') }}<ArrowUpRight /></RouterLink>
       </div>
     </section>
+    <GuestHistory v-if="visits" :key="visits.id" :link="visits" @close="visits = undefined" @changed="changed" />
     <LoadState :loaded="!!contacts.data.value" :failure="contacts.failure.value" @retry="contacts.reload" />
     <BlockList v-if="contacts.data.value" :blocked="contacts.data.value.blocked" @changed="contacts.reload" />
   </div>
 </template>
+
+<style scoped>
+.review-guests { justify-content:flex-start; flex-wrap:wrap; text-align:left }
+.review-guests bdi { overflow-wrap:anywhere }
+</style>

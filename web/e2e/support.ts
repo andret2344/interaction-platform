@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { expect, type Page, type Browser } from '@playwright/test'
 import { AxeBuilder } from '@axe-core/playwright'
 import { origin, socketUrl } from './origin'
+import { privateGuestRequest } from './guestPrivacy'
 
 export { origin, socketUrl }
 export const id = () => randomBytes(16).toString('hex')
@@ -74,17 +75,14 @@ export async function createLink(page: Page, pin = '', single = false) {
 export async function openGuest(browser: Browser, url: string, serviceWorkers: 'allow' | 'block' = 'allow') {
   const context = await browser.newContext({ baseURL: origin, serviceWorkers, viewport: { width: 390, height: 844 } })
   const page = await context.newPage()
-  const external: string[] = []
   page.on('request', request => {
-    const target = new URL(request.url())
-    if (target.origin !== origin || target.search.includes('l_') || target.pathname.includes('l_') ||
-        target.pathname.startsWith('/api/v1/auth/') || target.pathname === '/api/v1/me') external.push(target.origin)
+    // Continue checking after the page scrubs its fragment, including later submissions.
+    if (!privateGuestRequest(request.url(), origin)) expect.soft(false, 'Unexpected guest destination').toBe(true)
   })
   // Keep the capability out of the test name, trace and failure diagnostics.
   await page.evaluate(link => location.replace(link), url)
   await page.waitForURL(origin + '/guest')
   await expect.poll(() => page.evaluate(() => location.hash.length)).toBe(0)
-  expect(external).toEqual([])
   expect(await context.cookies()).toHaveLength(0)
   return page
 }

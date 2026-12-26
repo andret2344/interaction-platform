@@ -24,6 +24,10 @@ Interaction Platform connects people through short invitations. A member can sen
 
 See the [hands-on walkthrough](../README.md#send-the-first-invitation) and [full acceptance test](TESTING.md#live-guest-and-tray-acceptance).
 
+## Follow a request
+
+Select an interaction name in **Activity** or **Safety Center** to see when the invitation arrived, whether the recipient accepted it, when it started and how it ended. You can cancel an active request from the same view. A guest request carries the same short session reference shown in the guest panel. Use **End guest session** to stop every request from that visit. For a list of visits, choose the link under **Active guests** in Safety Center. The public link can still admit new visitors until it is suspended, disabled, expired or revoked.
+
 ## Catalog
 
 The [v1 catalog](../contracts/catalog.v1.json) defines field types, limits, duration ranges, example values, translations and result fields. All modules support local cancellation. A grant allows requesting an interaction. The local user makes the final decision.

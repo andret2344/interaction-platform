@@ -24,18 +24,20 @@ function remove(visit: Visit) {
 
 <template>
   <Modal :title="t('Guest history', 'Historia gości')" @close="emit('close')">
-    <strong>{{ link.label }}</strong>
-    <p>{{ t('Ending one session stops its requests. Anyone with a reusable link can join again until you revoke it.',
-      'Zakończenie sesji zatrzymuje jej prośby. Do cofnięcia dostępu link wielorazowy pozwala wrócić.') }}</p>
+    <div class="stack">
+      <strong>{{ link.label }}</strong>
+      <p>{{ t('Ending one session stops its requests. Anyone with a reusable link can join again until you revoke it.',
+        'Zakończenie sesji zatrzymuje jej prośby. Link wielorazowy pozwala wrócić, dopóki nie cofniesz dostępu.') }}</p>
+    </div>
     <LoadState :loaded="!!data" :failure="failure" @retry="reload" />
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="data && !data.visits.length" class="empty">{{ t('No guest visits.', 'Brak odwiedzin.') }}</p>
     <ul v-else-if="data" class="item-list">
       <li v-for="visit in data.visits" :key="visit.id" class="record">
-        <div class="record-title"><strong>#{{ visit.id.slice(-6) }}</strong><small>{{ date(visit.createdAt) }}</small></div>
+        <div :id="'visit-' + visit.id" class="record-title"><strong>#{{ visit.id.slice(-6) }}</strong><small>{{ date(visit.createdAt) }}</small></div>
         <small>{{ count(visit.requestCount, 'request') }}</small>
         <span v-if="visit.revokedAt || visit.expiresAt <= now" class="badge">{{ t('Ended','Zakończono') }}</span>
-        <button v-else class="danger compact" :disabled="busy" @click="remove(visit)">{{ t('End session', 'Zakończ sesję') }}</button>
+        <button v-else class="danger compact" :aria-describedby="'visit-' + visit.id" :disabled="busy" @click="remove(visit)">{{ t('End session', 'Zakończ sesję') }}</button>
       </li>
     </ul>
   </Modal>

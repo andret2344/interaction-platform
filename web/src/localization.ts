@@ -39,6 +39,40 @@ export const statusLabel = (status: RequestSummary['status']) => ({
   cancelled: t('Cancelled', 'Anulowano'), rejected: t('Declined', 'Odrzucono'), expired: t('Expired', 'Wygasło'),
 })[status]
 
+export function reasonLabel(reason: string | null) {
+  if (!reason) return ''
+  switch (reason) {
+    case 'declined': return t('The recipient declined.', 'Odbiorca odrzucił prośbę.')
+    case 'dismissed': return t('The recipient closed the interaction.', 'Odbiorca zamknął interakcję.')
+    case 'withdrawn': return t('The request was withdrawn.', 'Prośba została wycofana.')
+    case 'guest_left': return t('The guest left the session.', 'Gość opuścił sesję.')
+    case 'guest_removed': return t('The owner ended this guest session.', 'Właściciel zakończył tę sesję gościa.')
+    case 'link_narrowed': return t('The link no longer allows this request.', 'Link nie pozwala już na tę prośbę.')
+    case 'link_disabled': return t('The link was disabled.', 'Link został wyłączony.')
+    case 'link_revoked': return t('Access through the link was revoked.', 'Cofnięto dostęp przez link.')
+    case 'link_expired': return t('The link expired.', 'Link wygasł.')
+    case 'suspend_links':
+    case 'link_suspended': return t('Guest access was suspended.', 'Wstrzymano dostęp dla gości.')
+    case 'emergency_stop': return t('Emergency stop ended the request.', 'Zatrzymanie awaryjne zakończyło prośbę.')
+    case 'pause':
+    case 'paused': return t('Interactions were paused.', 'Interakcje zostały wstrzymane.')
+    case 'connection_ended': return t('The connection between the accounts ended.', 'Zakończono znajomość.')
+    case 'device_updated': return t('Desktop permissions changed.', 'Zmieniono uprawnienia komputera.')
+    case 'device_revoked': return t('The desktop was removed.', 'Usunięto komputer.')
+    case 'reconnected': return t('The desktop reconnected. Interrupted requests stay closed.', 'Komputer połączył się ponownie. Przerwane prośby pozostają zamknięte.')
+    case 'disconnected':
+    case 'device_unavailable': return t('The desktop went offline.', 'Komputer utracił połączenie.')
+    case 'deadline':
+    case 'expired': return t('The time limit was reached.', 'Upłynął wyznaczony czas.')
+    case 'permission_expired': return t('The permission expired.', 'Uprawnienie wygasło.')
+    case 'permission_revoked':
+    case 'permission_denied': return t('The required permission is no longer available.', 'Wymagane uprawnienie nie jest już dostępne.')
+    case 'rewards_disabled': return t('The recipient turned off rewards.', 'Odbiorca wyłączył nagrody.')
+    case 'flow_ended': return t('The flow ended.', 'Scenariusz się zakończył.')
+    default: return t('The request could not continue.', 'Nie można było kontynuować prośby.')
+  }
+}
+
 export function errorText(code: string): string {
   const errors: Record<string, [string, string]> = {
     invalid_input: ['Check the highlighted values and try again.', 'Sprawdź wprowadzone dane i spróbuj ponownie.'],

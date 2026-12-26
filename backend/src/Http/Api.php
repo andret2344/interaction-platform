@@ -99,6 +99,7 @@ final readonly class Api
         $this->route('POST', '/rewards/{id}/claim', 'member', fn ($a, $b, $id) => $s->rewards->claim($a, $id, $b));
         $this->route('POST', '/rewards/points', 'member', fn ($a, $b) => $s->rewards->manual($a, $b), 201);
         $this->route('GET', '/activity', 'member', fn ($a) => $s->history->activity($a));
+        $this->route('GET', '/activity/{id}', 'member', fn ($a, $b, $id) => $s->history->detail($a, $id));
         $this->route('POST', '/socket/ticket', 'member device guest', function (Principal $a) use ($s) {
             $s->limits->take('socket', $a->id, 30);
             return $s->auth->ticket($a);

@@ -2655,6 +2655,43 @@
         }
       }
     },
+    "/activity/{id}": {
+      "get": {
+        "tags": [
+          "Interactions"
+        ],
+        "operationId": "requestHistory",
+        "summary": "Read the ordered request timeline as its recipient or sending member",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestHistory"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/socket/ticket": {
       "post": {
         "tags": [
@@ -4892,25 +4929,166 @@
           "requests"
         ]
       },
-      "Activity": {
+      "ActivityEntry": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "interactions": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "randomized": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "requested",
+              "accepted",
+              "executing",
+              "completed",
+              "rejected",
+              "cancelled",
+              "expired"
+            ]
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "updatedAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "deadline": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "result": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Result"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "incoming",
+              "outgoing"
+            ]
+          },
+          "peer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Label"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "linkId": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "guestId": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "runId": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "randomized",
+          "status",
+          "createdAt",
+          "updatedAt",
+          "deadline",
+          "reason",
+          "result",
+          "direction",
+          "peer",
+          "linkId",
+          "guestId",
+          "runId"
+        ]
+      },
+      "RequestHistory": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "interaction": {
+            "$ref": "#/components/schemas/ActivityEntry"
+          },
+          "duration": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3600
+          },
+          "deviceLabel": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Label"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Current desktop label for the receiving account only."
+          },
+          "visitExpiresAt": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only present as a timestamp for a current guest visit on the receiving account."
+          },
+          "timeline": {
             "type": "array",
             "items": {
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "id": {
-                  "$ref": "#/components/schemas/Id"
-                },
-                "kind": {
-                  "$ref": "#/components/schemas/Kind"
-                },
-                "randomized": {
-                  "type": "boolean"
-                },
                 "status": {
                   "type": "string",
                   "enum": [
@@ -4923,100 +5101,35 @@
                     "expired"
                   ]
                 },
-                "createdAt": {
+                "occurredAt": {
                   "$ref": "#/components/schemas/Timestamp"
-                },
-                "updatedAt": {
-                  "$ref": "#/components/schemas/Timestamp"
-                },
-                "deadline": {
-                  "$ref": "#/components/schemas/Timestamp"
-                },
-                "reason": {
-                  "oneOf": [
-                    {
-                      "type": "string",
-                      "minLength": 1
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "result": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/Result"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "direction": {
-                  "type": "string",
-                  "enum": [
-                    "incoming",
-                    "outgoing"
-                  ]
-                },
-                "peer": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/Label"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "linkId": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/Id"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "guestId": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/Id"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "runId": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/Id"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
                 }
               },
               "required": [
-                "id",
-                "kind",
-                "randomized",
                 "status",
-                "createdAt",
-                "updatedAt",
-                "deadline",
-                "reason",
-                "result",
-                "direction",
-                "peer",
-                "linkId",
-                "guestId",
-                "runId"
+                "occurredAt"
               ]
+            },
+            "minItems": 1,
+            "maxItems": 4
+          }
+        },
+        "required": [
+          "interaction",
+          "duration",
+          "deviceLabel",
+          "visitExpiresAt",
+          "timeline"
+        ]
+      },
+      "Activity": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "interactions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityEntry"
             },
             "minItems": 0,
             "maxItems": 100

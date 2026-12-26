@@ -155,8 +155,17 @@ component('GuestPanel', record({
   sessionId: id, permissions: policy, online: flag, expiresAt: time, singleUse: flag, used: flag,
   maxRequests: requests, maxConcurrent: parallel, requests: list(summary, 15),
 }))
+const activityEntry = component('ActivityEntry', record({
+  ...summaryFields, direction, peer: nullable(label), linkId: nullable(id), guestId: nullable(id), runId: nullable(id),
+}))
+component('RequestHistory', record({
+  interaction: activityEntry, duration: common.duration,
+  deviceLabel: { ...nullable(label), description: 'Current desktop label for the receiving account only.' },
+  visitExpiresAt: { ...nullable(time), description: 'Only present as a timestamp for a current guest visit on the receiving account.' },
+  timeline: list(record({ status: summaryFields.status, occurredAt: time }), 4, 1),
+}))
 component('Activity', record({
-  interactions: list(record({ ...summaryFields, direction, peer: nullable(label), linkId: nullable(id), guestId: nullable(id), runId: nullable(id) }), 100),
+  interactions: list(activityEntry, 100),
   audit: list(record({ event: str(), subjectId: nullable(id), occurredAt: time, context: { type: 'object', additionalProperties: { type: ['string', 'integer'] } } }), 100),
 }))
 
@@ -328,6 +337,7 @@ route('Rewards', 'DELETE', '/rewards/{id}', 'deleteReward', 'Remove a definition
 route('Rewards', 'POST', '/rewards/{id}/claim', 'claim', 'Redeem points or claim a one-time achievement', member, 'Claim', 'Totals')
 route('Rewards', 'POST', '/rewards/points', 'addPoints', 'Record a personal positive award', member, 'AddPoints', 'Totals', 201)
 route('Interactions', 'GET', '/activity', 'activity', 'Read recent incoming and outgoing statuses and audit events', member, null, 'Activity')
+route('Interactions', 'GET', '/activity/{id}', 'requestHistory', 'Read the ordered request timeline as its recipient or sending member', member, null, 'RequestHistory')
 route('Service', 'POST', '/socket/ticket', 'ticket', 'Issue a fifteen-second, one-use socket ticket', all, 'Empty', 'Ticket')
 
 const document = {

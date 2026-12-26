@@ -99,6 +99,7 @@ final class HttpContractTest extends ApiCase
         $this->send('GET', '/guest/session', [], $first['token']);
         $request = $this->send('POST', '/requests', $this->message(), $first['token'], 201);
         $this->send('POST', '/requests/'.$request['id'].'/cancel', [], $first['token']);
+        $this->send('GET', '/activity/'.$request['id'], [], $a);
         $this->send('DELETE', '/guest/session', [], $first['token']);
         $visit = $this->send('POST', '/guest/access', $exchange, status: 201);
         $this->send('GET', '/links', [], $a);

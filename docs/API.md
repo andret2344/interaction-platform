@@ -88,6 +88,12 @@ Use the [catalog](../contracts/catalog.v1.json) for exact field lengths, number 
 
 Random selection requires both `random` and every member of the requested pool. Only messages, overlays, sounds and reactions qualify. Options are distinct and quiz answers must refer to an existing option. Typed input never leaves the desktop. Each terminal transition removes the active configuration. `GET /activity` returns up to 100 scoped summaries and 100 audit records. Results, generated IDs and timestamps remain subject to the retention policy.
 
+### Request timeline
+
+`GET /activity/{id}` is available to the receiving member and, for member requests, the sending member. An unrelated member gets 404. A device or guest receives 403. The response includes the same `interaction` summary seen in Activity, the requested `duration` in seconds and a `timeline` of up to four status changes. Each step has `status` and `occurredAt`. Keep the returned order even when several steps have the same timestamp.
+
+Only the recipient sees the current `deviceLabel` and, for a still active guest visit, `visitExpiresAt`. Otherwise these fields are null. To end that visit use `DELETE /guest-sessions/{id}` with the full `interaction.guestId`. The last six characters are a display aid only. Ending a visit cancels its requests and preserves other visits on the same link. No timeline response includes request settings, text, secrets or a device generation.
+
 ## Safety and sharing
 
 Send `{"action":"emergency_stop"}` to `POST /safety` as a member or device. This pauses incoming and outgoing work, cancels requests and runs, and suspends links and guest sessions. `pause` and `suspend_links` are also independent actions. To relax a restriction send `resume` or `enable_links` and the `safetyRevision` the person saw. A 409 requires a refresh and a fresh decision. Keep the version from the time of the decision on each grant form, link activation and rewards opt-in. Never retry with a newer version automatically. Stopped work cannot restart through this endpoint. Local desktop stop takes effect without a network response.
