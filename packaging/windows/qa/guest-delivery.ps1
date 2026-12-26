@@ -1,0 +1,103 @@
+# The installer harness owns the receiver and guarantees removal in its finally block.
+# Browser signals and synthetic inputs arrive only on stdin. Never echo control values.
+$ErrorActionPreference = 'Stop'
+if (!$Live -or $env:IP_WINDOWS_TRAY -ne '1' -or $env:GITHUB_ACTIONS -ne 'true' -or
+    $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:IP_TEST_ORIGIN -cne 'http://127.0.0.1:5173' -or
+    ![Console]::IsInputRedirected -or !$app -or $app.Path -ne $exe) {
+    throw 'Expected an installed receiver in the isolated Windows test.'
+}
+
+function Read-BrowserInput([string] $Pattern) {
+    $line = [Console]::In.ReadLine()
+    if (!$line -or $line -cnotmatch $Pattern) { throw 'Unexpected or missing browser signal.' }
+    return $line
+}
+function Confirm-Step([string] $Name) {
+    [Console]::Out.WriteLine("verified $Name")
+    [Console]::Out.Flush()
+}
+function Set-ReceiverField([string] $Name, [string] $Value, [bool] $Secret = $false) {
+    $type = [System.Windows.Automation.ControlType]::Edit
+    Wait-InteractionState { Find-InteractionControl $Name $type $main } "Missing $Name field."
+    $field = Find-InteractionControl $Name $type $main
+    if (!$field.Current.IsEnabled -or $field.Current.IsPassword -ne $Secret) { throw 'Unexpected field state.' }
+    $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($Value)
+}
+function Assert-DashboardHidden {
+    if ($app.HasExited -or [Test.InteractionShell]::IsWindowVisible($main) -or
+        ![Test.InteractionShell]::HasIconBounds($iconOwner)) {
+        throw 'Expected the receiver in the tray with a hidden dashboard.'
+    }
+}
+function Find-Invitation {
+    Find-InteractionWindow "Invitation $([char]0x00b7) Interaction Platform"
+}
+function Accept-Invitation([string] $Step) {
+    $message = Read-BrowserInput '^[a-f0-9]{32}$'
+    Wait-InteractionState { (Find-Invitation) -ne [IntPtr]::Zero } 'Missing invitation.'
+    $window = Find-Invitation
+    Wait-InteractionState {
+        Test-InteractionControls $window @('Accept', 'Decline', 'Dismiss', 'Emergency stop')
+    } 'Missing invitation controls.'
+    Assert-DashboardHidden
+    $text = [System.Windows.Automation.ControlType]::Text
+    if (Find-InteractionControl $message $text $window) { throw 'Message visible before approval.' }
+    if (!(Find-InteractionControl 'Guest via Coffee break' $text $window)) { throw 'Missing guest source.' }
+    Invoke-InteractionButton 'Accept' $window
+    Wait-InteractionState {
+        $body = Find-InteractionControl $message $text $window
+        $body -and !$body.Current.IsOffscreen -and $body.Current.BoundingRectangle.Width -gt 0 -and
+            (Test-InteractionControls $window @('Done', 'Dismiss', 'Emergency stop'))
+    } 'Missing approved message or safety controls.'
+    Assert-DashboardHidden
+    Confirm-Step $Step
+}
+function Confirm-Withdrawal([string] $Step) {
+    Wait-InteractionState { (Find-Invitation) -eq [IntPtr]::Zero } 'Invitation remained after withdrawal.'
+    Assert-DashboardHidden
+    Confirm-Step $Step
+}
+
+$app.Refresh()
+$main = $app.MainWindowHandle
+Wait-InteractionState {
+    [Test.InteractionShell]::FindIconOwner($main, $app.Id) -ne [IntPtr]::Zero
+} 'Shell did not return this receiver icon.'
+$iconOwner = [Test.InteractionShell]::FindIconOwner($main, $app.Id)
+$origin = Read-BrowserInput '^http://127\.0\.0\.1:[0-9]{4,5}$'
+if (([uri]$origin).Port -lt 1024) { throw 'Invalid relay port.' }
+Set-ReceiverField 'Server address' $origin
+Set-ReceiverField 'Handle' (Read-BrowserInput '^browser_[a-f0-9]{10}$')
+Set-ReceiverField 'Password' (Read-BrowserInput '^[a-f0-9]{32}$') $true
+Set-InteractionOption 'Messages' $true
+Invoke-InteractionButton 'Connect desktop' $main
+Wait-InteractionState { Find-InteractionControl 'Review permissions' ([System.Windows.Automation.ControlType]::Button) $main } 'Enrollment failed.'
+Confirm-Step 'enrolled'
+
+$null = Read-BrowserInput '^hide$'
+if (!$app.CloseMainWindow()) { throw 'Could not close the enrolled dashboard.' }
+Wait-InteractionState { ![Test.InteractionShell]::IsWindowVisible($main) } 'Dashboard still visible.'
+Assert-DashboardHidden
+Confirm-Step 'hidden'
+Accept-Invitation 'displayed'
+Confirm-Withdrawal 'revoked'
+Accept-Invitation 'before-loss'
+Confirm-Withdrawal 'offline'
+$null = Read-BrowserInput '^reconnected$'
+Assert-DashboardHidden
+if ((Find-Invitation) -ne [IntPtr]::Zero) { throw 'Invitation replayed after reconnect.' }
+Confirm-Step 'no-replay'
+Accept-Invitation 'after-recovery'
+$null = Read-BrowserInput '^stop$'
+Invoke-InteractionButton 'Emergency stop' (Find-Invitation)
+Confirm-Withdrawal 'stopped'
+
+$null = Read-BrowserInput '^restore$'
+Restore-InteractionWindow
+Wait-InteractionState {
+    Test-InteractionControls $app.MainWindowHandle @('Resume', 'Emergency stop', 'Exit application')
+} 'Restored dashboard did not show the paused state.'
+Confirm-Step 'restored'
+Exit-InteractionApp
+Wait-InteractionState { ![Test.InteractionShell]::HasIconBounds($iconOwner) } 'Tray icon remained after Exit.'
+Confirm-Step 'exited'

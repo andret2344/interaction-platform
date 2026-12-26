@@ -120,6 +120,15 @@ GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON intera
     Write-Output 'Windows browser origin, PHP API, MySQL, Redis and gateway are ready.'
     dotnet test desktop/Interaction.Tests --no-restore -c Release
     if ($LASTEXITCODE -ne 0) { throw 'Windows live transport tests failed.' }
+    $env:IP_WINDOWS_TRAY = '1'
+    Push-Location $web
+    try {
+        & $node node_modules/@playwright/test/cli.js test e2e/windows.spec.ts
+        if ($LASTEXITCODE -ne 0) { throw 'Installed Windows receiver and real guest check failed.' }
+    } finally {
+        Pop-Location
+        Remove-Item Env:IP_WINDOWS_TRAY
+    }
 } finally {
     if ($preview -and !$preview.HasExited) { $preview.Kill($true); $preview.WaitForExit() }
     if ($imported) {

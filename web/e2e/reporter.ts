@@ -6,8 +6,12 @@ export default class SafeReporter implements Reporter {
   printsToStdio() { return true }
   onTestEnd(test: TestCase, result: TestResult) {
     console.log(result.status, basename(test.location.file), test.title, '(' + result.duration + ' ms)')
-    if (result.status !== test.expectedStatus)
+    if (result.status !== test.expectedStatus) {
+      for (const { type, description } of result.annotations)
+        if (type === 'receiver' && description && /^([a-z-]+|failed (guest-delivery|verify-install)\.ps1:\d+)$/.test(description))
+          console.error('Receiver', description)
       for (const error of result.errors) this.onError(error)
+    }
   }
   onError(error: TestError) {
     const at = error.location

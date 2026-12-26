@@ -1,38 +1,8 @@
 import { test, expect } from '@playwright/test'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
-import { connect, createServer, type Socket } from 'node:net'
-import { once } from 'node:events'
-import { api, assertRevoked, button, createLink, guestToken, id, openGuest, origin, register, revoke } from './support'
-
-// An opaque loopback relay lets the test cut only the real receiver's network, without changing the backend.
-async function deviceNetwork() {
-  const clients = new Set<Socket>()
-  let offline = false
-  const server = createServer(client => {
-    if (offline) { client.destroy(); return }
-    const backend = connect(5173, '127.0.0.1')
-    clients.add(client)
-    client.on('close', () => { clients.delete(client); backend.destroy() })
-    client.on('error', () => client.destroy())
-    backend.on('error', () => backend.destroy())
-    backend.on('close', () => client.destroy())
-    client.pipe(backend).pipe(client)
-  })
-  server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  const address = server.address()
-  if (!address || typeof address === 'string') throw new Error('Loopback relay unavailable')
-  const cut = () => {
-    offline = true
-    for (const client of clients) client.destroy()
-  }
-  return {
-    origin: new URL(origin).protocol + '//127.0.0.1:' + address.port,
-    cut, restore: () => { offline = false },
-    close: () => { cut(); server.close() },
-  }
-}
+import { deviceNetwork } from './receiver'
+import { api, assertRevoked, button, createLink, guestToken, id, openGuest, register, revoke } from './support'
 
 // This X11 driver is only for scripts/verify-tray. It never uses the operator's display or desktop profile.
 const x = (...args: string[]) => execFileSync('xdotool', args, { encoding: 'utf8' }).trim()

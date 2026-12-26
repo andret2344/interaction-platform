@@ -1,0 +1,113 @@
+import { test, expect } from '@playwright/test'
+import { spawn } from 'node:child_process'
+import { createInterface } from 'node:readline'
+import { resolve } from 'node:path'
+import { deviceNetwork } from './receiver'
+import { api, assertRevoked, button, createLink, guestToken, id, openGuest, origin, register, revoke } from './support'
+
+// Only a fresh hosted machine may run setup. The helper owns the process and cleans
+// it up on EOF. Browser credentials, URLs and interaction text never enter argv.
+function installReceiver() {
+  const script = resolve('../packaging/windows/verify-install.ps1')
+  const runner = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', script, '-Live'], {
+    stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true,
+  })
+  const steps: string[] = []
+  const lines = createInterface({ input: runner.stdout })
+  lines.on('line', line => {
+    if (/^verified [a-z-]+$/.test(line)) steps.push(line.slice('verified '.length))
+    if (/^failed (guest-delivery|verify-install)\.ps1:\d+$/.test(line))
+      test.info().annotations.push({ type: 'receiver', description: line })
+  })
+  let ended = false
+  const exit = new Promise<number | null>(resolve => {
+    runner.on('error', () => { ended = true; resolve(null) })
+    runner.on('close', status => { ended = true; resolve(status) })
+  })
+  runner.stdin.on('error', () => { ended = true })
+  return {
+    async step(name: string, ...inputs: string[]) {
+      test.info().annotations.push({ type: 'receiver', description: name })
+      if (inputs.length) runner.stdin.write(inputs.join('\n') + '\n')
+      await expect.poll(() => ended || steps.length > 0, {
+        timeout: 35_000, message: 'Waiting for installed receiver at ' + name,
+      }).toBe(true)
+      expect(steps.shift(), 'Installed receiver at ' + name).toBe(name)
+    },
+    async close() {
+      if (!runner.stdin.writableEnded) runner.stdin.end()
+      return exit
+    },
+  }
+}
+
+test('installed Windows receiver accepts a browser guest in the tray, revokes, reconnects and stops', async ({ page, browser }) => {
+  test.setTimeout(180_000)
+  if (process.platform !== 'win32' || process.env.IP_WINDOWS_TRAY !== '1' || process.env.GITHUB_ACTIONS !== 'true' ||
+      process.env.RUNNER_ENVIRONMENT !== 'github-hosted' || origin !== 'http://127.0.0.1:5173')
+    throw new Error('Requires the disposable Windows package workflow')
+  const user = await register(page)
+  const network = await deviceNetwork()
+  const receiver = installReceiver()
+  try {
+    await receiver.step('enrolled', network.origin, user.handle, user.password)
+    await expect(page.getByText('1 / 1 online')).toBeVisible()
+    const device = (await api(page, '/me')).devices[0]
+    expect(device.permissions).toEqual(['message'])
+    const first = await createLink(page)
+    await receiver.step('hidden')
+    const visit = async (url: string) => {
+      const guest = await openGuest(browser, url)
+      await expect(button(guest, 'Send request')).toBeEnabled()
+      await expect(button(guest, 'Reaction')).toHaveCount(0)
+      const token = await guestToken(guest)
+      return {
+        guest,
+        async approve(step: string) {
+          const message = id()
+          await guest.getByLabel('Your message').fill(message)
+          await guest.getByLabel('Duration in seconds').fill('90')
+          await button(guest, 'Send request').click()
+          await expect(guest.getByText('Awaiting approval', { exact: true })).toBeVisible()
+          await receiver.step(step, message)
+          await expect(guest.getByText('In progress', { exact: true })).toBeVisible()
+        },
+        async checkClosed() {
+          await assertRevoked(guest, token)
+          await guest.context().close()
+        },
+      }
+    }
+    const original = await visit(first)
+    await original.approve('displayed')
+    await revoke(page)
+    await receiver.step('revoked')
+    await original.checkClosed()
+
+    const resumed = await visit(await createLink(page))
+    await resumed.approve('before-loss')
+    network.cut()
+    await receiver.step('offline')
+    await expect(resumed.guest.getByText('Desktop offline', { exact: true })).toBeVisible()
+    await expect(button(resumed.guest, 'Send request')).toBeDisabled()
+    network.restore()
+    await expect(button(resumed.guest, 'Send request')).toBeEnabled({ timeout: 20_000 })
+    await expect(resumed.guest.getByText('Cancelled', { exact: true })).toBeVisible()
+    await receiver.step('no-replay', 'reconnected')
+    await resumed.approve('after-recovery')
+    await receiver.step('stopped', 'stop')
+    await resumed.checkClosed()
+    await expect.poll(async () => (await api(page, '/me')).paused).toBe(true)
+    expect((await api(page, '/me')).linksSuspended).toBe(true)
+    const history = (await api(page, '/activity')).interactions
+    expect(history.map((entry: { status: string }) => entry.status)).toEqual(['cancelled', 'cancelled', 'cancelled'])
+    await receiver.step('restored', 'restore')
+    await receiver.step('exited')
+    expect(await receiver.close()).toBe(0)
+    await expect.poll(async () => (await api(page, '/me')).devices[0].online).toBe(false)
+  } finally {
+    network.close()
+    await receiver.close()
+    await user.cleanup()
+  }
+})

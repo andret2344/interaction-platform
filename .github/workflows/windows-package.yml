@@ -6,6 +6,9 @@ on:
       - 'desktop/**'
       - 'contracts/catalog.v1.json'
       - 'packaging/windows/**'
+      - 'web/e2e/windows.spec.ts'
+      - 'web/e2e/receiver.ts'
+      - 'web/e2e/support.ts'
       - 'scripts/package-windows.py'
       - '.github/workflows/windows-package.yml'
   push:
@@ -14,6 +17,9 @@ on:
       - 'desktop/**'
       - 'contracts/catalog.v1.json'
       - 'packaging/windows/**'
+      - 'web/e2e/windows.spec.ts'
+      - 'web/e2e/receiver.ts'
+      - 'web/e2e/support.ts'
       - 'scripts/package-windows.py'
       - '.github/workflows/windows-package.yml'
 permissions:
@@ -96,7 +102,7 @@ jobs:
         with:
           name: temporary-service-for-windows-tests
           path: ${{ runner.temp }}/service-test
-      - name: Verify the Windows receiver against the real loopback service
+      - name: Verify the Windows transport and installed tray receiver with a browser guest
         env:
           IP_QA_SHA256: ${{ needs.test-service.outputs.digest }}
         shell: pwsh

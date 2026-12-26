@@ -243,7 +243,9 @@ Perform the same eleven steps by hand on Windows. Use one synthetic owner, a new
 | 10 | Double-click the icon. | The original dashboard returns. The process count is one. No cancelled interaction reopens. |
 | 11 | Choose **Exit application**. | Windows, process, tray icon and live presence disappear. No pending action resumes on relaunch. |
 
-The automated native test also checks minimize and second launch, a connection cut mid-invitation, automatic reconnect without replay, three distinct on-screen windows and a second offline Stop. It reads the local-only notice, then checks that reconnection delivers the pending account-wide pause and suspension and clears the notice.
+The Linux native test also checks minimize and second launch, a connection cut mid-invitation, automatic reconnect without replay, three distinct on-screen windows and a second offline Stop. It reads the local-only notice, then checks that reconnection delivers the pending account-wide pause and suspension and clears the notice.
+
+The [Windows package workflow](WINDOWS.md#hosted-windows-service-check) uses an installed copy, Chrome and Windows UI Automation on a disposable hosted worker. It shares the Linux test's loopback device relay. Its two live transport tests and the guest journey use a total of three registrations on a fresh isolated stack. The Windows test checks revocation, a connection cut during execution and the invitation's Stop button. It verifies shell registration and restores the dashboard by second launch. Check the tray gestures separately on both client editions. Never run the installer harness on a personal workstation.
 
 ## Windows 10 and 11 acceptance
 

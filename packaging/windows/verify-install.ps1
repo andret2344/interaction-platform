@@ -1,7 +1,12 @@
 # Run only on a fresh Windows CI runner. Never replace a user's installation or preferences.
+param([switch] $Live)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
     throw 'This destructive installation test is restricted to a disposable GitHub-hosted runner.'
+}
+if ($Live -and ($env:IP_WINDOWS_TRAY -ne '1' -or $env:IP_TEST_ORIGIN -cne 'http://127.0.0.1:5173' -or
+    ![Console]::IsInputRedirected)) {
+    throw 'The live test needs the isolated service and the browser test pipe.'
 }
 $targets = @(Get-ChildItem (Join-Path $PSScriptRoot '..\..\artifacts') -Filter '*-setup.exe')
 if ($targets.Count -ne 1) { throw 'Expected one installer.' }
@@ -38,6 +43,8 @@ public static System.IntPtr WindowByClass(string name) { return FindWindowW(name
 public static System.IntPtr WindowByTitle(string title) { return FindWindowW(null, title); }
 [System.Runtime.InteropServices.DllImport("user32.dll")]
 public static extern bool ShowWindowAsync(System.IntPtr window, int command);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern bool IsWindowVisible(System.IntPtr window);
 [System.Runtime.InteropServices.DllImport("user32.dll")]
 public static extern bool SetWindowPos(System.IntPtr window, System.IntPtr after, int x, int y, int width, int height, uint flags);
 [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
@@ -105,8 +112,11 @@ try {
     $hasTray = [Test.InteractionShell]::WindowByClass('Shell_TrayWnd') -ne [IntPtr]::Zero
     $iconOwner = [IntPtr]::Zero
     if ($hasTray) { $iconOwner = [Test.InteractionShell]::FindIconOwner($app.MainWindowHandle, $app.Id) }
-    if (!$app.CloseMainWindow()) { throw 'Could not close the dashboard.' }
-    if ($hasTray) {
+    if ($Live) {
+        if (!$hasTray) { throw 'The live scenario requires Explorer.' }
+    } elseif (!$app.CloseMainWindow()) {
+        throw 'Could not close the dashboard.'
+    } elseif ($hasTray) {
         Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -eq 0 } 'Close did not hide the dashboard.'
         if ($app.HasExited) { throw 'Default close terminated the application.' }
         if ($iconOwner -ne [IntPtr]::Zero) {
@@ -154,23 +164,31 @@ try {
         $button = Find-InteractionControl $Label $type $Window
         $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
     }
-    function Find-InteractionPreview {
-        $dot = [char]0x00b7
-        $name = "Preview $dot Message $dot Interaction Platform"
+    function Find-InteractionWindow([string] $Name) {
         $match = [Test.InteractionShell]::WindowByTitle($name)
-        if ($match -ne [IntPtr]::Zero) { return $match }
+        if ($match -ne [IntPtr]::Zero -and [Test.InteractionShell]::IsWindowVisible($match)) {
+            $element = [System.Windows.Automation.AutomationElement]::FromHandle($match)
+            if ($element.Current.ProcessId -ne $app.Id) { throw 'Unexpected window owner.' }
+            return $match
+        }
         $app.Refresh()
-        if ($app.HasExited) { throw 'Receiver exited during Playground verification.' }
+        if ($app.HasExited) { throw 'Receiver exited during window verification.' }
         $owner = [System.Windows.Automation.PropertyCondition]::new(
             [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $app.Id)
         $windows = [System.Windows.Automation.AutomationElement]::RootElement.FindAll(
             [System.Windows.Automation.TreeScope]::Children, $owner)
         foreach ($candidate in $windows) {
             try {
-                if ($candidate.Current.Name -eq $name) { return [IntPtr]$candidate.Current.NativeWindowHandle }
+                if ($candidate.Current.Name -eq $name -and !$candidate.Current.IsOffscreen) {
+                    return [IntPtr]$candidate.Current.NativeWindowHandle
+                }
             } catch [System.Windows.Automation.ElementNotAvailableException] { continue }
         }
         return [IntPtr]::Zero
+    }
+    function Find-InteractionPreview {
+        $dot = [char]0x00b7
+        Find-InteractionWindow "Preview $dot Message $dot Interaction Platform"
     }
     function Test-InteractionIcon {
         # Ask only for this product's public offline status. Explorer can hide overflow items from UIA.
@@ -256,6 +274,11 @@ try {
             try { $json = $reader.ReadToEnd() } finally { $reader.Dispose() }
         } finally { $stream.Dispose() }
         $json | ConvertFrom-Json
+    }
+
+    if ($Live) {
+        & (Join-Path $PSScriptRoot 'qa\guest-delivery.ps1')
+        return
     }
 
     # Keep safety and exit controls in bounds at a compact window size.
@@ -382,6 +405,16 @@ try {
     }
     Exit-InteractionApp
     if (Get-InteractionStartup) { throw 'Auto-start was enabled without a choice.' }
+} catch {
+    if ($Live) {
+        # Report only source locations. UI Automation errors may include form contents.
+        foreach ($entry in ($_.ScriptStackTrace -split "`n")) {
+            if ($entry -match '(guest-delivery|verify-install)\.ps1: line ([0-9]+)') {
+                [Console]::Out.WriteLine("failed $($Matches[1]).ps1:$($Matches[2])")
+            }
+        }
+    }
+    throw
 } finally {
     if ($app -and !$app.HasExited) { $app.Kill(); $app.WaitForExit() }
     $uninstaller = Join-Path $folder 'unins000.exe'
@@ -389,8 +422,8 @@ try {
         $remove = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait
         if ($remove.ExitCode -ne 0) { throw 'Uninstall failed.' }
     }
-}
-if ((Test-Path $exe) -or (Test-Path (Join-Path $profileFolder 'preferences.json')) -or (Get-InteractionStartup)) {
-    throw 'Installation, startup or preferences remained after uninstall.'
+    if ((Test-Path $exe) -or (Test-Path (Join-Path $profileFolder 'preferences.json')) -or (Get-InteractionStartup)) {
+        throw 'Installation, startup or preferences remained after uninstall.'
+    }
 }
 Write-Output 'Setup, launch, close policy, single-instance enforcement, explicit Exit and uninstall passed.'

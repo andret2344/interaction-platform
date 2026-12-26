@@ -24,6 +24,7 @@ export default defineConfig({
   },
   testIgnore: [
     ...(process.env.IP_ISOLATED_TRAY === '1' ? [] : ['**/native.spec.ts']),
+    ...(process.env.IP_WINDOWS_TRAY === '1' ? [] : ['**/windows.spec.ts']),
     ...(process.env.IP_TEST_PWA === '1' ? [] : ['**/offline.spec.ts']),
   ],
 })
