@@ -60,21 +60,51 @@ export function live<T extends { role: string }>(role: T['role'], receive: (snap
   let retryTimer: number | undefined
   let watchdog: number | undefined
   const connected = ref(false)
+  let lastWall = 0
+  let lastTick = 0
+  const timeout = 6500
+
+  function detach() {
+    const ws = socket
+    socket = undefined
+    connected.value = false
+    clearTimeout(watchdog)
+    if (!ws) return
+    // Drop callbacks and invalidate the snapshot before the network close handshake.
+    ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null
+    ws.close()
+  }
 
   function close() {
     ended = true
-    connected.value = false
-    clearTimeout(watchdog)
     clearTimeout(retryTimer)
-    socket?.close()
+    window.removeEventListener('offline', offline)
+    window.removeEventListener('pageshow', current)
+    document.removeEventListener('visibilitychange', current)
+    detach()
   }
 
   function retry() {
-    clearTimeout(watchdog)
     if (ended) return
-    connected.value = false
+    detach()
+    clearTimeout(retryTimer)
     retryTimer = window.setTimeout(connect, retryMs + Math.random() * 200)
     retryMs = Math.min(15000, retryMs * 2)
+  }
+
+  function offline() {
+    if (socket) retry()
+  }
+
+  // Timers can be suspended while the tab or machine sleeps. A buffered frame
+  // cannot renew an expired connection, even if it runs before the timer.
+  function expired() {
+    const elapsed = Date.now() - lastWall
+    return elapsed >= timeout || elapsed < -1000 || performance.now() - lastTick >= timeout
+  }
+  function current() {
+    if (socket && expired()) retry()
+    return connected.value
   }
 
   function fail(code: string) {
@@ -89,43 +119,59 @@ export function live<T extends { role: string }>(role: T['role'], receive: (snap
   async function connect() {
     if (ended) return
     try {
-      const { ticket } = await api<{ ticket: string }>('/socket/ticket', 'POST', {}, guest)
+      const { ticket, version } = await api<{ ticket: string, version: number }>('/socket/ticket', 'POST', {}, guest)
       if (ended) return
+      if (version !== 1 || typeof ticket !== 'string' || !/^t_[a-zA-Z0-9_-]{43}$/.test(ticket)) throw new ApiError('bad_ticket')
       const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws')
       socket = ws
       let seq = 0
+      let serverTime = 0
+      const lost = () => { if (socket === ws) retry() }
       const arm = () => {
         clearTimeout(watchdog)
-        watchdog = window.setTimeout(() => ws.close(), 6500)
+        lastWall = Date.now()
+        lastTick = performance.now()
+        watchdog = window.setTimeout(lost, timeout)
       }
       arm()
-      ws.onopen = () => ws.send(JSON.stringify({ v: 1, type: 'auth', ticket }))
+      ws.onopen = () => {
+        if (socket !== ws) return
+        if (expired()) return lost()
+        try { ws.send(JSON.stringify({ v: 1, type: 'auth', ticket })) } catch { lost() }
+      }
       ws.onmessage = event => {
         if (ended || socket !== ws) return
+        if (expired()) return lost()
         try {
-          if (typeof event.data !== 'string' || event.data.length > 131072) throw new Error()
+          if (typeof event.data !== 'string' || event.data.length > 131072 ||
+              new TextEncoder().encode(event.data).byteLength > 131072) throw new Error()
           const frame = JSON.parse(event.data)
           if (frame.v !== 1) throw new Error()
           if (frame.type === 'error') {
-            if (!fail(frame.error)) ws.close()
+            if (!fail(frame.error)) lost()
             return
           }
-          if (frame.type !== 'state' || frame.seq !== ++seq || frame.data?.role !== role) throw new Error()
+          if (frame.type !== 'state' || frame.seq !== ++seq || frame.data?.role !== role ||
+              !Number.isSafeInteger(frame.serverTime) || frame.serverTime <= 0 || frame.serverTime < serverTime) throw new Error()
+          serverTime = frame.serverTime
           receive(frame.data)
+          if (socket !== ws) return
           ws.send(JSON.stringify({ v: 1, type: 'ack', seq }))
           retryMs = 500
           connected.value = true
           arm()
-        } catch { ws.close() }
+        } catch { lost() }
       }
-      ws.onclose = retry
-      ws.onerror = () => ws.close()
+      ws.onclose = ws.onerror = lost
     } catch (e) {
       if (!ended && (!(e instanceof ApiError) || !fail(e.code))) retry()
     }
   }
+  window.addEventListener('offline', offline)
+  window.addEventListener('pageshow', current)
+  document.addEventListener('visibilitychange', current)
   void connect()
-  return { connected, close }
+  return { connected, current, close }
 }
 
 export function useClock(seconds = 1) {

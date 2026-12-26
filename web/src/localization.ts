@@ -45,6 +45,7 @@ export function errorText(code: string): string {
     desktop_required: ['A desktop permission changed. Reopen this form. Only the desktop can add types.', 'Zmieniono uprawnienia komputera. Otwórz formularz ponownie. Typy możesz dodać tylko na komputerze.'],
     safety_changed: ['Safety settings changed. Review the current permissions and try again.', 'Ustawienia bezpieczeństwa się zmieniły. Sprawdź aktualne uprawnienia i spróbuj ponownie.'],
     session_changed: ['Another tab switched accounts. Sign in again.', 'Konto zmieniono w innej karcie. Zaloguj się ponownie.'],
+    invalid_snapshot: ['This session could not be verified. Reconnect before sending.', 'Nie udało się potwierdzić sesji. Połącz się ponownie przed wysłaniem prośby.'],
     same_password: ['Choose a different new password.', 'Wybierz inne nowe hasło.'],
     invalid_credentials: ['Check your handle and password.', 'Sprawdź nazwę użytkownika i hasło.'],
     unauthorized: ['Your session has ended. Sign in again.', 'Sesja się zakończyła. Zaloguj się ponownie.'],

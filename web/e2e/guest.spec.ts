@@ -169,6 +169,19 @@ test('PIN and mobile guest, live device, modified payload, acceptance and revoca
       socket!.send(JSON.stringify({ v: 1, type: 'ack', seq: frame.seq }))
     }
     await expect(button(visitor, 'Send request')).toBeEnabled()
+    // A browser network loss must immediately withdraw live availability. The
+    // new authenticated stream keeps the visit and cannot submit the draft.
+    const draft = id()
+    await visitor.getByLabel('Your message').fill(draft)
+    await visitor.context().setOffline(true)
+    try {
+      await expect(button(visitor, 'Send request')).toBeDisabled()
+      await expect(visitor.getByText('Waiting for a secure connection. Sending is disabled.')).toBeVisible()
+    } finally { await visitor.context().setOffline(false) }
+    await expect(button(visitor, 'Send request')).toBeEnabled({ timeout: 16_000 })
+    expect(await guestToken(visitor) === guest).toBe(true)
+    await expect(visitor.getByLabel('Your message')).toHaveValue(draft)
+    expect((await api(visitor, '/guest/session', undefined, 'GET', guest)).requests).toEqual([])
     const denied = await visitor.request.post(origin + '/api/v1/requests', {
       headers: { Authorization: 'Bearer ' + guest, 'X-Interaction-Client': '1' },
       data: { requestId: id(), kind: 'reaction', duration: 5, config: { symbol: 'heart' } },

@@ -5,6 +5,7 @@ import { api, ApiError, live, useClock, useTask } from '../api'
 import { count, t, errorText, usePageTitle } from '../localization'
 import { isLive, newId, type GuestPanel, type Interaction } from '../models'
 import { guestSession, keepGuestSession, takeSecret } from '../guestSecret'
+import { validGuestState } from '../guestState'
 import Preferences from '../components/Preferences.vue'
 import Brand from '../components/Brand.vue'
 import RequestComposer from '../components/RequestComposer.vue'
@@ -84,14 +85,18 @@ function failure(e: unknown) {
     socket.value?.close()
   }
 }
+function updatePanel(data: unknown) {
+  if (!validGuestState(data, panel.value)) throw new ApiError('invalid_snapshot')
+  panel.value = data
+}
 async function reload() {
   // A later read or authenticated snapshot wins, even when the earlier HTTP response arrives last.
   const current = generation
   const version = ++readVersion
   const fresh = () => current === generation && version === readVersion && stage.value === 'session'
   try {
-    const data = await api<GuestPanel>('/guest/session', 'GET', undefined, guest)
-    if (fresh()) panel.value = data
+    const data = await api<unknown>('/guest/session', 'GET', undefined, guest)
+    if (fresh()) updatePanel(data)
   } catch (e) {
     if (fresh()) failure(e)
   }
@@ -114,21 +119,21 @@ async function join() {
       keepGuestSession(guest)
       secret = pin.value = ''
     }
-    const data = await api<GuestPanel>('/guest/session', 'GET', undefined, guest)
+    const data = await api<unknown>('/guest/session', 'GET', undefined, guest)
     if (current !== generation) return
-    panel.value = data
+    updatePanel(data)
     stage.value = 'session'
     socket.value = live<GuestPanel & { role: 'guest' }>('guest', snapshot => {
       if (current !== generation) return
       ++readVersion
-      panel.value = snapshot
+      updatePanel(snapshot)
     }, guest, code => { if (current === generation) close(code === 'unauthorized' ? 'link_expired' : code) })
   } catch (e) {
     if (current === generation) failure(e)
   } finally { busy.value = false }
 }
 function send(data: Interaction) {
-  if (!canSend.value) return
+  if (!socket.value?.current() || !canSend.value || !panel.value || panel.value.expiresAt * 1000 <= Date.now()) return
   const current = generation
   void task.run(async () => {
     try {
