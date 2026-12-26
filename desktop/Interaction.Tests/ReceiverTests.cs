@@ -12,7 +12,8 @@ public sealed class ReceiverTests
     private const string GrantId = "22222222222222222222222222222222";
     private const string Generation = "33333333333333333333333333333333";
     private const string RequestId = "44444444444444444444444444444444";
-    private static readonly long Now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+    // Advancing through many synthetic frames must not age unrelated fixtures on slower runners.
+    private const long Now = 1_800_000_000;
     private static readonly Delivery Request = new(RequestId, "message", JsonSerializer.SerializeToElement(new { text = "Hi" }),
         10, false, GrantId, Generation, "link", "requested", Now, Now + 30, Now + 100);
     private static readonly DeviceSnapshot State = new("device", Device, Generation, Now + 500, false, false,
@@ -61,11 +62,11 @@ public sealed class ReceiverTests
             authorized with { Grants = [grant with { Permissions = ["message", "random"] }] },
         })
         {
-            var gate = new ConsentGate(Catalog, Device, State.ExpiresAt, permission);
+            var gate = new ConsentGate(Catalog, Device, State.ExpiresAt, permission, new ManualClock());
             gate.Apply(Frame(denied), Now);
             Assert.Empty(gate.Active);
         }
-        var allowed = new ConsentGate(Catalog, Device, State.ExpiresAt, permission);
+        var allowed = new ConsentGate(Catalog, Device, State.ExpiresAt, permission, new ManualClock());
         allowed.Apply(Frame(authorized), Now);
         Assert.Single(allowed.Active);
         allowed.SetPermissions(["message", "random"]);
@@ -105,7 +106,7 @@ public sealed class ReceiverTests
     [Fact]
     public void ReplayedPolicyCannotUndoASafetyChangeEvenAfterReconnect()
     {
-        var gate = new ConsentGate(Catalog, Device, State.ExpiresAt, ["message"]);
+        var gate = new ConsentGate(Catalog, Device, State.ExpiresAt, ["message"], new ManualClock());
         gate.Apply(Frame(State with { Paused = true, SafetyRevision = 3 }), Now);
         gate.Disconnect();
         Assert.Throws<InvalidDataException>(() => gate.Apply(Frame(State with { SafetyRevision = 2 }), Now));
@@ -117,7 +118,7 @@ public sealed class ReceiverTests
     [Fact]
     public void RequiresDeviceAndLocalAndScopedConsent()
     {
-        var gate = new ConsentGate(Catalog, Device, State.ExpiresAt, []);
+        var gate = new ConsentGate(Catalog, Device, State.ExpiresAt, [], new ManualClock());
         gate.Apply(Frame(State), Now);
         Assert.Empty(gate.Active);
         gate.SetPermissions(["message"]);
@@ -143,7 +144,7 @@ public sealed class ReceiverTests
             State with { Requests = [Request with { Config = JsonSerializer.SerializeToElement(new { text = "Hi", url = "x" }) }] },
         })
         {
-            gate = new ConsentGate(Catalog, Device, State.ExpiresAt, ["message"]);
+            gate = new ConsentGate(Catalog, Device, State.ExpiresAt, ["message"], new ManualClock());
             gate.Apply(Frame(denied), Now);
             Assert.Empty(gate.Active);
         }
@@ -162,11 +163,11 @@ public sealed class ReceiverTests
             State with { Grants = [State.Grants[0] with { AllowFlows = true }], Requests = [Request with { RunId = request.RunId }] },
         })
         {
-            var gate = new ConsentGate(Catalog, Device, State.ExpiresAt, ["message"]);
+            var gate = new ConsentGate(Catalog, Device, State.ExpiresAt, ["message"], new ManualClock());
             gate.Apply(Frame(denied), Now);
             Assert.Empty(gate.Active);
         }
-        var allowed = new ConsentGate(Catalog, Device, State.ExpiresAt, ["message"]);
+        var allowed = new ConsentGate(Catalog, Device, State.ExpiresAt, ["message"], new ManualClock());
         allowed.Apply(Frame(authorized), Now);
         Assert.Single(allowed.Active);
         allowed.Apply(Frame(authorized with { Requests = [request with { RunId = null }] }, 2), Now);
@@ -176,7 +177,7 @@ public sealed class ReceiverTests
     [Fact]
     public void StopAndWithdrawalNeverRestorePendingWork()
     {
-        var gate = new ConsentGate(Catalog, Device, State.ExpiresAt, ["message"]);
+        var gate = new ConsentGate(Catalog, Device, State.ExpiresAt, ["message"], new ManualClock());
         gate.Apply(Frame(State), Now);
         Assert.Single(gate.Active);
         gate.SetLocal(true, true);
@@ -192,7 +193,7 @@ public sealed class ReceiverTests
     [Fact]
     public void ChangedContentsOrStaleFramesFailClosed()
     {
-        var gate = new ConsentGate(Catalog, Device, State.ExpiresAt, ["message"]);
+        var gate = new ConsentGate(Catalog, Device, State.ExpiresAt, ["message"], new ManualClock());
         gate.Apply(Frame(State), Now);
         var changed = Request with { Config = JsonSerializer.SerializeToElement(new { text = "Different" }) };
         gate.Apply(Frame(State with { Requests = [changed] }, 2), Now);
@@ -206,7 +207,7 @@ public sealed class ReceiverTests
             Frame(State, 2), Frame(State) with { V = 2 }, Frame(State) with { ServerTime = Now - 90 },
         })
         {
-            var fresh = new ConsentGate(Catalog, Device, State.ExpiresAt, ["message"]);
+            var fresh = new ConsentGate(Catalog, Device, State.ExpiresAt, ["message"], new ManualClock());
             Assert.Throws<InvalidDataException>(() => fresh.Apply(invalid, Now));
             Assert.Empty(fresh.Active);
         }
@@ -219,7 +220,7 @@ public sealed class ReceiverTests
     {
         var transport = new DelayedTransport();
         var enrollment = new Enrollment(Device, "Mine", "test", Now + 500, ["message"]);
-        await using var receiver = new Receiver(transport, enrollment, Catalog, new LocalSafety());
+        await using var receiver = new Receiver(transport, enrollment, Catalog, new LocalSafety(), new ManualClock());
         receiver.Start();
         Assert.Single(receiver.Gate.Active);
         var accepting = receiver.AcceptAsync(Request);
@@ -315,7 +316,7 @@ public sealed class ReceiverTests
     {
         var transport = new DelayedTransport { Reply = new SafetyState(paused, suspended, revision) };
         var enrollment = new Enrollment(Device, "Mine", "test", Now + 500, ["message"]);
-        await using var receiver = new Receiver(transport, enrollment, Catalog, new LocalSafety(true, true, PendingStop: true));
+        await using var receiver = new Receiver(transport, enrollment, Catalog, new LocalSafety(true, true, PendingStop: true), new ManualClock());
         receiver.Start();
         Assert.True(receiver.Safety.Pending);
         Assert.True(receiver.Gate.Paused);
@@ -330,7 +331,7 @@ public sealed class ReceiverTests
     {
         var transport = new DelayedTransport { Reply = new SafetyState(false, false, 0) };
         var enrollment = new Enrollment(Device, "Mine", "test", Now + 500, ["message"]);
-        await using var receiver = new Receiver(transport, enrollment, Catalog, new LocalSafety(true, true));
+        await using var receiver = new Receiver(transport, enrollment, Catalog, new LocalSafety(true, true), new ManualClock());
         receiver.Start();
         await Assert.ThrowsAsync<InvalidDataException>(() => receiver.ResumeAsync(false));
         Assert.True(receiver.Gate.Paused);
@@ -419,6 +420,32 @@ public sealed class ReceiverTests
         await Assert.ThrowsAsync<ServiceException>(() => receiver.ResumeAsync(false));
     }
 
+    [Fact]
+    public async Task ReplayCapacityStopsNewStreamsButStillConfirmsEmergencyStop()
+    {
+        var clock = new ManualClock();
+        var transport = new DelayedTransport { FillReplaySet = true, Reply = new SafetyState(true, true, 1) };
+        var enrollment = new Enrollment(Device, "Mine", "test", Now + 500, ["message"]);
+        await using var receiver = new Receiver(transport, enrollment, Catalog, new LocalSafety(), clock);
+        var confirmed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        receiver.SafetyChanged += safety =>
+        {
+            if (!safety.Pending && safety.Paused && safety.LinksOff) confirmed.TrySetResult();
+        };
+        receiver.Start();
+        Assert.Equal(65_537, transport.Offered);
+        Assert.Equal(ConnectionStatus.RestartRequired, receiver.Status);
+        Assert.Empty(receiver.Gate.Active);
+        Assert.False(receiver.Gate.Fresh);
+        receiver.EmergencyStop();
+        Assert.True(receiver.Gate.Paused && receiver.Gate.LinksOff);
+        await confirmed.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Equal(ConnectionStatus.RestartRequired, receiver.Status);
+        Assert.Throws<InvalidDataException>(() => receiver.Gate.Apply(Frame(State with { Requests = [] }), Now));
+        Assert.Equal(1, transport.Opened);
+        Assert.Empty(receiver.Gate.Active);
+    }
+
     private sealed class ManualClock : TimeProvider
     {
         private long _ticks;
@@ -440,10 +467,22 @@ public sealed class ReceiverTests
             return Saved.Task;
         }
         public SafetyState? Reply { get; set; }
+        public bool FillReplaySet { get; init; }
+        public int Opened { get; private set; }
+        public int Offered { get; private set; }
 
         public async IAsyncEnumerable<StateFrame> ReceiveAsync(Enrollment device, [EnumeratorCancellation] CancellationToken ct)
         {
-            yield return Frame(State);
+            Opened++;
+            if (FillReplaySet && Opened == 1)
+            {
+                for (var seq = 1; seq <= 65_537; seq++)
+                {
+                    Offered++;
+                    yield return Frame(State with { Requests = [Request with { Id = seq.ToString("x32") }] }, seq);
+                }
+            }
+            else yield return Frame(State);
             await Task.Delay(Timeout.Infinite, ct);
         }
 

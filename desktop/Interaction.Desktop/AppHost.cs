@@ -50,6 +50,7 @@ internal sealed class AppHost
         ConnectionStatus.Connecting => L("Connecting", "Łączenie"),
         ConnectionStatus.Retrying => L("Reconnecting", "Ponowne łączenie"),
         ConnectionStatus.Revoked => L("Sign in again", "Zaloguj się ponownie"),
+        ConnectionStatus.RestartRequired => L("Restart required", "Uruchom ponownie"),
         ConnectionStatus.InvalidState => L("Invalid connection", "Nieprawidłowe połączenie"),
         ConnectionStatus.Online => Paused ? L("Paused", "Wstrzymano") :
             Active > 0 ? L("Interaction active", "Aktywna interakcja") : L("Connected", "Połączono"),

@@ -17,6 +17,7 @@ public sealed class ConsentGate(Catalog catalog, string deviceId, long enrolledU
     private long _observedAt;
     private long _observedUtc;
     private const int WatchdogSeconds = 5;
+    private const int MaxRemembered = 65_536;
 
     // A wall-clock correction must not extend consent. A suspended device also has to see a fresh generation.
     private long UtcNow => _clock.GetUtcNow().ToUnixTimeSeconds();
@@ -24,6 +25,7 @@ public sealed class ConsentGate(Catalog catalog, string deviceId, long enrolledU
     public long CurrentTime => _generation == null ? UtcNow : Math.Max(UtcNow, _timeFloor + (long)Elapsed);
     public bool Fresh => _generation != null && Elapsed < WatchdogSeconds && UtcNow - _observedUtc < WatchdogSeconds;
 
+    public bool RestartRequired { get; private set; }
     public bool LocalPause { get; private set; }
     public bool LocalLinksOff { get; private set; }
     public string? ServerLabel { get; private set; }
@@ -85,6 +87,7 @@ public sealed class ConsentGate(Catalog catalog, string deviceId, long enrolledU
 
     private void ApplyVerified(StateFrame frame, long now)
     {
+        if (RestartRequired) throw new InvalidDataException("Receiver session limit reached");
         var data = frame.Data;
         if (frame.V != 1 || frame.Type != "state" || frame.Seq != _sequence + 1 ||
             frame.ServerTime < now - WatchdogSeconds || frame.ServerTime > now + WatchdogSeconds ||
@@ -119,6 +122,12 @@ public sealed class ConsentGate(Catalog catalog, string deviceId, long enrolledU
         var retained = new HashSet<string>();
         foreach (var request in data.Requests)
         {
+            // The bound spans reconnects. Never evict an ID to make room for a new one.
+            if (_seen.Count >= MaxRemembered && !_seen.Contains(request.Id))
+            {
+                RestartRequired = true;
+                throw new InvalidDataException("Receiver session limit reached");
+            }
             var first = _seen.Add(request.Id);
             if (!first && !_active.ContainsKey(request.Id)) continue;
             if (Paused || (LinksOff && request.Source == "link") ||
@@ -137,8 +146,6 @@ public sealed class ConsentGate(Catalog catalog, string deviceId, long enrolledU
             _active[request.Id] = new Invitation(request, grant);
         }
         foreach (var id in _active.Keys.Except(retained).ToArray()) Dismiss(id);
-        // Keep memory bounded, and fail closed instead of recycling replay identifiers.
-        if (_seen.Count > 65536) throw new InvalidDataException("Receiver session limit reached");
     }
 
     private bool Permitted(Delivery request, Grant grant, DeviceSnapshot device, long now) =>

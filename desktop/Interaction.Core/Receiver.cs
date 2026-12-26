@@ -1,6 +1,6 @@
 namespace Interaction.Core;
 
-public enum ConnectionStatus { Offline, Connecting, Online, Retrying, Revoked, InvalidState }
+public enum ConnectionStatus { Offline, Connecting, Online, Retrying, Revoked, InvalidState, RestartRequired }
 
 public sealed record LocalSafety(bool Paused = false, bool LinksOff = false, bool PendingStop = false,
     bool PendingPause = false, bool PendingSuspend = false)
@@ -193,10 +193,18 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
             try
             {
                 // Keep the tray menu stable across repeated offline attempts.
-                Status = firstAttempt ? ConnectionStatus.Connecting : ConnectionStatus.Retrying;
+                Status = Gate.RestartRequired ? ConnectionStatus.RestartRequired :
+                    firstAttempt ? ConnectionStatus.Connecting : ConnectionStatus.Retrying;
                 firstAttempt = false;
                 Changed?.Invoke();
                 await SynchronizeSafetyAsync(ct);
+                if (Gate.RestartRequired)
+                {
+                    // A fresh socket cannot reset this receiver's replay set. A local withdrawal
+                    // cancels this wait and runs the HTTP safety synchronization above again.
+                    await Task.Delay(Timeout.Infinite, ct);
+                    continue;
+                }
                 await foreach (var frame in api.ReceiveAsync(device, ct))
                 {
                     if (ct.IsCancellationRequested) break;
@@ -228,6 +236,7 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
                 _refused.Clear();
                 _connection = null;
                 if (stop.IsCancellationRequested) Status = ConnectionStatus.Offline;
+                else if (!terminal && Gate.RestartRequired) Status = ConnectionStatus.RestartRequired;
                 else if (Status is ConnectionStatus.Connecting or ConnectionStatus.Online) Status = ConnectionStatus.Retrying;
                 Changed?.Invoke();
             }

@@ -49,6 +49,10 @@ Check the installer hash against a trusted value, then open the setup executable
 4. To remove the app, disconnect the device or revoke it in web Settings. Turn off start at sign-in, choose Exit and uninstall in Windows Installed apps. The installer removes its own startup entry and the app's local preference files. For a portable copy, delete the extracted folder and remove the preference files in `%LOCALAPPDATA%\InteractionPlatform` if desired. Portable and installed copies share this Windows user's profile. Local removal does not delete the service account.
 5. Check the [Windows acceptance checklist](TESTING.md#windows-10-and-11-acceptance) on both Windows versions. Desktop visibility, actual notification settings, audio devices and unexpected network loss require interactive verification.
 
+### When the receiver needs a restart
+
+**Restart required** means this session has reached the limit of remembered invitations. New requests are blocked and any active ones have closed. The tray and dashboard still support local Stop. Check the Safety Center for service confirmation of any pending change. Choose **Exit application**, then open the receiver again. Closing the window with **X** normally keeps the same session in the tray. If you did not opt into remembering this computer, reconnect manually and review old enrollment permissions in web Settings.
+
 ### When a setting cannot be saved
 
 A blocked save does not undo a local pause or Stop. The receiver warns you and shows the dashboard. It retries the current settings up to three times at four-second checks, then tries again at Exit if still needed. If the warning persists, check the account in web Safety Center and confirm that the service received Stop. Check disk space and access to the profile folder before restarting.
