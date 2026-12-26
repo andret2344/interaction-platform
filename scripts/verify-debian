@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the Debian templates on loopback. Nothing is installed or enabled."""
 from contextlib import closing, contextmanager
+import base64
 import http.client
 import json
 import os
@@ -10,6 +11,7 @@ import secrets
 import shutil
 import signal
 import socket
+import ssl
 import subprocess as sp
 import sys
 import tempfile
@@ -44,12 +46,19 @@ def check_templates(tmp, env):
 
 
 def local_site(tmp):
-    # No test certificate. Keep routing, headers and limits identical behind plain local HTTP.
+    # Keep one private listener. The optional TLS mode requires an existing test fixture.
     text = (debian / 'interaction-platform.nginx').read_text()
     text = re.sub(r'server \{\s+listen 80;.*?\n}\n', '', text, count=1, flags=re.DOTALL)
-    text = text.replace('listen 443 ssl;', 'listen 127.0.0.1:5173;')
-    text = re.sub(r'^    (?:listen \[::\]|ssl_).*$', '', text, flags=re.MULTILINE)
-    text = text.replace('wss://interactions.example.invalid', 'ws://127.0.0.1:5173')
+    listener = '127.0.0.1:5173 ssl' if tls else '127.0.0.1:5173'
+    text = text.replace('listen 443 ssl;', f'listen {listener};')
+    text = re.sub(r'^    listen \[::\].*$', '', text, flags=re.MULTILINE)
+    if tls:
+        for name, file in (('fullchain', 'cert'), ('privkey', 'key')):
+            text = text.replace(f'/etc/letsencrypt/live/interactions.example.invalid/{name}.pem',
+                                str(fixture / f'{file}.pem'))
+    else:
+        text = re.sub(r'^    ssl_.*$', '', text, flags=re.MULTILINE)
+    text = text.replace('wss://interactions.example.invalid', ws_origin)
     text = text.replace('interactions.example.invalid', '127.0.0.1')
     text = text.replace('/srv/interaction-platform/current', str(root))
     text = text.replace('/run/interaction-platform-api', str(tmp))
@@ -57,7 +66,7 @@ def local_site(tmp):
     require(re.fullmatch(r'127\.0\.0\.1:[0-9]{1,5}', listen), 'Use a loopback WebSocket worker')
     text = text.replace('http://127.0.0.1:8790', 'http://' + listen)
     text = text.replace('include fastcgi_params;', f'include {nginx_files}/fastcgi_params;')
-    require(re.findall(r'\blisten\s+([^;]+);', text) == ['127.0.0.1:5173'], 'Unexpected test listener')
+    require(re.findall(r'\blisten\s+([^;]+);', text) == [listener], 'Unexpected test listener')
     paths = '\n'.join(f'{name}_temp_path {tmp}/{name};' for name in
                       ('client_body', 'proxy', 'fastcgi', 'scgi', 'uwsgi'))
     (tmp / 'nginx.conf').write_text(f'''daemon off;
@@ -97,12 +106,18 @@ def verify_session(conn):
     # Authorization header takes precedence over a valid browser cookie.
     def send(method, path, status, payload=None, **extra):
         headers = {'X-Interaction-Client': '1', 'Content-Type': 'application/json',
-                   'Origin': 'http://127.0.0.1:5173', **extra}
+                   'Origin': origin, **extra}
         conn.request(method, '/api/v1' + path, json.dumps(payload) if payload is not None else None, headers)
         res = conn.getresponse()
         data = res.read()
         require(res.status == status, f'Unexpected HTTP {res.status} for {method} {path}')
-        return json.loads(data), (res.getheader('Set-Cookie') or '').split(';')[0]
+        cookie, *attributes = (res.getheader('Set-Cookie') or '').split(';')
+        if cookie:
+            flags = {s.strip().lower() for s in attributes}
+            require({'httponly', 'samesite=strict', 'path=/api/v1'} <= flags
+                    and not any(s.startswith('domain=') for s in flags)
+                    and (('secure' in flags) == bool(tls)), 'Invalid session cookie attributes')
+        return json.loads(data), cookie
 
     account = {'handle': 'fpm_' + secrets.token_hex(8), 'password': secrets.token_hex(20)}
     _, cookie = send('POST', '/auth/register', 201, {**account, 'displayName': 'FPM smoke check'})
@@ -111,6 +126,7 @@ def verify_session(conn):
         profile, _ = send('GET', '/me', 200, Cookie=cookie)
         require(profile['handle'] == account['handle'], 'Unexpected authenticated account')
         send('GET', '/me', 401, Cookie=cookie, Authorization='Bearer invalid')
+        send('POST', '/socket/ticket', 403, {}, Cookie=cookie, Origin='https://other.invalid')
         device, _ = send('POST', '/devices/enroll', 201, {**account, 'label': 'Test', 'permissions': []})
         send('POST', '/socket/ticket', 200, {}, Authorization='Bearer ' + device['token'])
     finally:
@@ -118,12 +134,49 @@ def verify_session(conn):
     send('GET', '/me', 401, Cookie=cookie)
 
 
+def chromium_profile(tmp, env):
+    # This database exists only for a test browser launched by the child command.
+    # Trust this particular local peer, never a CA or a persistent desktop profile.
+    require(shutil.which('certutil'), 'Install libnss3-tools for the optional Chromium TLS check')
+    home = tmp / 'browser-home'
+    db = home / '.pki/nssdb'
+    db.mkdir(mode=0o700, parents=True)
+    public = str(fixture / 'cert.pem')
+    certutil = ['certutil', '-d', f'sql:{db}']
+    sp.run([*certutil, '-N', '--empty-password'], check=True, env=env)
+    sp.run([*certutil, '-A', '-n', 'loopback-test', '-t', 'P,,', '-i', public], check=True, env=env)
+    env.update(IP_TEST_BROWSER_HOME=str(home), NODE_EXTRA_CA_CERTS=public)
+
+
+def connection():
+    if tls:
+        return http.client.HTTPSConnection('127.0.0.1', 5173, timeout=5, context=tls)
+    return http.client.HTTPConnection('127.0.0.1', 5173, timeout=5)
+
+
+def verify_tls():
+    # A browser must use the exact secure origin when upgrading to WebSocket.
+    for source, status in [(origin, 101), ('http://127.0.0.1:5173', 403)]:
+        with closing(connection()) as conn:
+            conn.request('GET', '/ws', headers={
+                'Origin': source, 'Connection': 'Upgrade', 'Upgrade': 'websocket',
+                'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': base64.b64encode(secrets.token_bytes(16)),
+            })
+            with conn.getresponse() as res:
+                require(res.status == status, f'Unexpected WebSocket upgrade status {res.status}')
+    with closing(connection()) as conn:
+        conn.request('GET', '/guest', headers={'Host': 'other.invalid'})
+        with conn.getresponse() as res:
+            require(res.status == 421, 'Wrong Host accepted')
+    print('Loopback TLS certificate, Host, secure cookie and WebSocket origin checks passed.', flush=True)
+
+
 def verify(nginx, fpm):
     end = monotonic() + 8
     while True:
         require(nginx.poll() is None and fpm.poll() is None, 'Test server exited during startup')
         try:
-            conn = http.client.HTTPConnection('127.0.0.1', 5173, timeout=5)
+            conn = connection()
             conn.connect()
             break
         except ConnectionRefusedError:
@@ -137,7 +190,12 @@ def verify(nginx, fpm):
             response = conn.getresponse()
             body = response.read()
             require(response.status == code, f'Unexpected HTTP {response.status} for {path}')
-            require(response.getheader('Content-Security-Policy'), 'CSP missing')
+            csp = response.getheader('Content-Security-Policy')
+            require(csp, 'CSP missing')
+            if path == '/guest':
+                require(ws_origin in csp, 'WebSocket origin missing from CSP')
+            if tls:
+                require(response.getheader('Strict-Transport-Security') == 'max-age=31536000', 'HSTS missing')
             if path.startswith('/api/'):
                 require('no-store' in (response.getheader('Cache-Control') or ''), 'Missing no-store')
             if path == '/third-party-notices.txt':
@@ -146,11 +204,13 @@ def verify(nginx, fpm):
             if path.endswith('/health'):
                 require(json.loads(body) == {'version': 1, 'status': 'ready'}, 'Service unavailable')
         verify_session(conn)
+    if tls:
+        verify_tls()
     print('Debian unit syntax, PHP-FPM, nginx, routing, headers, sessions and device auth passed.', flush=True)
 
 
 require(os.getuid() != 0, 'Run as an ordinary user')
-usage = 'Usage: scripts/verify-debian [--release directory] [-- command ...]'
+usage = 'Usage: scripts/verify-debian [--release directory] [--tls-fixture directory] [-- command ...]'
 args = sys.argv[1:]
 root = checkout
 if args[:1] == ['--release']:
@@ -165,12 +225,25 @@ if args[:1] == ['--release']:
             and json.loads(installed.read_text()).get('dev') is False,
             'Missing production-only Composer installation')
     print(f'Testing extracted service at {revision}', flush=True)
+tls = None
+if args[:1] == ['--tls-fixture']:
+    require(len(args) >= 2 and args[1] != '--', usage)
+    fixture = Path(args[1]).resolve()
+    args = args[2:]
+    require(re.fullmatch(r'[/\w.-]+', str(fixture)) and
+            all((fixture / name).is_file() for name in ('cert.pem', 'key.pem')),
+            'Use a local test fixture directory with cert.pem and key.pem')
+    # Trust only the supplied public test fixture in this client. Never change host trust.
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    tls.load_verify_locations(cafile=fixture / 'cert.pem')
+origin = 'https://127.0.0.1:5173' if tls else 'http://127.0.0.1:5173'
+ws_origin = origin.replace('http', 'ws', 1)
 require(not args or (len(args) > 1 and args[0] == '--'), usage)
 debian = root / 'infra/debian'
 require(all(binaries.values()), 'Install Debian 13 nginx, php8.4-cli, php8.4-fpm and systemd-analyze')
 require((root / 'web/dist/sw.js').is_file(), 'Build the web app first')
-require(os.getenv('APP_ENV') in ('dev', 'test') and os.getenv('APP_ORIGIN') == 'http://127.0.0.1:5173',
-        'Load a local dev or test configuration first')
+require(os.getenv('APP_ENV') in ('dev', 'test') and os.getenv('APP_ORIGIN') == origin,
+        f'Load a local dev or test configuration with APP_ORIGIN={origin}')
 require(os.getenv('MYSQL_HOST') in ('localhost', '127.0.0.1'), 'A local MySQL instance is required')
 require(all(os.getenv(k) for k in ['MYSQL_DATABASE', 'MYSQL_USER', 'MYSQL_PASSWORD', 'REDIS_URL']),
         'Missing local database or Redis configuration')
@@ -206,4 +279,7 @@ with tempfile.TemporaryDirectory(prefix='ip-fpm-') as name:
             if args:
                 # The review checkout owns the test dependencies. Only the server
                 # binaries, PHP dependencies and web assets come from a release.
+                env['IP_TEST_ORIGIN'] = origin
+                if tls and os.getenv('IP_TEST_TLS_CHROMIUM') == '1':
+                    chromium_profile(temp, env)
                 raise SystemExit(sp.run(args[1:], env=env, cwd=checkout).returncode)

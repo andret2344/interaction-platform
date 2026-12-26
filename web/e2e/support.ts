@@ -1,13 +1,14 @@
 import { randomBytes } from 'node:crypto'
 import { expect, type Page, type Browser } from '@playwright/test'
 import { AxeBuilder } from '@axe-core/playwright'
+import { origin, socketUrl } from './origin'
 
-export const origin = 'http://127.0.0.1:5173'
+export { origin, socketUrl }
 export const id = () => randomBytes(16).toString('hex')
 export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 export const api = async (page: Page, path: string, data?: unknown, method = data ? 'POST' : 'GET', token?: string) => {
   const response = await page.request.fetch(origin + '/api/v1' + path, {
-    method, data, headers: { 'X-Interaction-Client': '1', ...(token && { Authorization: 'Bearer ' + token }) },
+    method, data, maxRedirects: 0, headers: { 'X-Interaction-Client': '1', ...(token && { Authorization: 'Bearer ' + token }) },
   })
   const json = await response.json()
   if (!response.ok()) throw new Error(method + ' ' + path + ' failed with ' + response.status() + ' ' + json.error)
@@ -16,7 +17,7 @@ export const api = async (page: Page, path: string, data?: unknown, method = dat
 export async function liveDevice(page: Page, user: {handle: string, password: string}, permissions = ['message']) {
   const desktop = await api(page, '/devices/enroll', { handle: user.handle, password: user.password, label: 'Workstation', permissions })
   const { ticket } = await api(page, '/socket/ticket', {}, 'POST', desktop.token)
-  const socket = new WebSocket(origin.replace('http:', 'ws:') + '/ws')
+  const socket = new WebSocket(socketUrl)
   let generation = ''
   let requests: {id:string, kind:string, status:string}[] = []
   socket.onopen = () => socket.send(JSON.stringify({ v: 1, type: 'auth', ticket }))

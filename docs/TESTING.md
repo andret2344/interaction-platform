@@ -192,6 +192,35 @@ From the checkout in a second terminal with the same application credentials and
 
 Stop the gateway with Ctrl+C. Discard its test directory and the disposable data using your normal environment cleanup process. The harness makes no changes to system units. It does not exercise public TLS, a booted systemd host or production backups.
 
+### HTTPS and secure WebSockets on Debian
+
+This optional check uses the real TLS listener and the same nginx, PHP-FPM, web assets and gateway as the previous check. Start a **separate disposable stack** or stop the HTTP test first. Set `APP_ENV=test` and `APP_ORIGIN=https://127.0.0.1:5173` for **both** terminals before starting the gateway. Keep the application database login, the loopback socket listener and `release` as above. The TLS harness needs a running gateway.
+
+Set `fixture` to an absolute directory outside the checkout containing an existing, self-contained **test** certificate in `cert.pem` and the matching `key.pem`. Use a valid IP subject alternative name for `127.0.0.1`. For example, the isolated review used the public localhost fixture from the Go 1.24 standard library's `net/http/internal/testcert` test data. That key is public. Use only synthetic data. Never load a test fixture into machine or personal trust settings, use a real server's key here or use these files for hosting.
+
+Build the desktop beforehand. Run the transport check as an ordinary user. The child receives the exact `IP_TEST_ORIGIN` and the .NET command uses the test certificate for this invocation only. The harness verifies host rejection, HSTS, cookie attributes, origin checks and WebSocket upgrade over a verified HTTPS connection. It also checks the guest CSP. Every run clears its temporary services and profile.
+
+```sh
+./scripts/verify-debian --release "$release" --tls-fixture "$fixture" -- \
+  env SSL_CERT_FILE="$fixture/cert.pem" dotnet test desktop/Interaction.Tests --no-build --no-restore
+```
+
+For the optional Chromium checks install `libnss3-tools` and use the Linux browser and tray dependencies above. The harness gives only the test browser a fresh home with an NSS peer entry. It also supplies `NODE_EXTRA_CA_CERTS` for the local Playwright API and socket clients. Certificate and hostname verification stay enabled. Keep these environment variables scoped to the test process.
+
+```sh
+IP_TEST_TLS_CHROMIUM=1 ./scripts/verify-debian --release "$release" --tls-fixture "$fixture" -- \
+  env SSL_CERT_FILE="$fixture/cert.pem" ./scripts/verify-tray
+```
+
+The two commands above consume five registrations in total. The following full browser suite needs a fresh test stack or a new registration window. It consumes all eight registrations including the harness check.
+
+```sh
+IP_TEST_TLS_CHROMIUM=1 ./scripts/verify-debian --release "$release" --tls-fixture "$fixture" -- \
+  bash -ec 'cd web && IP_TEST_PWA=1 node node_modules/@playwright/test/cli.js test'
+```
+
+Stop the gateway and discard the isolated data as in the HTTP check. This verifies the loopback path only. Check the real DNS name, trusted certificate chain, renewal, HTTP redirect, public response headers and WebSocket support on an approved staging host.
+
 ## Live guest and tray acceptance
 
 The Linux harness needs a Debug build of `desktop/Interaction.Desktop` for `net10.0`, the installed web dependencies and a working browser. Set `IP_BUILD_CONFIGURATION=Release` when testing a Release build. Use Xvfb, xauth, xdotool, xfwm4, xfce4-panel with a StatusNotifier plugin, dbus-x11, gdbus, ImageMagick, Tesseract with English data and the normal Linux Avalonia runtime libraries. Offline playback also needs PulseAudio, pactl and libpulse-simple. [CI](../.github/workflows/ci.yml) records the package list for a hosted Ubuntu runner.

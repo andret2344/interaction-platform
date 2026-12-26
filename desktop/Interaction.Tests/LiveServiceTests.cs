@@ -19,14 +19,36 @@ public sealed class LiveServiceTests
         }
     }
 
+    private static Uri LocalTestOrigin(string value)
+    {
+        var uri = DeviceApi.Origin(value);
+        if (uri.Host is not ("localhost" or "127.0.0.1"))
+            throw new InvalidOperationException("Live tests require an isolated loopback service");
+        return uri;
+    }
+
+    [Fact]
+    public void SyntheticAccountsAreRestrictedToLocalServices()
+    {
+        Assert.Throws<InvalidOperationException>(() => LocalTestOrigin("https://service.example.invalid"));
+        Assert.Equal("https", LocalTestOrigin("https://127.0.0.1:5173").Scheme);
+        Assert.Equal("http", LocalTestOrigin("http://localhost:5173").Scheme);
+    }
+
     private static async Task WithAccount(
         Func<HttpClient, HttpClient, DeviceApi, string, string, CancellationToken, Task> scenario)
     {
         var origin = Environment.GetEnvironmentVariable("IP_TEST_ORIGIN")!;
-        using var owner = new HttpClient { BaseAddress = new Uri(DeviceApi.Origin(origin), "api/v1/") };
-        owner.DefaultRequestHeaders.Add("X-Interaction-Client", "1");
-        using var guest = new HttpClient { BaseAddress = owner.BaseAddress };
-        guest.DefaultRequestHeaders.Add("X-Interaction-Client", "1");
+        var endpoint = new Uri(LocalTestOrigin(origin), "api/v1/");
+        HttpClient Session()
+        {
+            var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = endpoint };
+            client.DefaultRequestHeaders.Add("X-Interaction-Client", "1");
+            return client;
+        }
+
+        using var owner = Session();
+        using var guest = Session();
         using var api = new DeviceApi(origin);
         using var timer = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var ct = timer.Token;
@@ -59,7 +81,10 @@ public sealed class LiveServiceTests
                 label = "Browser", deviceId = device.Id, permissions = new[] { "message" }, expiresIn = 600, singleUse = true,
             }, ct);
             share.EnsureSuccessStatusCode();
-            var token = new Uri((await share.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("url").GetString()!).Fragment[1..];
+            var link = new Uri((await share.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("url").GetString()!);
+        Assert.True(new Uri(owner.BaseAddress!, "/guest").GetLeftPart(UriPartial.Path) == link.GetLeftPart(UriPartial.Path)
+            && link.Query.Length == 0, "The service returned a link outside the expected guest route");
+        var token = link.Fragment[1..];
             using var join = await guest.PostAsJsonAsync("guest/access", new { token }, ct);
             join.EnsureSuccessStatusCode();
             guest.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",

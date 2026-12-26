@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { accessible, api, assertRevoked, button, createLink, guestToken, id, openGuest, origin, register, revoke } from './support'
+import { accessible, api, assertRevoked, button, createLink, guestToken, id, openGuest, origin, register, revoke, socketUrl } from './support'
 
 // Only these two cases deliberately intercept specific requests. In WebKit, an active
 // service worker can consume the interception even when it lets the request through.
@@ -159,7 +159,7 @@ test('PIN and mobile guest, live device, modified payload, acceptance and revoca
     await expect(visitor.getByText('Guest panel', { exact: true })).toBeVisible()
     const guest = await guestToken(visitor)
     const { ticket } = await api(page, '/socket/ticket', {}, 'POST', desktop.token)
-    socket = new WebSocket(origin.replace('http:', 'ws:') + '/ws')
+    socket = new WebSocket(socketUrl)
     let generation = ''
     socket.onopen = () => socket!.send(JSON.stringify({ v: 1, type: 'auth', ticket }))
     socket.onmessage = event => {

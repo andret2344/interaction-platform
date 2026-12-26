@@ -13,7 +13,10 @@ export default class SafeReporter implements Reporter {
     const at = error.location
     const location = at ? basename(at.file) + ':' + at.line + ':' + at.column : 'unknown location'
     const message = error.message ?? ''
-    const kind = message.includes('Timeout') ? 'Timeout' : message.includes('expect(') ? 'Assertion failed' : 'Test error'
+    const kind = /ERR_CERT_|CERTIFICATE_VERIFY_FAILED|self[- ]signed certificate/i.test(message)
+      ? 'TLS certificate rejected'
+      : /ECONNREFUSED|ERR_CONNECTION_REFUSED/.test(message) ? 'Connection refused'
+      : message.includes('Timeout') ? 'Timeout' : message.includes('expect(') ? 'Assertion failed' : 'Test error'
     console.error(kind, 'at', location)
   }
   onEnd(result: FullResult) { console.log('Browser suite', result.status) }

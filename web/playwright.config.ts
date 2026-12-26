@@ -1,5 +1,8 @@
 import { defineConfig } from '@playwright/test'
+import { origin } from './e2e/origin'
 
+// The Debian TLS check uses an isolated Chromium peer store for its loopback fixture.
+const home = origin.startsWith('https:') ? process.env.IP_TEST_BROWSER_HOME : undefined
 export default defineConfig({
   testDir: './e2e',
   workers: 1,
@@ -8,8 +11,14 @@ export default defineConfig({
   reporter: './e2e/reporter.ts',
   preserveOutput: 'never',
   use: {
-    baseURL: 'http://127.0.0.1:5173',
-    launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined },
+    baseURL: origin,
+    launchOptions: {
+      executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
+      env: home ? {
+        ...process.env, HOME: home, XDG_CONFIG_HOME: home + '/.config',
+        XDG_CACHE_HOME: home + '/.cache', XDG_DATA_HOME: home + '/.local/share',
+      } : undefined,
+    },
     viewport: { width: 1440, height: 900 },
     trace: 'off', video: 'off', screenshot: 'off',
   },

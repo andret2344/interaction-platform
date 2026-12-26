@@ -3,7 +3,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
 import { connect, createServer, type Socket } from 'node:net'
 import { once } from 'node:events'
-import { api, assertRevoked, button, createLink, guestToken, id, openGuest, register, revoke } from './support'
+import { api, assertRevoked, button, createLink, guestToken, id, openGuest, origin, register, revoke } from './support'
 
 // An opaque loopback relay lets the test cut only the real receiver's network, without changing the backend.
 async function deviceNetwork() {
@@ -28,7 +28,7 @@ async function deviceNetwork() {
     for (const client of clients) client.destroy()
   }
   return {
-    origin: 'http://127.0.0.1:' + address.port,
+    origin: new URL(origin).protocol + '//127.0.0.1:' + address.port,
     cut, restore: () => { offline = false },
     close: () => { cut(); server.close() },
   }
