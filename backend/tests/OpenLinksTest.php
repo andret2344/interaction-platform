@@ -3,7 +3,9 @@ declare(strict_types=1);
 
 namespace Interaction\Tests;
 
-use Interaction\Support\{Json, Secrets};
+use Interaction\Http\Api;
+use Interaction\Services;
+use Interaction\Support\{Config, Json, Secrets};
 
 final class OpenLinksTest extends ApiCase
 {
@@ -24,6 +26,60 @@ final class OpenLinksTest extends ApiCase
     private function join(string $token, array $extra = []): string
     {
         return $this->send('POST', '/guest/access', $extra + ['token' => $token], status: 201)['token'];
+    }
+
+    public function testLossOfRedisPreventsNewAdmissionButLeavesWithdrawalAndStopAvailable(): void
+    {
+        $owner = $this->member();
+        $device = $this->enroll($owner);
+        $generation = $this->online($device);
+        [$one, $first] = $this->link($owner, $device);
+        [, $second] = $this->link($owner, $device, ['maxConcurrent' => 2]);
+        $a = $this->join($first);
+        $b = $this->join($second);
+        $pending = $this->send('POST', '/requests', $this->message(), $a, 201)['id'];
+        $running = $this->send('POST', '/requests', $this->message(), $b, 201)['id'];
+        $this->command($running, $device, $generation, 'accept');
+        $this->command($running, $device, $generation, 'start');
+
+        // Give just this kernel an unreachable Unix socket. Leave the shared test Redis running.
+        $config = $this->s->config;
+        $isolated = new Services(new Config(
+            $config->origin, $config->dsn, $config->user, $config->password,
+            'unix:///tmp/ip-unavailable-'.Secrets::id().'.sock', $config->socketListen, $config->production
+        ));
+        $healthy = $this->api;
+        $this->api = new Api($isolated);
+        $actor = $isolated->auth->identify($device['token']);
+        $snapshot = fn () => $isolated->state->snapshot($actor, $generation);
+        try {
+            $this->send('GET', '/health', status: 503);
+            $this->send('POST', '/socket/ticket', [], $device['token'], 503);
+            $this->send('POST', '/guest/access', ['token' => $second], status: 503);
+            $this->send('POST', '/requests', $this->message(), $b, 503);
+            self::assertCount(2, $snapshot()['requests']);
+
+            $this->send('DELETE', "/links/$one", [], $owner['token']);
+            $this->send('GET', '/guest/session', [], $a, 410);
+            self::assertSame([$running], array_column($snapshot()['requests'], 'id'));
+            $stop = $this->send('POST', '/safety', ['action' => 'emergency_stop'], $device['token']);
+            $state = $snapshot();
+            self::assertTrue($state['paused'] && $state['linksSuspended']);
+            self::assertSame($stop['safetyRevision'], $state['safetyRevision']);
+            self::assertSame([], $state['requests']);
+            self::assertSame([], $state['grants']);
+            $this->send('GET', '/guest/session', [], $b, 410);
+        } finally {
+            $this->api = $healthy;
+        }
+
+        $this->send('GET', '/health');
+        $this->send('POST', '/requests', $this->message(), $b, 410);
+        $this->command($running, $device, $generation, 'complete', [], 409);
+        self::assertSame(2, $this->s->db->value(
+            "SELECT COUNT(*) FROM interactions WHERE id IN (?, ?) AND status = 'cancelled' AND config IS NULL",
+            [$pending, $running]
+        ));
     }
 
     public function testPinExpiryAndAbuseControls(): void

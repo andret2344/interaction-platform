@@ -152,6 +152,8 @@ jobs:
   compose:
     runs-on: ubuntu-latest
     timeout-minutes: 18
+    env:
+      COMPOSE_PROJECT_NAME: ip-recovery-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -188,6 +190,8 @@ jobs:
           python3 scripts/demo.py --create
           python3 scripts/demo.py --remove
           test ! -f .runtime/demo-accounts.json
+      - name: Verify consent withdrawal during cache loss and recovery after a gateway restart
+        run: IP_DISPOSABLE_STACK=1 node --test tests/compose-recovery.mjs
       - if: always()
         run: docker compose down
   browsers:

@@ -64,7 +64,7 @@ php backend/tests/benchmark.php
 php backend/bin/prune.php --dry-run
 ```
 
-PHPUnit uses the real Symfony kernel, services, MySQL and Redis. The contract test compares published operations, actors and request/response shapes with the live handlers. `RetentionTest` refuses to start cleanup when users already exist. A notification-outage test intentionally produces a sanitized warning. Narrow the set with `cd backend && composer test -- --filter OpenLinksTest`. A failed migration checksum requires investigation. Never edit an applied migration.
+PHPUnit uses the real Symfony kernel, services, MySQL and Redis. The contract test compares published operations, actors and request/response shapes with the live handlers. `RetentionTest` refuses to start cleanup when users already exist. The cache outage and failed notification tests intentionally produce sanitized connection and fallback warnings. Run `composer test -- --filter LossOfRedis` from `backend` for a kernel-only check that uses an unreachable socket and leaves the shared test cache running. Narrow the set with `cd backend && composer test -- --filter OpenLinksTest`. A failed migration checksum requires investigation. Never edit an applied migration.
 
 Start the next three commands in **separate terminals**, from the repository root, with the same QA environment loaded in the PHP terminals.
 
@@ -131,6 +131,28 @@ Stop foreground processes with Ctrl+C. To stop the QA data services, use `docker
 | UI and privacy | Keyboard movement, phone layouts, English and Polish, light and dark styling, axe checks on selected pages, no private service worker cache, token scrubbing, failed read recovery, scoped history, Stop in mobile menus and dialogs, delayed visit responses after withdrawal and unsaved flow navigation |
 
 Axe checks complement keyboard and assistive-technology testing. They do not establish accessibility conformance.
+
+### Cache outage and gateway recovery
+
+Use a fresh checkout with its own `.env`, a local Docker engine, Node 24 and the normal development ports free. The [live test](../tests/compose-recovery.mjs) deliberately stops **its own** Redis container and restarts the gateway with no shutdown grace period. This interrupts clients and discards the stack’s ephemeral ticket and limit data. Run it last on a disposable stack. Never reuse an existing project or select a remote Docker context.
+
+```sh
+./scripts/init-env
+export COMPOSE_PROJECT_NAME="ip-recovery-$(openssl rand -hex 6)"
+docker compose build migrate web
+docker compose up -d --wait --wait-timeout 180
+IP_DISPOSABLE_STACK=1 node --test tests/compose-recovery.mjs
+docker compose down
+```
+
+The test checks the explicit opt-in, the project name and the loopback web listener. It uses a single synthetic account. The hosted Compose job runs this case after the two guest accounts, two live .NET accounts, one tray account and two demo accounts. That uses the eighth registration before any interruption.
+
+1. With one pending and one executing guest request on different links, remove Redis. Health, new tickets, new visits and new submissions must return 503. Revoke one link. Only its invitation should end.
+2. While Redis is unavailable, submit Stop. Require a confirming device snapshot, both cancellations, a closed guest session and a rejected late result. Log only elapsed timings. Periodic reconciliation may be slower than a change notification.
+3. Bring back an empty cache. Existing credentials must stay revoked. Resume and link activation must be deliberate. A new visit through the unrevoked link may start a new interaction.
+4. Interrupt and restart the gateway while that interaction is running. Check for an offline device, cancellation, rejection of the old result, a fresh generation with no replay, then successful delivery and cancellation of a new request.
+
+In the event of an interrupted test, check `docker compose ps -a` with that exact project name and shut down the disposable stack. A stopped service, synthetic account or persistent QA volume can remain after an interruption. This check covers the local data path. Rehearse voluntary withdrawal during partial outages on the intended pilot hardware as well.
 
 ### Keyboard and screen reader checks
 
