@@ -9,25 +9,33 @@ import { api, assertRevoked, button, createLink, guestToken, id, openGuest, orig
 // it up on EOF. Browser credentials, URLs and interaction text never enter argv.
 function installReceiver() {
   const script = resolve('../packaging/windows/verify-install.ps1')
+  const annotations = test.info().annotations
   const runner = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', script, '-Live'], {
-    stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true,
+    stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
   })
   const steps: string[] = []
+  const report = (description: string) => annotations.push({ type: 'receiver', description })
+  // PowerShell may reject a script before the script's own error handler is installed.
+  // Never forward the source statement, values or exception text from stderr.
+  createInterface({ input: runner.stderr }).on('line', line => {
+    const source = line.match(/(guest-delivery|verify-install)\.ps1:(\d+)\s+char:/)
+    if (source) report('failed ' + source[1] + '.ps1:' + source[2])
+    else if (/PSSecurityException|UnauthorizedAccess/.test(line)) report('policy-error')
+  })
   const lines = createInterface({ input: runner.stdout })
   lines.on('line', line => {
     if (/^verified [a-z-]+$/.test(line)) steps.push(line.slice('verified '.length))
-    if (/^failed (guest-delivery|verify-install)\.ps1:\d+$/.test(line))
-      test.info().annotations.push({ type: 'receiver', description: line })
+    if (/^failed (guest-delivery|verify-install)\.ps1:\d+$/.test(line)) report(line)
   })
   let ended = false
   const exit = new Promise<number | null>(resolve => {
-    runner.on('error', () => { ended = true; resolve(null) })
+    runner.on('error', () => { report('launch-failed'); ended = true; resolve(null) })
     runner.on('close', status => { ended = true; resolve(status) })
   })
   runner.stdin.on('error', () => { ended = true })
   return {
     async step(name: string, ...inputs: string[]) {
-      test.info().annotations.push({ type: 'receiver', description: name })
+      report(name)
       if (inputs.length) runner.stdin.write(inputs.join('\n') + '\n')
       await expect.poll(() => ended || steps.length > 0, {
         timeout: 35_000, message: 'Waiting for installed receiver at ' + name,
@@ -50,12 +58,13 @@ test('installed Windows receiver accepts a browser guest in the tray, revokes, r
   const network = await deviceNetwork()
   const receiver = installReceiver()
   try {
+    await receiver.step('ready')
     await receiver.step('enrolled', network.origin, user.handle, user.password)
     await expect(page.getByText('1 / 1 online')).toBeVisible()
     const device = (await api(page, '/me')).devices[0]
     expect(device.permissions).toEqual(['message'])
     const first = await createLink(page)
-    await receiver.step('hidden')
+    await receiver.step('hidden', 'hide')
     const visit = async (url: string) => {
       const guest = await openGuest(browser, url)
       await expect(button(guest, 'Send request')).toBeEnabled()

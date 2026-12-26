@@ -64,6 +64,7 @@ Wait-InteractionState {
     [Test.InteractionShell]::FindIconOwner($main, $app.Id) -ne [IntPtr]::Zero
 } 'Shell did not return this receiver icon.'
 $iconOwner = [Test.InteractionShell]::FindIconOwner($main, $app.Id)
+Confirm-Step 'ready'
 $origin = Read-BrowserInput '^http://127\.0\.0\.1:[0-9]{4,5}$'
 if (([uri]$origin).Port -lt 1024) { throw 'Invalid relay port.' }
 Set-ReceiverField 'Server address' $origin

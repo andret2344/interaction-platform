@@ -1,6 +1,14 @@
 # Run only on a fresh Windows CI runner. Never replace a user's installation or preferences.
 param([switch] $Live)
 $ErrorActionPreference = 'Stop'
+trap {
+    if ($Live) {
+        # The preflight can fail before setup has started. Forward only a line number.
+        [Console]::Out.WriteLine("failed verify-install.ps1:$($_.InvocationInfo.ScriptLineNumber)")
+        [Console]::Out.Flush()
+    }
+    break
+}
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
     throw 'This destructive installation test is restricted to a disposable GitHub-hosted runner.'
 }
@@ -418,11 +426,16 @@ try {
 } catch {
     if ($Live) {
         # Report only source locations. UI Automation errors may include form contents.
+        $source = [IO.Path]::GetFileName($_.InvocationInfo.ScriptName)
+        if ($source -in 'guest-delivery.ps1', 'verify-install.ps1') {
+            [Console]::Out.WriteLine("failed $($source):$($_.InvocationInfo.ScriptLineNumber)")
+        }
         foreach ($entry in ($_.ScriptStackTrace -split "`n")) {
             if ($entry -match '(guest-delivery|verify-install)\.ps1: line ([0-9]+)') {
                 [Console]::Out.WriteLine("failed $($Matches[1]).ps1:$($Matches[2])")
             }
         }
+        [Console]::Out.Flush()
     }
     throw
 } finally {

@@ -605,3 +605,11 @@ Previous checkpoint `20355b4`.
 
 * Hosted Windows run 51953817654 reached the first offline preview, then the new title lookup rejected the window owner before it could inspect the controls. The live test did not run. Check the visible window's process with Win32 and wait for an available UI Automation peer belonging to the same process before interacting. No fallback sends input to the foreground desktop.
 * The first Linux offline run could not load the private PulseAudio protocol module. After adding its directory to the test library path, `./scripts/verify-tray --playground` passed all 13 modules, audio cancellation, offline Stop and Exit. PowerShell syntax, local links and diff checks passed. Next verify the hosted Windows package, then finish the individual Open Link permission cuts.
+
+## 71 · Synchronize the Windows browser and installer
+
+Previous checkpoint `11b4c01`.
+
+* Hosted platform run 51954184089 passed all six jobs. In run 51954184061 the offline preview and full installation check passed, as did 51 Windows tests including live transport. The helper exited before the browser received confirmation of enrollment. No exception contents were printed.
+* Wait for confirmation that the installed app and its icon are ready before sending any synthetic input. Corrected the missing hide signal for the next step. A rejected preflight and an error in the helper can now identify a source line without exposing form values. PowerShell parsing and the local refusal check (status 1 with a safe location) passed, as did TypeScript and diff checks.
+* Next inspect the hosted handshake and complete the permission withdrawal checks.
