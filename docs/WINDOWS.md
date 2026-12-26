@@ -41,6 +41,14 @@ Get-FileHash .\artifacts\*-setup.exe -Algorithm SHA256
 
 Check the installer hash against a trusted value, then open the setup executable and choose English or Polish. It installs under the current user's local Programs folder and adds Start menu shortcuts. Automatic start remains off until the user chooses it in Settings. No signing step runs. The [package workflow](../.github/workflows/windows-package.yml) builds both formats and runs an installation smoke test on a fresh Windows runner. The smoke test drives the installed UI through Windows UI Automation, including safety controls at a compact window size, offline Playground cancellation and startup controls. When the shell returns the receiver's icon rectangle through `Shell_NotifyIconGetRect`, the test tracks its presence across close and minimize and verifies removal after Exit. It also checks for the app's public status in the notification area when Explorer exposes it to UI Automation. If needed, the disposable runner invokes the standard overflow control when available. A missing accessibility entry is reported and leaves icon visibility for manual review. The machine is discarded. Its short-lived CI artifacts are for review. There is no release publishing step.
 
+## Hosted Windows service check
+
+The Windows package workflow also checks the Windows transport with a real, local service. A Linux job builds the project's development API image and adds the official Redis 7 server and a test-only launcher. The resulting filesystem is a temporary workflow input retained for one day. It contains no local configuration or test credentials. Download `windows-x64-unsigned` for the receiver. Ignore the test filesystem.
+
+The [service check](../packaging/windows/qa/verify-service.ps1) runs only on a fresh GitHub-hosted Windows worker. It verifies the filesystem digest from the same workflow, checks the required ports are free and initializes a separate loopback MySQL database. The API, gateway and cache run under an unprivileged user in a temporary WSL 1 distribution with Windows drive mounting and command interoperation disabled. WSL 1 shares the machine's loopback interface. The browser build runs on Windows. The receiver tests include enrollment, guest authorization, live WebSocket delivery of all types, cancellation and result validation.
+
+This arrangement belongs to CI. Ordinary Windows users need only the installed receiver and a reachable service. The [manual matrix](TESTING.md#windows-10-and-11-acceptance) still applies to Windows client editions.
+
 ## Use, stop and removal
 
 1. **Playground** runs without a server. For remote use register in the browser, then enter the same handle and password in the app. A new named desktop begins with no shared access. Choose permitted types on the desktop, then create an expiring grant or Open Link in the web app.

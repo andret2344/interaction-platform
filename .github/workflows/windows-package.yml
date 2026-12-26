@@ -26,7 +26,31 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
 
 jobs:
+  test-service:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Assemble an isolated Linux test service for the Windows worker
+        id: build
+        run: |
+          docker build -f infra/Dockerfile.api -t interaction-platform-service:dev .
+          docker build -t interaction-qa packaging/windows/qa
+          image=$(docker create interaction-qa)
+          docker export -o "$RUNNER_TEMP/rootfs.tar" "$image"
+          docker container rm "$image"
+          echo "digest=$(sha256sum "$RUNNER_TEMP/rootfs.tar" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: temporary-service-for-windows-tests
+          path: ${{ runner.temp }}/rootfs.tar
+          retention-days: 1
+          if-no-files-found: error
+
   package:
+    needs: test-service
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -59,3 +83,21 @@ jobs:
             artifacts/*.zip
             artifacts/*-setup.exe
             artifacts/*.sha256
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Build the browser application on Windows
+        working-directory: web
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { throw 'Browser setup failed' }
+          npm run build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: temporary-service-for-windows-tests
+          path: ${{ runner.temp }}/service-test
+      - name: Verify the Windows receiver against the real loopback service
+        env:
+          IP_QA_SHA256: ${{ needs.test-service.outputs.digest }}
+        shell: pwsh
+        run: ./packaging/windows/qa/verify-service.ps1
