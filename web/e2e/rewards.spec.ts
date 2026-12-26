@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { accessible, api, button, register } from './support'
+import { accessible, api, button, id, register } from './support'
 
 test('private reward opt-in, repeated redemptions and achievement on a phone', async ({ page }) => {
   const account = await register(page)
@@ -41,6 +41,30 @@ test('private reward opt-in, repeated redemptions and achievement on a phone', a
     const result = await api(page, '/rewards')
     expect(result.balance).toBe(5)
     expect(result.entries.map((entry: {points:number}) => entry.points)).toEqual([0,-15,-15,35])
+
+    // Review enough entries to cross a page boundary, including events created in the same second.
+    for (let day = 1; day <= 18; day++) {
+      await api(page, '/rewards/points', { label: 'Walk ' + day, amount: 1, requestId: id() })
+    }
+    await page.goto('/activity')
+    await button(page, 'Security log').click()
+    await expect(page.locator('.panel .record')).toHaveCount(25)
+    await expect(page.getByText('Account created', { exact: true })).toHaveCount(0)
+    await button(page, 'Older').press('Enter')
+    await expect(page.getByRole('heading', { name: 'Security log · Page 2' })).toBeFocused()
+    await expect(page.getByText('Account created', { exact: true })).toBeVisible()
+    await expect(button(page, 'Older')).toHaveCount(0)
+    await accessible(page)
+    await button(page, 'Newer').press('Enter')
+    await expect(page.getByRole('heading', { name: 'Security log', exact: true })).toBeFocused()
+    await expect(page.locator('.panel .record')).toHaveCount(25)
+    await button(page, 'Older').click()
+    await expect(button(page, 'Newer')).toBeVisible()
+    await button(page, 'All requests').click()
+    await expect(page.locator('.panel .empty')).toContainText('No requests yet.')
+    await button(page, 'Security log').click()
+    await expect(button(page, 'Older')).toBeVisible()
+    await expect(button(page, 'Newer')).toHaveCount(0)
 
     await page.goto('/settings')
     const rewards = page.getByLabel('Participate in points and rewards')

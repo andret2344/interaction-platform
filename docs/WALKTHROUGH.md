@@ -34,6 +34,10 @@ Sam can use **Done** to finish or **Dismiss** to cancel. The web dashboard ident
 
 ![The dashboard shows one connected desktop, one active link and an incoming message in progress.](screens/home.png)
 
+In **Activity**, select **From guests**. Choose a request name to see when it was sent, accepted and started. **Older** and **Newer** move between pages. **Security log** lists sign-ins, changes to access and guest visits. Neither view contains the message text.
+
+To check a single visit, open the guest count on *Coffee break* and select the request count beside the session reference. **All visits** takes you back. **End session** stops requests from that visit. A reusable link still permits another visit.
+
 ## End access
 
 For this example, Sam goes to **Open Links**, chooses **Revoke** for *Coffee break* and confirms. The desktop closes the message and the visitor sees **Session closed**. Reopening the URL cannot create another visit. Double-click the tray icon to restore the receiver, then choose **Exit application** to quit.

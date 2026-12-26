@@ -126,7 +126,7 @@ export interface RequestHistory {
   visitExpiresAt: number | null
   timeline: { status: RequestSummary['status'], occurredAt: number }[]
 }
-export interface Audit { event: string, subjectId: string | null, occurredAt: number, context: Record<string, string> }
+export interface Audit { event: string, subjectId: string | null, occurredAt: number, context: Record<string, string | number> }
 export interface History { interactions: Activity[], audit: Audit[] }
 export const isLive = (request: RequestSummary) => ['requested', 'accepted', 'executing'].includes(request.status)
 export interface GuestPanel {
