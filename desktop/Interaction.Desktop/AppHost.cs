@@ -90,7 +90,14 @@ internal sealed class AppHost
         _visibilityCheck.Tick += (_, _) =>
         {
             if (Exiting) return;
-            if (!Main.IsVisible && !TrayAvailable) Show();
+            if (!Main.IsVisible && !TrayAvailable)
+            {
+                Show();
+                if (Notice == null)
+                    Alert(L("The tray icon could not be found. You can pause, stop or exit here.",
+                        "Nie znaleziono ikony w zasobniku. Tutaj możesz wstrzymać interakcje, zatrzymać je lub wyjść."));
+                _tray.RestoreRegistration();
+            }
             // Retry the latest local state after a transient sharing failure. Never replay a stale snapshot.
             if (SettingsUnsaved && _saveRetries > 0)
             {

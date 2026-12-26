@@ -11,6 +11,7 @@ internal sealed record TrayState(string Icon, string Status, string Open, string
 internal interface IStatusTray : IDisposable
 {
     bool Available { get; }
+    void RestoreRegistration() { }
     void Update(TrayState state);
     void Notify(string title, string text);
 }

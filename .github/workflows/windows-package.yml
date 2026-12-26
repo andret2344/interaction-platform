@@ -9,6 +9,10 @@ on:
       - 'web/e2e/windows.spec.ts'
       - 'web/e2e/receiver.ts'
       - 'web/e2e/support.ts'
+      - 'web/e2e/guestPrivacy.ts'
+      - 'web/e2e/origin.ts'
+      - 'web/e2e/reporter.ts'
+      - 'web/playwright.config.ts'
       - 'scripts/package-windows.py'
       - '.github/workflows/windows-package.yml'
   push:
@@ -20,6 +24,10 @@ on:
       - 'web/e2e/windows.spec.ts'
       - 'web/e2e/receiver.ts'
       - 'web/e2e/support.ts'
+      - 'web/e2e/guestPrivacy.ts'
+      - 'web/e2e/origin.ts'
+      - 'web/e2e/reporter.ts'
+      - 'web/playwright.config.ts'
       - 'scripts/package-windows.py'
       - '.github/workflows/windows-package.yml'
 permissions:
@@ -80,15 +88,6 @@ jobs:
       - name: Check installed UI, offline safety, startup, tray lifetime and removal
         shell: powershell
         run: ./packaging/windows/verify-install.ps1
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: windows-x64-unsigned
-          if-no-files-found: error
-          retention-days: 7
-          path: |
-            artifacts/*.zip
-            artifacts/*-setup.exe
-            artifacts/*.sha256
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
@@ -107,3 +106,12 @@ jobs:
           IP_QA_SHA256: ${{ needs.test-service.outputs.digest }}
         shell: pwsh
         run: ./packaging/windows/qa/verify-service.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-x64-unsigned
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            artifacts/*.zip
+            artifacts/*-setup.exe
+            artifacts/*.sha256

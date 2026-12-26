@@ -685,3 +685,12 @@ Previous checkpoint `a915ab4`.
 
 * All six jobs passed on `b75b722`. Service run 51989972015 then reported a timeout at `rewards.spec.ts:52` on the extracted bundle. Registration and both opt-in events can share a timestamp. Within that second the registration comes first and can be on page one. The earlier test incorrectly assumed it must be on page two.
 * Compare both pages with the independent activity summary for this small fixture. Require the exact event count, one registration, all 18 new point references and matching reference multiplicities. No delays or quota changes. The Chromium rewards scenario passed locally in 22.3 seconds. `npm run typecheck` passed. Next rerun the full hosted suite with the Windows registration fix.
+
+## 80 · Reopen the dashboard if Windows loses the icon
+
+Previous checkpoint `8e39fd9`.
+
+* The presence of Explorer's taskbar and the requested visibility flag did not prove that the receiver had a registered icon. Check the icon bounds on the receiver's own UI thread before hiding and while hidden. On loss, show the dashboard and local controls first, then attempt registration again. Documented the Windows Forms ID assumption and safe behavior when the check fails.
+* The isolated hosted test now removes the installed receiver's icon registration while hidden and requires the visible safety controls and icon to return. The package workflow uploads review binaries only after the installed live browser test has also succeeded. Added dependent browser helper paths to the workflow trigger.
+* `dotnet build desktop/Interaction.slnx -c Release --no-restore` succeeded for both desktop targets with no warnings. Ran all 51 .NET core and live tests on loopback with zero skips. Parsed the installer script and compiled its C# interop with PowerShell. Actionlint, document and diff checks passed. These checks do not execute the Explorer APIs.
+* Next verify recovery in Windows CI, inspect all browser engines, and exercise the service's backup and recovery process using synthetic data on an isolated local stack.

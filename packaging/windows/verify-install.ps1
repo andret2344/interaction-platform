@@ -94,8 +94,38 @@ public static bool HasIconBounds(System.IntPtr window) {
     item.Window = window;
     item.Id = 1;
     Rect bounds;
-    return Shell_NotifyIconGetRect(ref item, out bounds) == 0 &&
+    return Shell_NotifyIconGetRect(ref item, out bounds) >= 0 &&
         bounds.Right > bounds.Left && bounds.Bottom > bounds.Top;
+}
+// Simulate the shell losing the tested receiver's icon without restarting Explorer.
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential,
+    CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+private struct Notification {
+    public uint Size;
+    public System.IntPtr Window;
+    public uint Id, Flags, Callback;
+    public System.IntPtr Icon;
+    [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst=128)]
+    public string Tip;
+    public uint State, StateMask;
+    [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst=256)]
+    public string Info;
+    public uint Version;
+    [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst=64)]
+    public string Title;
+    public uint InfoFlags;
+    public System.Guid Guid;
+    public System.IntPtr Balloon;
+}
+[System.Runtime.InteropServices.DllImport("shell32.dll", ExactSpelling=true)]
+private static extern bool Shell_NotifyIconW(uint action, ref Notification icon);
+public static bool DropTestRegistration(System.IntPtr window, int appPid) {
+    if (window == System.IntPtr.Zero || !OwnedBy(window, appPid) || !HasIconBounds(window)) return false;
+    Notification icon = new Notification();
+    icon.Size = (uint)System.Runtime.InteropServices.Marshal.SizeOf(typeof(Notification));
+    icon.Window = window;
+    icon.Id = 1;
+    return Shell_NotifyIconW(2, ref icon); // NIM_DELETE
 }
 public static System.IntPtr FindIconOwner(System.IntPtr dashboard, int appPid) {
     uint pid;
@@ -126,7 +156,12 @@ try {
     }
     $hasTray = [Test.InteractionShell]::WindowByClass('Shell_TrayWnd') -ne [IntPtr]::Zero
     $iconOwner = [IntPtr]::Zero
-    if ($hasTray) { $iconOwner = [Test.InteractionShell]::FindIconOwner($app.MainWindowHandle, $app.Id) }
+    if ($hasTray) {
+        Wait-InteractionState {
+            [Test.InteractionShell]::FindIconOwner($app.MainWindowHandle, $app.Id) -ne [IntPtr]::Zero
+        } 'Explorer did not confirm the receiver registration.'
+        $iconOwner = [Test.InteractionShell]::FindIconOwner($app.MainWindowHandle, $app.Id)
+    }
     if ($Live) {
         if (!$hasTray) { throw 'The live scenario requires Explorer.' }
     } elseif (!$app.CloseMainWindow()) {
@@ -134,20 +169,14 @@ try {
     } elseif ($hasTray) {
         Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -eq 0 } 'Close did not hide the dashboard.'
         if ($app.HasExited) { throw 'Default close terminated the application.' }
-        if ($iconOwner -ne [IntPtr]::Zero) {
-            Wait-InteractionState { [Test.InteractionShell]::HasIconBounds($iconOwner) } 'Tray item missing after close.'
-            Write-Output 'Shell returned a notification icon rectangle for this receiver after close.'
-        } else {
-            Write-Output 'Shell did not supply the first NotifyIcon rectangle. Check the tray by hand.'
-        }
+        Wait-InteractionState { [Test.InteractionShell]::HasIconBounds($iconOwner) } 'Tray item missing after close.'
+        Write-Output 'Shell returned a notification icon rectangle for this receiver after close.'
         Restore-InteractionWindow
         if (![Test.InteractionShell]::ShowWindowAsync($app.MainWindowHandle, 6)) { throw 'Minimize request failed.' }
         Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -eq 0 } 'Minimize did not hide the dashboard.'
         if ($app.HasExited) { throw 'Minimize terminated the application.' }
-        if ($iconOwner -ne [IntPtr]::Zero) {
-            Wait-InteractionState { [Test.InteractionShell]::HasIconBounds($iconOwner) } 'Tray item missing after minimize.'
-            Write-Output 'Shell still returned the receiver icon rectangle after minimize.'
-        }
+        Wait-InteractionState { [Test.InteractionShell]::HasIconBounds($iconOwner) } 'Tray item missing after minimize.'
+        Write-Output 'Shell still returned the receiver icon rectangle after minimize.'
         Restore-InteractionWindow
         Write-Output 'Shell present. Close and minimize hid the window and both second launches restored it.'
     } else {
@@ -375,6 +404,20 @@ try {
     Wait-InteractionState { !(Get-InteractionStartup) } 'Startup remained enabled after opt-out.'
     Write-Output 'Offline Stop, resume and opt-in per-user startup registration passed.'
     if ($hasTray) {
+        if (!$app.CloseMainWindow()) { throw 'Could not hide dashboard before testing loss of registration.' }
+        Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -eq 0 } 'Dashboard still open before registration test.'
+        if ($app.HasExited -or ![Test.InteractionShell]::DropTestRegistration($iconOwner, $app.Id)) {
+            throw 'Could not simulate the missing receiver icon.'
+        }
+        Wait-InteractionState {
+            $app.Refresh()
+            $app.MainWindowHandle -ne 0 -and (Test-InteractionControls $app.MainWindowHandle @('Pause', 'Emergency stop', 'Exit application'))
+        } 'Lost icon left the receiver hidden or missing safety controls.'
+        Wait-InteractionState {
+            [Test.InteractionShell]::FindIconOwner($app.MainWindowHandle, $app.Id) -ne [IntPtr]::Zero
+        } 'The receiver did not restore its icon.'
+        $iconOwner = [Test.InteractionShell]::FindIconOwner($app.MainWindowHandle, $app.Id)
+        Write-Output 'Recovered the visible dashboard, safety controls and icon after loss of registration.'
         $minimized = 'Start minimized in the tray'
         $closing = 'Close to the tray instead of exiting'
         Set-InteractionOption $minimized $true

@@ -1,5 +1,4 @@
 #if WINDOWS
-using System.Runtime.InteropServices;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using Forms = System.Windows.Forms;
@@ -12,16 +11,21 @@ internal sealed class WindowsTray : IStatusTray
 {
     private readonly Forms.ContextMenuStrip _menu = new();
     private readonly Forms.NotifyIcon _icon = new();
+    private readonly WindowsNotificationArea _area = new();
     private readonly Dictionary<string, Icon> _icons = new();
     private readonly Dictionary<TrayAction, Forms.ToolStripMenuItem> _items = new();
     private readonly Forms.ToolStripMenuItem _status = new() { Enabled = false };
     private TrayState? _state;
-    // NotifyIcon.Visible is the desired state. The Windows shell can be absent or restarting.
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static extern nint FindWindowW(string className, string? windowName);
+    public bool Available => _icon.Visible && _area.Registered();
 
-    public bool Available => _icon.Visible && FindWindowW("Shell_TrayWnd", null) != 0;
+    public void RestoreRegistration()
+    {
+        // A taskbar restart normally triggers WinForms' TaskbarCreated handler. Also
+        // recover a lost registration when Explorer remains running. Never hide again here.
+        if (!_icon.Visible || _area.Registered()) return;
+        _icon.Visible = false;
+        _icon.Visible = true;
+    }
 
     public WindowsTray(Action<TrayAction> dispatch)
     {
