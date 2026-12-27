@@ -1077,6 +1077,260 @@
         }
       }
     },
+    "/presets": {
+      "get": {
+        "tags": [
+          "Safety"
+        ],
+        "operationId": "presets",
+        "summary": "List permission templates owned by this account",
+        "security": [
+          {
+            "member": []
+          },
+          {
+            "desktop": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Presets"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Safety"
+        ],
+        "operationId": "newPreset",
+        "summary": "Save a template without granting access",
+        "security": [
+          {
+            "member": []
+          },
+          {
+            "desktop": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PresetDraft"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdReceipt"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/presets/{id}": {
+      "put": {
+        "tags": [
+          "Safety"
+        ],
+        "operationId": "editPreset",
+        "summary": "Change a template without updating grants",
+        "security": [
+          {
+            "member": []
+          },
+          {
+            "desktop": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PresetEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdReceipt"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Safety"
+        ],
+        "operationId": "deletePreset",
+        "summary": "Delete a template without updating grants",
+        "security": [
+          {
+            "member": []
+          },
+          {
+            "desktop": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdReceipt"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/requests/{id}/report": {
+      "post": {
+        "tags": [
+          "Safety"
+        ],
+        "operationId": "report",
+        "summary": "Report an incoming interaction and stop its visit, run or request",
+        "security": [
+          {
+            "member": []
+          },
+          {
+            "desktop": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Report"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdReceipt"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/connections": {
       "get": {
         "tags": [
@@ -5054,6 +5308,101 @@
           "connections",
           "blocked",
           "groups"
+        ]
+      },
+      "PresetDraft": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/GrantedScope"
+          }
+        },
+        "required": [
+          "label",
+          "permissions"
+        ]
+      },
+      "PresetEdit": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/GrantedScope"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4294967294
+          }
+        },
+        "required": [
+          "label",
+          "permissions",
+          "revision"
+        ]
+      },
+      "Presets": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "presets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "$ref": "#/components/schemas/Id"
+                },
+                "label": {
+                  "$ref": "#/components/schemas/Label"
+                },
+                "permissions": {
+                  "$ref": "#/components/schemas/GrantedScope"
+                },
+                "revision": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "permissions",
+                "revision"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 24
+          }
+        },
+        "required": [
+          "presets"
+        ]
+      },
+      "Report": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": [
+              "spam",
+              "harassment",
+              "unsafe",
+              "other"
+            ]
+          }
+        },
+        "required": [
+          "category"
         ]
       },
       "ContactByHandle": {

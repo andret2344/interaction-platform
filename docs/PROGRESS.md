@@ -885,3 +885,10 @@ Previous checkpoint `f3598bd`.
 * Each native password exchange issues two independent secrets. The existing receiver authorizes local policy, decisions and transport. A second account session authorizes specific social, account and sending routes. It cannot deliver or grant on a different computer. Revoking the enrollment ends both roles. Updated OpenAPI, the native transport and protected settings tests.
 * Direct and private group submissions now carry a short-lived source session association and inherit its deadline. Session deletion stops matching work and final transitions erase the association. Added real authorization and mid-execution isolation tests.
 * Migration 015 was rerun on each local test schema. Passed 13 authentication and contract tests, 2 new credential tests, PHPStan, 62 .NET tests including live transport and 11 portable Windows tests. Four Windows tests require Windows. Hosted f3598bd still running. Next add detached preset editing and minimal abuse reports.
+
+## 103 · Reusable permission presets and recipient reports
+
+Previous checkpoint `3450a11`.
+
+* Added private, revision-checked templates with no relationship to active grants. Web Settings manages them. Grant editors for friends, selected group members and Open Links copy available types into a draft and require another deliberate save. The API accepts only explicit scopes. Reporting a received interaction records a reason without its content and stops only the relevant guest visit, flow or request. Reports expire with the retained record.
+* Migrated both test schemas twice. Passed 87 PHP tests (10,404 assertions), PHPStan, 55 Vitest tests, typecheck, production build and three Chromium scenarios. Verified creation and use of one template for all three targets, stale edits, separate grants, reporting and visit isolation. Both hosted checks passed on f3598bd including the installed Windows tray smoke test. Next integrate the same contracts into the native dashboard.

@@ -104,6 +104,10 @@ const group = component('Group', record({ id, label, connectionIds: unique(id, 5
 component('Directory', record({
   safetyRevision: int(), connections: list(contact, 100), blocked: list(record({ id, handle })), groups: list(group, 30),
 }))
+component('PresetDraft', record({ label, permissions: scope }))
+component('PresetEdit', record({ label, permissions: scope, revision: int(1,4294967294) }))
+component('Presets', record({ presets: list(record({ id, label, permissions: scope, revision: int(1) }), 24) }))
+component('Report', record({ category: either('spam','harassment','unsafe','other') }))
 component('ContactByHandle', record({ handle }))
 component('EditGroup', record({ label, connectionIds: unique(id, 5, 1) }))
 const delivery = { const: 'automatic', description: 'Consent to automatic execution of the selected interactions.' }
@@ -364,6 +368,11 @@ route('Desktop', 'PATCH', '/devices/{id}', 'editDevice', 'Change the local polic
 route('Desktop', 'DELETE', '/devices/{id}', 'removeDevice', 'Remove an owned device or disconnect this device', 'member desktop device', 'Empty', 'IdReceipt')
 route('Safety', 'POST', '/safety', 'safety', 'Pause, resume, control links or stop immediately', owner, 'SafetyCommand', 'Safety', 200,
   'Only resume and enable_links require the displayed safetyRevision. An emergency pauses interactions and suspends links.')
+route('Safety', 'GET', '/presets', 'presets', 'List permission templates owned by this account', account, null, 'Presets')
+route('Safety', 'POST', '/presets', 'newPreset', 'Save a template without granting access', account, 'PresetDraft', 'IdReceipt', 201)
+route('Safety', 'PUT', '/presets/{id}', 'editPreset', 'Change a template without updating grants', account, 'PresetEdit', 'IdReceipt')
+route('Safety', 'DELETE', '/presets/{id}', 'deletePreset', 'Delete a template without updating grants', account, 'Empty', 'IdReceipt')
+route('Safety', 'POST', '/requests/{id}/report', 'report', 'Report an incoming interaction and stop its visit, run or request', account, 'Report', 'IdReceipt')
 route('People', 'GET', '/connections', 'connections', 'Read contacts, directional grants, blocks and groups', account, null, 'Directory')
 route('People', 'POST', '/connections', 'invite', 'Invite by exact handle', account, 'ContactByHandle', 'IdReceipt', 201)
 route('People', 'PATCH', '/connections/{id}', 'respond', 'Accept or reject an incoming invitation', account, 'Respond', 'IdReceipt')

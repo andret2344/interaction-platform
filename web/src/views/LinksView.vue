@@ -7,6 +7,7 @@ import { selectable, validScope, type Kind, type OpenLink } from '../models'
 import { member, notify, safety } from '../state'
 import { usePages } from '../resources'
 import Modal from '../components/Modal.vue'
+import ApplyPreset from '../components/ApplyPreset.vue'
 import PermissionPicker from '../components/PermissionPicker.vue'
 import CopyValue from '../components/CopyValue.vue'
 import ScopeSummary from '../components/ScopeSummary.vue'
@@ -182,6 +183,7 @@ function viewVisits(link: OpenLink) {
             </select>
           </label>
         </div>
+        <ApplyPreset v-model="form.permissions" :available="allowed" />
         <PermissionPicker v-model="form.permissions" :available="allowed" />
         <LinkLifetime v-model:expires="form.expiresIn" v-model:uses="form.maxUses" />
         <div class="field-row">

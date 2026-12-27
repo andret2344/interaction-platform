@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Interaction;
 
 use Interaction\Delivery\{Access, Catalog, History, Lifecycle, Requests};
-use Interaction\Sharing\{Connections, Groups, Invitations, OpenLinks, SharedGroups};
+use Interaction\Sharing\{Connections, Groups, Invitations, OpenLinks, Presets, SharedGroups};
 use Interaction\Realtime\{State, Wakeups};
 use Interaction\Rewards\Rewards;
 use Interaction\Flows\{Flows, Graph, Runner};
@@ -25,6 +25,7 @@ final readonly class Services
     public Catalog $catalog;
     public Lifecycle $life;
     public OpenLinks $links;
+    public Presets $presets;
     public Connections $connections;
     public Groups $groups;
     public SharedGroups $shared;
@@ -49,6 +50,7 @@ final readonly class Services
         $this->limits = new Limiter($this->redis);
         $this->catalog = new Catalog();
         $this->life = new Lifecycle($this->db);
+        $this->presets = new Presets($this->db, $this->auth, $this->catalog, $this->limits);
         $this->links = new OpenLinks($this->db, $this->auth, $this->catalog, $this->life, $this->limits, $config->origin);
         $this->access = new Access($this->db, $this->catalog);
         $this->rewards = new Rewards($this->db, $this->auth, $this->limits);

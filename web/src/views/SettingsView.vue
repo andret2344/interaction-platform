@@ -11,6 +11,7 @@ import PasswordDialog from '../components/PasswordDialog.vue'
 import PermissionPicker from '../components/PermissionPicker.vue'
 import ScopeSummary from '../components/ScopeSummary.vue'
 import DeviceGuide from '../components/DeviceGuide.vue'
+import PresetSettings from '../components/PresetSettings.vue'
 import EmailSettings from '../components/EmailSettings.vue'
 
 const includesNotices = import.meta.env.PROD
@@ -126,6 +127,7 @@ function confirm() {
         </fieldset>
       </section>
     </div>
+    <PresetSettings />
     <section class="panel">
       <div class="split toolbar">
         <h2>{{ t('Your desktops', 'Twoje komputery') }}</h2>

@@ -19,6 +19,20 @@ const item = computed(() => data.value?.interaction)
 const now = useClock()
 const ended = ref(false)
 const withdrawn = ref(false)
+const reported = ref(false)
+const category = ref('')
+function report() {
+  const request = item.value
+  if (!request || request.id !== props.requestId || request.direction !== 'incoming' || !category.value) return
+  void run(async () => {
+    await api('/requests/' + request.id + '/report', 'POST', { category: category.value })
+    reported.value = true
+    if (request.guestId) ended.value = true
+    withdrawn.value = true
+    emit('changed')
+    await reload()
+  })
+}
 const canEndVisit = computed(() => !ended.value && item.value?.direction === 'incoming' &&
   item.value.guestId && (data.value?.visitExpiresAt ?? 0) > now.value)
 const when = (seconds: number) => new Date(seconds * 1000).toLocaleString(language.value, {
@@ -80,6 +94,23 @@ function withdraw(visit: boolean) {
         <button class="outline" :disabled="busy" @click="withdraw(true)"><UserMinus />{{ t('End guest session', 'Zakończ sesję gościa') }}</button>
       </div>
       <p v-else-if="ended" class="notice" role="status">{{ t('Guest session ended.', 'Zakończono sesję gościa.') }}</p>
+      <p v-if="reported" class="notice" role="status">{{ t('Report received.', 'Przyjęto zgłoszenie.') }}</p>
+      <details v-else-if="item.direction === 'incoming'">
+        <summary>{{ t('Report abuse', 'Zgłoś nadużycie') }}</summary>
+        <form class="form-stack" @submit.prevent="report">
+          <label class="field">{{ t('Reason for reporting', 'Powód zgłoszenia') }}
+            <select v-model="category" required>
+              <option value="" disabled>{{ t('Choose a reason', 'Wybierz powód') }}</option>
+              <option value="spam">Spam</option>
+              <option value="harassment">{{ t('Harassment', 'Nękanie') }}</option>
+              <option value="unsafe">{{ t('Unsafe content', 'Niebezpieczne treści') }}</option>
+              <option value="other">{{ t('Other', 'Inny powód') }}</option>
+            </select>
+          </label>
+          <small>{{ t('This records the reason without copying any content. It also stops this interaction and its visit or flow.', 'Zapiszemy powód bez kopiowania treści. Zatrzymamy też tę interakcję i powiązaną wizytę lub scenariusz.') }}</small>
+          <button class="danger" :disabled="busy || !category">{{ t('Send report', 'Wyślij zgłoszenie') }}</button>
+        </form>
+      </details>
       <small>{{ t('This history omits message text and request settings.',
         'Treść wiadomości i ustawienia prośby nie są wyświetlane w historii.') }}</small>
     </div>

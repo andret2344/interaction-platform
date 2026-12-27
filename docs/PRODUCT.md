@@ -13,6 +13,12 @@ Interaction Platform connects people through short invitations. A member can sen
 | Maintain a personal points balance | Web **Rewards** | The owner opts in, defines rewards or achievements and can record positive entries. A remote award needs explicit permission and a confirmed completion. |
 | See what happened or withdraw access | **Activity**, **Safety Center**, **Settings** and desktop tray | Review incoming and outgoing records, end a visit, remove permission, change your password, block a member, revoke a device or browser, pause or stop. |
 
+## Permission presets
+
+Create a preset in Settings to reuse a selection with friends, the people selected in a shared group, or guests. Applying it fills the draft with the types available on this computer. Review any skipped types before saving. Changing a preset leaves existing access unchanged. Withdraw a permission on the relevant person, group or link.
+
+To report an incoming interaction, open its details in Activity, choose **Report abuse** and select a reason. Reporting ends the associated visit, flow or interaction. You can also block the sender or revoke the shared URL.
+
 ## Availability
 
 Choose a status in the desktop app or its tray menu. **Online** and **Away** permit the same authorized interactions. **Do not disturb** closes active work on this computer and prevents new delivery. **Offline** adds an offline presence for others. A working connection can continue receiving safety changes in either protected mode. No status releases a pause or emergency stop. Use the local **Resume** control after an emergency, then re-enable Open Links separately if wanted. Each affected computer requires its own release. Playground examples remain available without a connection.

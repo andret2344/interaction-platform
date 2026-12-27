@@ -24,6 +24,12 @@ Native sign-up also accepts `locale` and an optional `displayName` which default
 
 A device calls `PATCH /availability` with `availability` set to `dnd` or `offline` to stop deliveries immediately. Switching to `online` or `away` also requires the observed `safetyRevision`. Both allow current grants. This never releases a pause, emergency stop or link suspension. The separate `stopped` and `linksBlocked` fields in an owner's device list identify the local releases still required.
 
+## Permission presets and reports
+
+`GET /presets` lists up to 24 templates for one account. `POST /presets` takes a label and non-empty catalog permission list. `PUT /presets/{id}` requires the current integer revision as well. A concurrent change returns 409. `DELETE /presets/{id}` removes only the template. Copy the intersection with the current device policy into a draft, remove invalid Surprise choices, and show it for review. The only way to grant access is to submit the full explicit scope, target, limits and current safety revision through the appropriate grant or Open Link endpoint.
+
+The recipient may `POST /requests/{id}/report` with `category` set to `spam`, `harassment`, `unsafe` or `other`. This stops the guest visit, flow or individual request. Only the first report per interaction is recorded. Revoke a reusable URL or block a registered sender separately to prevent further attempts.
+
 ## Invitations and shared groups
 
 Create a Friend Link with `POST /invitations` using `{kind: "friend", label}`. A Group Link needs kind `group` and `groupId` for a shared group you own or administer. Optional `expiresIn` is 60 to 31,536,000 seconds and `maxUses` is 1 to 1,000. Omit either value or send null to leave it unlimited. Capture the full URL once. Only its digest is stored. `GET /invitations` shows manageable entries. `DELETE /invitations/{id}` prevents future joins.

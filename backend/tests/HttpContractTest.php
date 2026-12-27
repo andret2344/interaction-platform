@@ -90,6 +90,11 @@ final class HttpContractTest extends ApiCase
         $this->send('POST', '/socket/ticket', ['protocol' => 2], $device['token']);
 
         $this->send('PATCH', '/availability', ['availability'=>'away', 'safetyRevision'=>$this->safetyVersion($a)], $device['token']);
+        $template = ['label'=>'Break', 'permissions'=>$permissions];
+        $preset = $this->send('POST', '/presets', $template, $a, 201)['id'];
+        $this->send('GET', '/presets', [], $device['accountToken']);
+        $this->send('PUT', "/presets/$preset", $template + ['revision'=>1], $a);
+        $this->send('DELETE', "/presets/$preset", [], $a);
         $connection = $this->friends($sam, $alex);
         $target = ['delivery'=>'automatic', 'deviceId'=>$deviceId, 'permissions'=>$permissions, 'expiresIn'=>900];
         $shared = $this->send('POST', '/shared-groups', ['label'=>'Our club'], $a, 201)['id'];
@@ -125,6 +130,7 @@ final class HttpContractTest extends ApiCase
         $this->send('POST', '/requests/'.$request['id'].'/cancel', [], $first['token']);
         $this->send('GET', '/activity/'.$request['id'], [], $a);
         $this->send('DELETE', '/guest/session', [], $first['token']);
+        $this->send('POST', '/requests/'.$request['id'].'/report', ['category'=>'spam'], $a);
         $visit = $this->send('POST', '/guest/access', $exchange, status: 201);
         $this->send('GET', '/links', [], $a);
         $this->send('GET', "/links/$link/visits", [], $a);

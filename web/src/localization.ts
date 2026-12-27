@@ -92,6 +92,8 @@ export function errorText(code: string): string {
     contact_unavailable: ['That account is unavailable. Check the handle.', 'To konto jest niedostępne. Sprawdź nazwę.'],
     connection_limit: ['Connection limit reached. Review your invitations.', 'Osiągnięto limit znajomości. Sprawdź zaproszenia.'],
     group_changed: ['The group has changed. Check the recipients and try again.', 'Skład grupy się zmienił. Sprawdź odbiorców i spróbuj ponownie.'],
+    preset_changed: ['This preset changed. Close it and review the current version.', 'Zestaw uległ zmianie. Zamknij edytor i sprawdź aktualną wersję.'],
+    preset_limit: ['Remove a preset before adding another.', 'Usuń zestaw, aby dodać kolejny.'],
     group_limit: ['You’ve reached the group limit.', 'Osiągnięto limit grup.'],
     group_full: ['This group is full.', 'W tej grupie nie ma już miejsca.'],
     own_invitation: ['You created this invitation.', 'To Twoje własne zaproszenie.'],

@@ -8,6 +8,7 @@ import { t } from '../localization'
 import { selectable, validScope, type Kind } from '../models'
 import { member, notify } from '../state'
 import Modal from './Modal.vue'
+import ApplyPreset from './ApplyPreset.vue'
 import PermissionPicker from './PermissionPicker.vue'
 import ExpiryField from './ExpiryField.vue'
 import DeviceGuide from './DeviceGuide.vue'
@@ -73,6 +74,7 @@ function save() {
         </label>
         <ExpiryField v-model="expiresIn" />
       </div>
+      <ApplyPreset v-model="permissions" :available="allowed" />
       <PermissionPicker v-model="permissions" :available="allowed" />
       <div v-if="!group" class="stack">
         <label class="checkbox"><input v-model="allowFlows" type="checkbox" />{{ t('Allow flows', 'Zezwól na scenariusze') }}</label>

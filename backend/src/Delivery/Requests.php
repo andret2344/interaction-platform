@@ -125,6 +125,34 @@ final readonly class Requests
         $this->db->lockUsers($row['owner_id'], $row['sender_id'] ?? $row['owner_id']);
     }
 
+    /** Recipient-only, with no free text or copies of the interaction payload. */
+    public function report(Principal $actor, string $id, Input $input): array
+    {
+        $this->limits->take('report', $actor->owner, 12, 600);
+        $category = $input->only('category')->enum('category', ['spam', 'harassment', 'unsafe', 'other']);
+        $candidate = $this->row($id);
+        Fault::require($candidate['owner_id'] === $actor->owner, 'not_found', 404);
+        return $this->db->transaction(function () use ($actor, $id, $category, $candidate) {
+            $this->lock($candidate);
+            $this->auth->current($actor);
+            $row = $this->row($id);
+            if (!$this->db->value('SELECT 1 FROM interaction_reports WHERE interaction_id = ?', [$id])) {
+                $this->db->execute('INSERT INTO interaction_reports (interaction_id, category, reported_at) VALUES (?,?,?)',
+                    [$id, $category, time()]);
+                $this->db->audit($actor->owner, 'interaction_reported', $id);
+            }
+            if ($row['guest_id']) {
+                $this->db->execute('UPDATE guests SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL', [time(), $row['guest_id']]);
+                $this->life->stop('guest_id = ?', [$row['guest_id']], 'guest_removed', false);
+            } elseif ($row['run_id']) {
+                $this->life->stopRun($row['run_id'], 'withdrawn');
+            } else {
+                $this->life->stop('id = ?', [$id], 'withdrawn', false);
+            }
+            return ['id'=>$id];
+        });
+    }
+
     public function cancel(Principal $actor, string $id): array
     {
         $candidate = $this->row($id);

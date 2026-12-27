@@ -64,6 +64,11 @@ final readonly class Api
         $this->route('DELETE', '/devices/{id}', 'member desktop device', fn ($a, $b, $id) => $account->device($a, $id, null));
         $this->route('POST', '/safety', 'member device', fn ($a, $b) => $account->safety($a, $b));
         $this->route('PATCH', '/availability', 'device', fn ($a, $b) => $account->availability($a, $b));
+        $this->route('GET', '/presets', 'member desktop', fn ($a) => $s->presets->list($a));
+        $this->route('POST', '/presets', 'member desktop', fn ($a, $b) => $s->presets->save($a, $b), 201);
+        $this->route('PUT', '/presets/{id}', 'member desktop', fn ($a, $b, $id) => $s->presets->save($a, $b, $id));
+        $this->route('DELETE', '/presets/{id}', 'member desktop', fn ($a, $b, $id) => $s->presets->delete($a, $id));
+        $this->route('POST', '/requests/{id}/report', 'member desktop', fn ($a, $b, $id) => $s->requests->report($a, $id, $b));
         $this->route('GET', '/connections', 'member desktop', fn ($a) => $s->connections->list($a));
         $this->route('POST', '/connections', 'member desktop', fn ($a, $b) => $s->connections->invite($a, $b), 201);
         $this->route('PATCH', '/connections/{id}', 'member desktop', fn ($a, $b, $id) => $s->connections->respond($a, $id, $b));

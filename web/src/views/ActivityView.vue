@@ -26,6 +26,7 @@ const events = computed<Record<string,string>>(() => ({
   password_reset: t('Password reset', 'Zresetowano hasło'),
   rewards_enabled: t('Rewards enabled', 'Włączono nagrody'), rewards_disabled: t('Rewards disabled', 'Wyłączono nagrody'),
   password_changed: t('Password changed', 'Zmieniono hasło'), session_limit: t('Oldest browser sessions ended', 'Zakończono najstarsze sesje przeglądarki'),
+  interaction_reported: t('Abuse report received', 'Przyjęto zgłoszenie nadużycia'),
   session_revoked: t('Session ended', 'Zakończono sesję'), profile_updated: t('Profile updated', 'Zaktualizowano profil'),
   guest_left: t('Guest left', 'Gość opuścił sesję'), guest_removed: t('Guest session ended', 'Zamknięto sesję gościa'),
   link_narrowed: t('Link permissions reduced', 'Ograniczono uprawnienia linku'),
