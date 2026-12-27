@@ -90,7 +90,7 @@ abstract class ApiCase extends TestCase
     protected function desktopMember(?string $email = null): array
     {
         $creds = ['handle' => 'desk_'.bin2hex(random_bytes(6)), 'password' => Secrets::token('p')];
-        $register = $creds + ['locale' => 'pl', 'label' => 'Laptop', 'permissions' => []];
+        $register = $creds + ['locale' => 'pl', 'label' => 'Laptop'];
         if ($email !== null) $register['email'] = $email;
         $response = $this->call('POST', '/devices/register', $register);
         self::assertSame(201, $response->getStatusCode());
@@ -156,9 +156,17 @@ abstract class ApiCase extends TestCase
 
     protected function enroll(array $owner, array $permissions = ['message']): array
     {
-        return $this->send('POST', '/devices/enroll', [
+        $device = $this->send('POST', '/devices/enroll', [
             'handle' => $owner['handle'], 'password' => $owner['password'],
-            'label' => 'Test desktop', 'permissions' => $permissions,
+            'label' => 'Test desktop',
         ], status: 201);
+        self::assertSame([], $device['permissions']);
+        if ($permissions) {
+            $this->send('PATCH', '/devices/'.$device['id'], [
+                'previousPermissions' => [], 'permissions' => $permissions,
+            ], $device['token']);
+            $device['permissions'] = $permissions;
+        }
+        return $device;
     }
 }

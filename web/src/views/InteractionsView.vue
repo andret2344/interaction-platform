@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ArrowRight, Send, UsersRound } from '@lucide/vue'
 import { api, useTask } from '../api'
-import { date, t } from '../localization'
+import { availability, date, t } from '../localization'
 import { member, notify } from '../state'
 import { newId, type History, type Interaction } from '../models'
 import { intersection, useContacts, type Target } from '../connections'
@@ -77,12 +77,12 @@ function send(input: Interaction) {
           <option value="">{{ t('Choose a recipient', 'Wybierz odbiorcę') }}</option>
           <optgroup v-if="targets.length" :label="t('Friends','Znajomi')">
             <option v-for="target in targets" :key="target.id" :value="target.id">
-              @{{ target.contact.handle }} · {{ target.label }} · {{ target.available ? t('Ready', 'Gotowy') : t('Unavailable', 'Niedostępny') }}
+              @{{ target.contact.handle }} · {{ target.label }} · {{ target.availability === 'dnd' || target.availability === 'away' && target.available ? availability(target.availability) : target.available ? t('Ready', 'Gotowy') : t('Unavailable', 'Niedostępny') }}
             </option>
           </optgroup>
           <optgroup v-if="groupTargets.length" :label="t('Shared groups','Wspólne grupy')">
             <option v-for="target in groupTargets" :key="target.id" :value="target.id">
-              {{ target.groupName }} · @{{ target.contact.handle }} · {{ target.label }} · {{ target.available ? t('Ready', 'Gotowy') : t('Unavailable', 'Niedostępny') }}
+              {{ target.groupName }} · @{{ target.contact.handle }} · {{ target.label }} · {{ target.availability === 'dnd' || target.availability === 'away' && target.available ? availability(target.availability) : target.available ? t('Ready', 'Gotowy') : t('Unavailable', 'Niedostępny') }}
             </option>
           </optgroup>
           <optgroup v-if="data.groups.length" :label="t('Private lists','Prywatne listy')">

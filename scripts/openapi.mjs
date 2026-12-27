@@ -78,10 +78,10 @@ component('EditProfile', one(
 component('ChangePassword', record({ password, newPassword: { ...password, minLength: 12 } }))
 component('PasswordChanged', record({ changed: { const: true } }))
 component('DeleteAccount', record({ password }))
-component('Enroll', record({ handle, password, label, permissions: policy }))
+component('Enroll', record({ handle, password, label }))
 component('RegisterDesktop', record({ handle, displayName: label, password: { ...password, minLength: 12 }, locale,
-  label, permissions: policy, email }, ['locale', 'displayName', 'email']))
-component('Enrollment', record({ id, label, permissions: policy, expires: time, token: token('d') }))
+  label, email }, ['locale', 'displayName', 'email']))
+component('Enrollment', record({ id, label, permissions: { type: 'array', maxItems: 0 }, expires: time, token: token('d') }))
 component('DeviceEdit', one(
   { description: 'Member. Rename or reduce only.', ...record({ label, permissions: policy }) },
   { description: 'Enrolled device. Supply the exact last policy in its original order.', ...record({ permissions: policy, previousPermissions: policy }) },

@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { BadgeCheck, Monitor, Moon, Palette, Plus, Sun, Trash2, UserRound } from '@lucide/vue'
 import { api, ApiError, useTask, useClock } from '../api'
-import { accent, dark, date, language, t } from '../localization'
+import { accent, availability, dark, date, language, t } from '../localization'
 import { validScope, type Device, type Kind, type Profile, type Session } from '../models'
 import { member, refresh, reset, notify } from '../state'
 import Modal from '../components/Modal.vue'
@@ -135,9 +135,11 @@ function confirm() {
       <div v-for="d in member.devices" :key="d.id" class="split setting-row">
         <div class="stack">
           <div class="actions"><Monitor /><strong>{{ d.label }}</strong>
-            <span class="badge" :class="{ ok: d.online }">{{ d.expiresAt <= now ? t('Expired','Wygasło') : d.online ? 'Online' : 'Offline' }}</span>
+            <span class="badge" :class="{ ok: d.online && !d.stopped && d.availability !== 'dnd' }">{{ d.expiresAt <= now ? t('Expired','Wygasło') : availability(d.availability) }}</span>
           </div>
-          <small>#{{ d.id.slice(-6) }} · {{ t('Expires', 'Wygasa') }} {{ date(d.expiresAt, true) }}</small>
+          <small v-if="d.stopped || d.linksBlocked">{{ t('Stopped on this computer. Resume there to receive interactions or enable Open Links.',
+            'Zatrzymano na tym komputerze. Na nim możesz wznowić interakcje lub włączyć otwarte linki.') }}</small>
+          <small>{{ t('Expires', 'Wygasa') }} {{ date(d.expiresAt, true) }}</small>
           <ScopeSummary :permissions="d.permissions" />
         </div>
         <div class="actions">

@@ -18,8 +18,10 @@ export async function verifyRecovery(t, { stopCache, startCache, restartGateway 
     await request('DELETE', '/me', { password: account.password }, cookie)
   })
   const device = await request('POST', '/devices/enroll', {
-    ...account, label: 'Sample', permissions: ['message'],
+    ...account, label: 'Sample',
   }, null, 201)
+  assert.deepEqual(device.permissions, [])
+  await request('PATCH', '/devices/' + device.id, { previousPermissions: [], permissions: ['message'] }, device.token)
   const share = async () => {
     const { link, url } = await request('POST', '/links', {
       delivery: 'automatic', safetyRevision: (await request('GET', '/me', null, cookie)).safetyRevision,

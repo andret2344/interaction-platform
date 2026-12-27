@@ -17,7 +17,7 @@ public sealed class ReceiverTests
     private static readonly Delivery Request = new(RequestId, "message", JsonSerializer.SerializeToElement(new { text = "Hi" }),
         10, false, GrantId, Generation, "link", "requested", Now, Now + 30, Now + 100);
     private static readonly DeviceSnapshot State = new("device", Device, Generation, Now + 500, false, false,
-        ["message"], [new Grant(GrantId, "link", "Label", Now + 200, ["message"])], [Request], 0, "Receiver", Wire.DeviceProtocol);
+        ["message"], [new Grant(GrantId, "link", "Label", Now + 200, ["message"])], [Request], 0, "Receiver", Wire.DeviceProtocol, "online");
 
     private static StateFrame Frame(DeviceSnapshot state, long seq = 1) => new(1, "state", seq, Now, state);
 
@@ -574,8 +574,52 @@ public sealed class ReceiverTests
         }
     }
 
+    [Theory]
+    [InlineData("away", true)]
+    [InlineData("online", true)]
+    [InlineData("offline", false)]
+    [InlineData("dnd", false)]
+    public void EitherSideCanIndependentlyBlockDeliveryByAvailability(string availability, bool expected)
+    {
+        foreach (var local in new[] { false, true })
+        {
+            var gate = new ConsentGate(Catalog, Device, State.ExpiresAt, ["message"], new ManualClock());
+            gate.SetLocal(false, false, local ? availability : "online");
+            gate.Apply(Frame(State with { Availability = local ? "online" : availability }), Now);
+            Assert.Equal(expected, gate.IsCurrent(RequestId, Generation));
+            gate.SetLocal(false, false, "dnd");
+            Assert.Empty(gate.Active);
+            gate.SetLocal(false, false);
+            gate.Apply(Frame(State with { SafetyRevision = 1 }, 2), Now);
+            Assert.Empty(gate.Active);
+        }
+    }
+
+    [Fact]
+    public async Task OfflineSelectionAndStopRemainLocalVetoesAfterRestart()
+    {
+        var device = new Enrollment(Device, "Mine", "test", Now + 500, ["message"]);
+        var local = new LocalSafety();
+        await using (var receiver = new Receiver(new DelayedTransport(), device, Catalog, local, new ManualClock()))
+        {
+            await receiver.SetAvailabilityAsync("offline", 0);
+            receiver.EmergencyStop();
+            local = JsonSerializer.Deserialize<LocalSafety>(JsonSerializer.Serialize(receiver.Safety, Wire.Json), Wire.Json)!;
+        }
+        var service = new DelayedTransport { Reply = new SafetyState(true, true, 1) };
+        await using var restored = new Receiver(service, device, Catalog, local, new ManualClock());
+        restored.Start();
+        Assert.True(restored.Safety.Paused && restored.Safety.LinksOff);
+        Assert.Equal("offline", restored.Safety.Availability);
+        Assert.Empty(restored.Running);
+        Assert.DoesNotContain("claim", service.Actions);
+        Assert.Equal("emergency_stop", Assert.Single(service.SafetyActions).Action);
+    }
+
     private sealed class DelayedTransport : IDeviceTransport
     {
+        public Task<AvailabilityState> AvailabilityAsync(Enrollment device, string availability, long? revision, CancellationToken ct) =>
+            Task.FromResult(new AvailabilityState(availability, (revision ?? 0) + 1));
         public readonly TaskCompletionSource<Decision> Accepted = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public readonly List<string> Actions = [];
         public readonly TaskCompletionSource Saved = new(TaskCreationOptions.RunContinuationsAsynchronously);

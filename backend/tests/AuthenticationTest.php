@@ -10,13 +10,17 @@ final class AuthenticationTest extends ApiCase
     public function testNativeSignupAndBrowserUseOneAccountWithoutCredentialConfusion(): void
     {
         $member = $this->desktopMember();
-        $fields = ['handle' => $member['handle'], 'password' => $member['password'], 'label' => 'PC', 'permissions' => []];
+        $fields = ['handle' => $member['handle'], 'password' => $member['password'], 'label' => 'PC'];
         $this->send('POST', '/devices/register', $fields, status: 409);
         $next = ['handle' => 'next_'.bin2hex(random_bytes(5))] + $fields;
         $this->send('POST', '/devices/register', ['permissions'=>['shell']] + $next, status: 422);
         $this->send('POST', '/devices/register', ['password'=>'short'] + $next, status: 422);
         $this->send('POST', '/devices/register', ['owner'=>$member['id']] + $next, status: 422);
         $this->send('POST', '/devices/enroll', $next, status: 401);
+        foreach (['/devices/register','/devices/enroll'] as $path) {
+            $this->send('POST', $path, $fields + ['permissions'=>['message']], status: 422);
+            $this->send('POST', $path, $fields + ['permissions'=>[]], status: 422);
+        }
         $second = $this->enroll($member);
         $first = $member['device'];
         $this->send('DELETE', '/devices/'.$second['id'], [], $first['token'], 403);
@@ -98,7 +102,7 @@ final class AuthenticationTest extends ApiCase
             self::assertSame(401, $error->status);
         }
         $this->send('POST', '/auth/login', $old, status: 401);
-        $this->send('POST', '/devices/enroll', $old + ['label'=>'New','permissions'=>[]], status: 401);
+        $this->send('POST', '/devices/enroll', $old + ['label'=>'New'], status: 401);
         $this->send('POST', '/socket/ticket', ['protocol' => 2], $device['token']);
         $this->send('GET', '/me', [], $other['token']);
         $login = $this->call('POST', '/auth/login', ['password'=>$change['newPassword']] + $old);
@@ -179,7 +183,7 @@ final class AuthenticationTest extends ApiCase
         $this->send('DELETE', '/devices/'.$d1['id'], [], $d2['token'], 403);
         $this->send('GET', '/me', [], $d1['token'], 403);
         $this->send('POST', '/devices/enroll', [
-            'handle' => $a['handle'], 'password' => $b['password'], 'label' => 'bad', 'permissions' => ['message']
+            'handle' => $a['handle'], 'password' => $b['password'], 'label' => 'bad'
         ], $b['token'], 401);
         self::assertCount(2, $this->send('GET', '/me', [], $a['token'])['devices']);
         $this->send('DELETE', '/devices/'.$d1['id'], [], $a['token']);

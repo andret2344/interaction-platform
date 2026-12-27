@@ -64,7 +64,7 @@ public sealed class DeviceTransportTests
         using var api = new DeviceApi(Root(origin));
         using var timer = new CancellationTokenSource(TimeSpan.FromSeconds(8));
         var ct = timer.Token;
-        Task<Enrollment> Enroll() => api.EnrollAsync("tester", Guid.NewGuid().ToString("N"), "Test device", [], ct);
+        Task<Enrollment> Enroll() => api.EnrollAsync("tester", Guid.NewGuid().ToString("N"), "Test device", ct);
         var reply = Reply(origin, JsonSerializer.Serialize(Device, Wire.Json), ct);
         await Assert.ThrowsAsync<InvalidDataException>(Enroll);
         await reply;

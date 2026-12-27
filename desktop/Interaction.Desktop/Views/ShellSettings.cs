@@ -1,5 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Threading;
 using Avalonia.Layout;
 using Interaction.Desktop.Platform;
 using static Interaction.Desktop.Views.Design;
@@ -21,9 +23,9 @@ internal sealed partial class ShellWindow
                 _ui.Button(L("Connect desktop", "Połącz komputer"), () => Navigate("home"), "primary")));
 
         var checks = new Dictionary<string, CheckBox>();
-        var section = Stack(12, _ui.Title(L("What can people request?", "O co można poprosić?"), 20),
-            _ui.Note(L("Changing permissions ends current requests and flows. Unchecked types are removed from existing Open Links and friend permissions.",
-                "Zmiana uprawnień kończy bieżące prośby i scenariusze. Odznaczone typy znikną z istniejących linków i uprawnień znajomych.")));
+        var section = Stack(12, _ui.Title(L("Allowed on this computer", "Dozwolone na tym komputerze"), 20),
+            _ui.Note(L("This list limits what the computer can receive. Choose who can send these interactions separately. Changes stop current work. Removed types are also withdrawn from grants and links.",
+                "Ta lista ogranicza możliwości komputera. Osobno wybierzesz, kto może wysyłać te interakcje. Zmiany zatrzymują aktywne interakcje. Odznaczone typy znikną też z uprawnień i linków.")));
         foreach (var (kind, module) in _host.Catalog.Interactions)
         {
             var checkbox = _ui.Check(module.Title.In(_prefs.Locale), _host.EffectivePermissions.Contains(kind));
@@ -48,6 +50,12 @@ internal sealed partial class ShellWindow
             foreach (var box in checks.Values) box.IsChecked = false;
         });
         section.Children.Add(ResponsiveColumns("Auto,Auto", 10, 360, save, none));
+        save.HotKey = new KeyGesture(Key.S, KeyModifiers.Control);
+        ToolTip.SetTip(save, "Ctrl+S");
+        section.Loaded += (_, _) => Dispatcher.UIThread.Post(() =>
+        {
+            if (_page == "permissions" && section.IsLoaded) checks.Values.First().Focus();
+        }, DispatcherPriority.Loaded);
         return _ui.Card(section);
     }
 
@@ -169,6 +177,7 @@ internal sealed partial class ShellWindow
                     try
                     {
                         _prefs.Remember(requested ? _host.Device : null);
+                        _prefs.RememberSignIn = requested;
                         _host.Save();
                     }
                     catch (System.Security.Cryptography.CryptographicException)

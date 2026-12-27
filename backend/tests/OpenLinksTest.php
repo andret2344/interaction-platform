@@ -471,7 +471,7 @@ final class OpenLinksTest extends ApiCase
         $owner = $this->member();
         $device = $this->enroll($owner);
         $auth = $owner['token'];
-        $share = ['deviceId'=>$device['id'], 'permissions'=>['message'], 'label'=>'Team', 'safetyRevision'=>0];
+        $share = ['deviceId'=>$device['id'], 'permissions'=>['message'], 'label'=>'Team', 'safetyRevision'=>$this->safetyVersion($auth)];
         foreach ([[], ['delivery'=>true], ['delivery'=>'manual']] as $invalid) {
             $this->send('POST', '/links', $share + $invalid, $auth, 422);
         }
@@ -519,7 +519,7 @@ final class OpenLinksTest extends ApiCase
     {
         $owner = $this->member();
         $device = $this->enroll($owner, ['message', 'reaction']);
-        $data = ['delivery' => 'automatic', 'safetyRevision' => 0, 'deviceId' => $device['id'], 'permissions' => ['reaction', 'message'], 'label' => 'Open'];
+        $data = ['delivery' => 'automatic', 'safetyRevision' => $this->safetyVersion($owner['token']), 'deviceId' => $device['id'], 'permissions' => ['reaction', 'message'], 'label' => 'Open'];
         foreach ([['maxUses' => 0], ['maxUses' => 1001], ['maxUses' => 2, 'singleUse' => true],
             ['maxUses' => null, 'singleUse' => true], ['expiresIn' => 0], ['expiresIn' => 31536001]] as $bad) {
             $this->send('POST', '/links', $data + $bad, $owner['token'], 422);

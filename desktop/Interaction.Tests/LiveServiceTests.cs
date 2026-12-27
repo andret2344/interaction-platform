@@ -56,7 +56,7 @@ public sealed class LiveServiceTests
         var ct = timer.Token;
         var handle = "cs_" + Guid.NewGuid().ToString("N")[..16];
         var password = Guid.NewGuid().ToString("N");
-        var first = await api.RegisterAsync(handle, password, "My computer", [], "en", ct: ct);
+        var first = await api.RegisterAsync(handle, password, "My computer", "en", ct: ct);
         using var signIn = await owner.PostAsJsonAsync("auth/login", new { handle, password }, ct);
         signIn.EnsureSuccessStatusCode();
         try
@@ -84,7 +84,10 @@ public sealed class LiveServiceTests
     public Task ReceiveAndCompleteGuestInteractionUsingTheRealDeviceClient() =>
         WithAccount(async (owner, guest, api, handle, password, ct) =>
         {
-            var device = await api.EnrollAsync(handle, password, "Receiver", ["message"], ct);
+            var device = await api.EnrollAsync(handle, password, "Receiver", ct);
+            Assert.Empty(device.Permissions);
+            await api.UpdateAsync(device, ["message"], [], ct);
+            device = device with { Permissions = ["message"] };
             await api.UpdateAsync(device, ["message", "quiz"], device.Permissions, ct);
             var conflict = await Assert.ThrowsAsync<ServiceException>(() => api.UpdateAsync(device, [], device.Permissions, ct));
             Assert.Equal(409, conflict.Status);
@@ -172,7 +175,10 @@ public sealed class LiveServiceTests
                 safetyRevision = profile.GetProperty("safetyRevision").GetInt64()
             }, ct);
             optIn.EnsureSuccessStatusCode();
-            var device = await api.EnrollAsync(handle, password, "Catalog", policy, ct);
+            var device = await api.EnrollAsync(handle, password, "Catalog", ct);
+            Assert.Empty(device.Permissions);
+            await api.UpdateAsync(device, policy, [], ct);
+            device = device with { Permissions = policy };
             using var share = await owner.PostAsJsonAsync("links", new
             {
                 delivery = "automatic", safetyRevision = (await owner.GetFromJsonAsync<JsonElement>("me", ct)).GetProperty("safetyRevision").GetInt64(),

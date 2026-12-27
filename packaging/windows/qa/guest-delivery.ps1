@@ -75,15 +75,27 @@ Confirm-Step 'ready'
 $origin = $env:IP_TEST_DESKTOP_ORIGIN
 if ($origin -cnotmatch '^http://127\.0\.0\.1:[0-9]{4,5}$') { throw 'Invalid relay.' }
 if (([uri]$origin).Port -lt 1024) { throw 'Invalid relay port.' }
-Set-InteractionOption 'Remember on this PC' $false
 Set-ReceiverField 'Handle' (Read-BrowserInput '^browser_[a-f0-9]{10}$')
 Set-ReceiverField 'Password' (Read-BrowserInput '^[a-f0-9]{32}$') $true
-Set-InteractionOption 'Messages' $true
-Set-InteractionOption 'Reactions' $true
+if ((Find-InteractionControl 'Messages' ([System.Windows.Automation.ControlType]::CheckBox) $main) -or
+    (Find-InteractionControl 'Reactions' ([System.Windows.Automation.ControlType]::CheckBox) $main)) {
+    throw 'Sign-in must not display permission choices.'
+}
 Invoke-InteractionButton 'Sign in' $main
 Wait-InteractionState { Find-InteractionControl 'Review permissions' ([System.Windows.Automation.ControlType]::Button) $main } 'Enrollment failed.'
-if ((Get-InteractionPreference).encryptedDevice) { throw 'Device was remembered despite opting out.' }
+if (!(Get-InteractionPreference).encryptedDevice) { throw 'Device was not remembered securely.' }
 Confirm-Step 'enrolled'
+$null = Read-BrowserInput '^configure$'
+Invoke-InteractionButton 'Review permissions' $main
+Set-InteractionOption 'Message' $true
+Set-InteractionOption 'Reaction' $true
+Invoke-InteractionButton 'Save permissions' $main
+Wait-InteractionState { (Get-InteractionPreference).permissions.Count -eq 2 } 'Missing local scope.'
+Invoke-InteractionButton 'Settings' $main
+Set-InteractionOption 'Remember on this PC' $false
+Wait-InteractionState { !(Get-InteractionPreference).encryptedDevice } 'Device was remembered despite opting out.'
+Invoke-InteractionButton 'Dashboard' $main
+Confirm-Step 'permitted'
 
 $null = Read-BrowserInput '^hide$'
 if (!$app.CloseMainWindow()) { throw 'Could not close the enrolled dashboard.' }

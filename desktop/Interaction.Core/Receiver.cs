@@ -3,13 +3,14 @@ namespace Interaction.Core;
 public enum ConnectionStatus { Offline, Connecting, Online, Retrying, Revoked, InvalidState, RestartRequired, UpdateRequired }
 
 public sealed record LocalSafety(bool Paused = false, bool LinksOff = false, bool PendingStop = false,
-    bool PendingPause = false, bool PendingSuspend = false)
+    bool PendingPause = false, bool PendingSuspend = false, string Availability = "online", bool PendingAvailability = false)
 {
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool Pending => PendingStop || PendingPause || PendingSuspend;
+    public bool Pending => PendingStop || PendingPause || PendingSuspend || PendingAvailability;
 
     // A local veto can survive a new enrollment. Commands addressed to an old account cannot.
-    public LocalSafety ForNewEnrollment() => new(Paused, LinksOff);
+    public LocalSafety ForNewEnrollment() => new(Paused, LinksOff, Availability: Availability,
+        PendingAvailability: !AvailabilityState.Allows(Availability));
 }
 
 /// <summary>Owned by the UI synchronization context. Local withdrawal always precedes network activity.</summary>
@@ -49,14 +50,14 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
     public void Start()
     {
         if (_loop != null) throw new InvalidOperationException("Receiver already running");
-        Gate.SetLocal(Safety.Paused, Safety.LinksOff);
+        Gate.SetLocal(Safety.Paused, Safety.LinksOff, Safety.Availability);
         _loop = RunAsync();
     }
 
     private void SetSafety(LocalSafety safety)
     {
         Safety = safety;
-        Gate.SetLocal(safety.Paused, safety.LinksOff);
+        Gate.SetLocal(safety.Paused, safety.LinksOff, safety.Availability);
         Changed?.Invoke();
         SafetyChanged?.Invoke(safety);
     }
@@ -64,7 +65,7 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
     public void EmergencyStop()
     {
         _safetyEpoch++;
-        SetSafety(new LocalSafety(true, true, PendingStop: true));
+        SetSafety(Safety with { Paused = true, LinksOff = true, PendingStop = true, PendingPause = false, PendingSuspend = false });
         _connection?.Cancel();
         _backoff?.Cancel();
     }
@@ -124,8 +125,8 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
         if (Safety.PendingStop)
         {
             await ConfirmSafetyAsync("emergency_stop", ct);
-            if (epoch == _safetyEpoch) SetSafety(new LocalSafety(true, true));
-            return;
+            if (epoch != _safetyEpoch) return;
+            SetSafety(Safety with { Paused = true, LinksOff = true, PendingStop = false });
         }
         if (Safety.PendingPause)
         {
@@ -136,6 +137,47 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
         {
             await ConfirmSafetyAsync("suspend_links", ct);
             if (epoch == _safetyEpoch) SetSafety(Safety with { PendingSuspend = false });
+        }
+        if (epoch == _safetyEpoch && Safety.PendingAvailability)
+        {
+            var value = Safety.Availability;
+            if (AvailabilityState.Allows(value)) throw new InvalidDataException("Never queue a relaxation");
+            var state = await api.AvailabilityAsync(device, value, null, ct);
+            if (state.Availability != value) throw new InvalidDataException("Unconfirmed availability");
+            _confirmedSafetyRevision = Math.Max(_confirmedSafetyRevision, state.SafetyRevision);
+            if (epoch == _safetyEpoch) SetSafety(Safety with { PendingAvailability = false });
+        }
+    }
+
+    public async Task SetAvailabilityAsync(string value, long displayedRevision)
+    {
+        if (!AvailabilityState.Valid(value)) throw new ArgumentOutOfRangeException(nameof(value));
+        if (!AvailabilityState.Allows(value))
+        {
+            _safetyEpoch++;
+            SetSafety(Safety with { Availability = value, PendingAvailability = true });
+            _connection?.Cancel();
+            _backoff?.Cancel();
+            return;
+        }
+        if (!CanResume || displayedRevision != Gate.SafetyRevision) throw new ServiceException("safety_changed", 409);
+        var epoch = _safetyEpoch;
+        var generation = Gate.Generation;
+        _resuming = true;
+        try
+        {
+            Changed?.Invoke();
+            var state = await api.AvailabilityAsync(device, value, displayedRevision, _shutdown.Token);
+            if (state.Availability != value || state.SafetyRevision != displayedRevision + 1 ||
+                epoch != _safetyEpoch || !Gate.Fresh || Gate.Generation != generation || Gate.SafetyRevision > state.SafetyRevision)
+                throw new ServiceException("safety_changed", 409);
+            _confirmedSafetyRevision = Math.Max(_confirmedSafetyRevision, state.SafetyRevision);
+            SetSafety(Safety with { Availability = value });
+        }
+        finally
+        {
+            _resuming = false;
+            Changed?.Invoke();
         }
     }
 

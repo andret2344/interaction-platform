@@ -14,6 +14,7 @@ public sealed class ServiceException(string code, int status) : Exception("Servi
 
 public interface IDeviceTransport
 {
+    Task<AvailabilityState> AvailabilityAsync(Enrollment device, string availability, long? safetyRevision, CancellationToken ct);
     Task UpdateAsync(Enrollment device, string[] permissions, string[] previousPermissions, CancellationToken ct = default);
     Task<SafetyState> SafetyAsync(Enrollment device, string action, CancellationToken ct = default, long? safetyRevision = null);
     Task<Decision> DecideAsync(Enrollment device, Delivery request, string action, object? result = null, CancellationToken ct = default);
@@ -87,11 +88,11 @@ public sealed partial class DeviceApi : IDeviceTransport, IDisposable
         return JsonSerializer.Deserialize<T>(bytes, Wire.Json) ?? throw new InvalidDataException("Empty response");
     }
 
-    public Task<Enrollment> RegisterAsync(string handle, string password, string label, string[] permissions,
+    public Task<Enrollment> RegisterAsync(string handle, string password, string label,
         string locale, string? email = null, CancellationToken ct = default) =>
         Authenticate("devices/register", string.IsNullOrWhiteSpace(email)
-            ? new { handle, password, label, permissions, locale }
-            : new { handle, password, label, permissions, locale, email }, label, permissions, ct);
+            ? new { handle, password, label, locale }
+            : new { handle, password, label, locale, email }, label, ct);
 
     public Task<EmailState> EmailAsync(Enrollment device, CancellationToken ct = default) =>
         Send<EmailState>(HttpMethod.Get, "me/email", new { }, device.Token, ct);
@@ -126,16 +127,15 @@ public sealed partial class DeviceApi : IDeviceTransport, IDisposable
         if (!result.SignedOut) throw new InvalidDataException("Logout failed");
     }
 
-    public Task<Enrollment> EnrollAsync(string handle, string password, string label,
-        string[] permissions, CancellationToken ct = default) =>
-        Authenticate("devices/enroll", new { handle, password, label, permissions }, label, permissions, ct);
+    public Task<Enrollment> EnrollAsync(string handle, string password, string label, CancellationToken ct = default) =>
+        Authenticate("devices/enroll", new { handle, password, label }, label, ct);
 
-    private async Task<Enrollment> Authenticate(string route, object body, string label, string[] permissions, CancellationToken ct)
+    private async Task<Enrollment> Authenticate(string route, object body, string label, CancellationToken ct)
     {
         var device = await Send<Enrollment>(HttpMethod.Post, route, body, null, ct)
             .ConfigureAwait(false);
         if (!device.IsValid(DateTimeOffset.UtcNow.ToUnixTimeSeconds()) || device.Label != label.Trim() ||
-            !permissions.SequenceEqual(device.Permissions))
+            device.Permissions.Length != 0)
             throw new InvalidDataException("Unexpected enrollment response");
         return device;
     }
@@ -152,6 +152,10 @@ public sealed partial class DeviceApi : IDeviceTransport, IDisposable
         var receipt = await Send<DeviceReceipt>(method, route, body, device.Token, ct).ConfigureAwait(false);
         if (receipt.Id != device.Id) throw new InvalidDataException("Unconfirmed device change");
     }
+
+    public Task<AvailabilityState> AvailabilityAsync(Enrollment device, string availability, long? safetyRevision, CancellationToken ct) =>
+        Send<AvailabilityState>(HttpMethod.Patch, "availability",
+            safetyRevision.HasValue ? new { availability, safetyRevision } : new { availability }, device.Token, ct);
 
     public Task<SafetyState> SafetyAsync(Enrollment device, string action, CancellationToken ct = default, long? safetyRevision = null) =>
         Send<SafetyState>(HttpMethod.Post, "safety",

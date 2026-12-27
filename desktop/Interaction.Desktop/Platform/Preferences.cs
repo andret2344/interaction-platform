@@ -21,6 +21,7 @@ internal sealed class Preferences
     public bool Dark { get; set; }
     public bool CloseToTray { get; set; } = true;
     public bool StartMinimized { get; set; }
+    public bool RememberSignIn { get; set; } = true;
     public bool Notifications { get; set; } = true;
     public bool ReducedMotion { get; set; }
     public bool Onboarded { get; set; }
@@ -47,6 +48,7 @@ internal sealed class Preferences
             if (prefs.Locale is not ("en" or "pl") || prefs.Accent is not ("violet" or "ocean" or "forest") ||
                 prefs.Permissions.Length > 64 || prefs.Permissions.Any(string.IsNullOrWhiteSpace) ||
                 prefs.Permissions.Distinct(StringComparer.Ordinal).Count() != prefs.Permissions.Length ||
+                !AvailabilityState.Valid(safety.Availability) || (safety.PendingAvailability && AvailabilityState.Allows(safety.Availability)) ||
                 (safety.PendingStop && (!safety.Paused || !safety.LinksOff)) ||
                 (safety.PendingPause && !safety.Paused) || (safety.PendingSuspend && !safety.LinksOff))
                 throw new JsonException();

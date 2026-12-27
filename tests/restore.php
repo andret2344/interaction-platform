@@ -47,8 +47,10 @@ function seed(Services $s): array
     $kinds = ['message', 'task'];
     $device = $s->accounts->enroll(new Input([
         'handle' => $users['owner']['handle'], 'password' => $users['owner']['password'],
-        'label' => 'Test desktop', 'permissions' => $kinds,
+        'label' => 'Test desktop',
     ]), IP);
+    $s->accounts->device($s->auth->identify($device['token']), $device['id'],
+        new Input(['permissions' => $kinds, 'previousPermissions' => []]));
     $invitation = $s->connections->invite($owner, new Input(['handle' => $users['friend']['handle']]));
     $s->connections->respond($friend, $invitation['id'], new Input(['accept' => true]));
     $s->connections->invite($owner, new Input(['handle' => $users['invited']['handle']]));

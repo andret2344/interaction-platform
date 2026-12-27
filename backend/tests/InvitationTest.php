@@ -116,7 +116,7 @@ final class InvitationTest extends ApiCase
         $gen = $this->online($device);
         $member = $this->group($sender)['members'][1]['id'];
         $policy = ['delivery'=>'automatic', 'deviceId'=>$device['id'], 'permissions'=>['message'], 'memberIds'=>[$member],
-            'safetyRevision'=>0, 'expiresIn'=>600];
+            'safetyRevision'=>$this->safetyVersion($owner['token']), 'expiresIn'=>600];
         $path = "/shared-groups/$group/permission";
         $this->send('PUT', $path, ['permissions'=>['sound']] + $policy, $owner['token'], 403);
         $this->send('PUT', $path, $policy, $owner['token']);

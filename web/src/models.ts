@@ -57,7 +57,11 @@ export function selectable(permissions: Kind[], rewards: boolean) {
   const result = kinds.filter(k => permissions.includes(k) && (k !== 'points' || rewards))
   return validScope(result) ? result : result.filter(k => k !== 'random')
 }
+export type Availability = 'online' | 'away' | 'dnd' | 'offline'
 export interface Device {
+  availability: Availability
+  stopped: boolean
+  linksBlocked: boolean
   id: string
   label: string
   permissions: Kind[]

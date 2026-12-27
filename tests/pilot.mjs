@@ -23,7 +23,9 @@ test('loopback reads and emergency stop with a live receiver', { timeout: 90000 
     desktop?.socket.close()
     await request('DELETE', '/me', { password: account.password }, cookie)
   })
-  const device = await request('POST', '/devices/enroll', { ...account, label: 'Sample', permissions: ['message'] }, null, 201)
+  const device = await request('POST', '/devices/enroll', { ...account, label: 'Sample' }, null, 201)
+  assert.deepEqual(device.permissions, [])
+  await request('PATCH', '/devices/' + device.id, { previousPermissions: [], permissions: ['message'] }, device.token)
   const shared = await request('POST', '/links', {
     delivery: 'automatic', safetyRevision: (await request('GET', '/me', null, cookie)).safetyRevision,
     label: 'Check', deviceId: device.id, expiresIn: 600, singleUse: false, permissions: ['message'],
@@ -65,7 +67,7 @@ test('loopback reads and emergency stop with a live receiver', { timeout: 90000 
     // Six legitimate enrollments occupy up to six normal PHP workers with password verification.
     // Including the four active receivers, this stays within the ten per-handle proofs.
     const traffic = width === 'enroll' ? Promise.all(Array.from({ length: 6 }, (_, index) =>
-      request('POST', '/devices/enroll', { ...account, label: 'Idle ' + index, permissions: [] }, null, 201)
+      request('POST', '/devices/enroll', { ...account, label: 'Idle ' + index }, null, 201)
     )) : burst(width)
     const label = width === 'enroll' ? 'six parallel enrollments' : width + ' overlapping reads'
     const start = performance.now()

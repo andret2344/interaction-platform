@@ -13,9 +13,13 @@ Interaction Platform connects people through short invitations. A member can sen
 | Maintain a personal points balance | Web **Rewards** | The owner opts in, defines rewards or achievements and can record positive entries. A remote award needs explicit permission and a confirmed completion. |
 | See what happened or withdraw access | **Activity**, **Safety Center**, **Settings** and desktop tray | Review incoming and outgoing records, end a visit, remove permission, change your password, block a member, revoke a device or browser, pause or stop. |
 
+## Availability
+
+Choose a status in the desktop app or its tray menu. **Online** and **Away** permit the same authorized interactions. **Do not disturb** closes active work on this computer and prevents new delivery. **Offline** adds an offline presence for others. A working connection can continue receiving safety changes in either protected mode. No status releases a pause or emergency stop. Use the local **Resume** control after an emergency, then re-enable Open Links separately if wanted. Each affected computer requires its own release. Playground examples remain available without a connection.
+
 ## A first visit
 
-1. Register with a handle and password. Connect a named desktop and choose permitted interaction types. Enrollment by itself shares nothing. Review the tray, Stop and Exit instructions.
+1. Register with a handle and password. Sign in on a desktop. It gets a default name and receives nothing. Later, open **Permissions** and choose the interaction types this computer may receive. Enrollment by itself shares nothing. Review the tray, Stop and Exit instructions.
 2. Select that device on the web. Create a short-lived Open Link and share the full URL with the intended audience. Send the PIN separately. Multiple links can coexist. Only creation reveals the full secret.
 3. A browser visitor opens the URL without installing or registering. The panel shows permitted choices, current availability, limits and request status. The first authorized submission consumes a one-use link. Opening a preview or mistyping the PIN does not spend the use. If repeated visits reach a [rate limit](SECURITY.md), the visitor sees the local time to try again. A new attempt requires a click or key press.
 4. The receiving app automatically shows the authorized interaction and its source. The recipient can complete or dismiss it. The sender can cancel. A hidden dashboard keeps receiving and every request has a visible local control.

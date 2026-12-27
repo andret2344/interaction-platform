@@ -130,7 +130,7 @@ def verify_session(conn, tmp):
         require(profile['handle'] == account['handle'], 'Unexpected authenticated account')
         send('GET', '/me', 401, Cookie=cookie, Authorization='Bearer invalid')
         send('POST', '/socket/ticket', 403, {}, Cookie=cookie, Origin='https://other.invalid')
-        device, _ = send('POST', '/devices/enroll', 201, {**account, 'label': 'Test', 'permissions': []})
+        device, _ = send('POST', '/devices/enroll', 201, {**account, 'label': 'Test'})
         send('POST', '/socket/ticket', 200, {}, Authorization='Bearer ' + device['token'])
         # Detach only the disposable regular socket. Confirm ordinary reads cannot reach
         # FPM, then require real authenticated withdrawal through the other queue.

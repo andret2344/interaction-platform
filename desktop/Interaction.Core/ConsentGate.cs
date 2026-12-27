@@ -32,6 +32,9 @@ public sealed class ConsentGate(Catalog catalog, string deviceId, long enrolledU
     public string[]? ServerPermissions { get; private set; }
     public long SafetyRevision { get; private set; }
     public bool ServerPaused { get; private set; }
+    public string ServerAvailability { get; private set; } = "online";
+    public string LocalAvailability { get; private set; } = "online";
+    public bool Available => AvailabilityState.Allows(ServerAvailability) && AvailabilityState.Allows(LocalAvailability);
     public bool ServerLinksOff { get; private set; }
     public bool Paused => LocalPause || ServerPaused;
     public bool LinksOff => LocalLinksOff || ServerLinksOff;
@@ -39,12 +42,13 @@ public sealed class ConsentGate(Catalog catalog, string deviceId, long enrolledU
     public IReadOnlySet<string> Allowed => _allowed;
     public string? Generation => _generation;
 
-    public void SetLocal(bool paused, bool linksOff)
+    public void SetLocal(bool paused, bool linksOff, string availability = "online")
     {
+        LocalAvailability = availability;
         LocalPause = paused;
         LocalLinksOff = linksOff;
         foreach (var invitation in Active.ToArray())
-            if (Paused || (LinksOff && invitation.Request.Source == "link"))
+            if (Paused || !Available || (LinksOff && invitation.Request.Source == "link"))
                 Dismiss(invitation.Request.Id);
     }
 
@@ -69,7 +73,7 @@ public sealed class ConsentGate(Catalog catalog, string deviceId, long enrolledU
     public void Dismiss(string id) => _active.Remove(id);
 
     public bool IsCurrent(string id, string generation) =>
-        Fresh && _generation == generation && !Paused && _active.TryGetValue(id, out var item) &&
+        Fresh && _generation == generation && !Paused && Available && _active.TryGetValue(id, out var item) &&
         item.Request.Deadline > CurrentTime;
 
     public void Apply(StateFrame frame, long now)
@@ -92,8 +96,9 @@ public sealed class ConsentGate(Catalog catalog, string deviceId, long enrolledU
         if (data.Protocol != DeviceProtocol || frame.V != 1 || frame.Type != "state" || frame.Seq != _sequence + 1 ||
             frame.ServerTime < now - WatchdogSeconds || frame.ServerTime > now + WatchdogSeconds ||
             frame.ServerTime < _serverClock || (_generation != null && !Fresh) ||
+            !AvailabilityState.Valid(data.Availability) ||
             (ServerLabel != null && data.SafetyRevision == SafetyRevision &&
-                (data.Paused != ServerPaused || data.LinksSuspended != ServerLinksOff)) ||
+                (data.Paused != ServerPaused || data.LinksSuspended != ServerLinksOff || data.Availability != ServerAvailability)) ||
             data.Role != "device" || data.DeviceId != deviceId ||
             data.ExpiresAt <= Math.Max(now, frame.ServerTime) || data.ExpiresAt > enrolledUntil ||
             data.SafetyRevision < SafetyRevision || !Catalog.SafeText(data.Label, 60) ||
@@ -117,6 +122,7 @@ public sealed class ConsentGate(Catalog catalog, string deviceId, long enrolledU
         ServerPermissions = data.Permissions;
         SafetyRevision = data.SafetyRevision;
         ServerPaused = data.Paused;
+        ServerAvailability = data.Availability;
         ServerLinksOff = data.LinksSuspended;
         var grants = data.Grants.ToDictionary(g => g.Id, StringComparer.Ordinal);
         var retained = new HashSet<string>();
@@ -130,7 +136,7 @@ public sealed class ConsentGate(Catalog catalog, string deviceId, long enrolledU
             }
             var first = _seen.Add(request.Id);
             if (!first && !_active.ContainsKey(request.Id)) continue;
-            if (Paused || (LinksOff && request.Source == "link") ||
+            if (Paused || !Available || (LinksOff && request.Source == "link") ||
                 !grants.TryGetValue(request.GrantId, out var grant) || !Permitted(request, grant, data, _timeFloor))
                 continue;
             if (first)

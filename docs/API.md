@@ -13,13 +13,15 @@ The [OpenAPI 3.1 document](../contracts/openapi.v1.json) describes all paths, re
 | Credential | Obtain | Send |
 | --- | --- | --- |
 | Browser | `POST /auth/register` or `POST /auth/login` | Host-only HttpOnly `ip_session` cookie scoped to `/api/v1`. Also send `X-Interaction-Session` with the public `sessionId` held by this tab on protected requests. |
-| Desktop | `POST /devices/register` or `POST /devices/enroll` with handle, password, label and explicit permissions | `Authorization: Bearer <device-token>` with no ambient cookies. An owner can revoke each enrollment independently. |
+| Desktop | `POST /devices/register` or `POST /devices/enroll` with handle, password and an automatically generated `label` | `Authorization: Bearer <device-token>` with no ambient cookies. An owner can revoke each enrollment independently. |
 | Guest | `POST /guest/access` with the secret fragment value and optional PIN | `Authorization: Bearer <guest-token>` without cookies. Never send the original link secret as this bearer. |
 | WebSocket | `POST /socket/ticket` using one of the above | Send the ticket in the first JSON frame at `/ws` within four seconds of connecting. Redemption is single-use. |
 
 An Authorization header takes precedence over cookies. Never supply an empty one. `GET /auth/session` returns `{"member":null}` for an unauthenticated browser. An authenticated response includes the profile in `member` and a `revision` that can be compared with the first member socket frame. Read the profile again if it differs. A successful registration returns HTTP 201 and a session expiry. Login returns 200. Read `GET /me` to obtain the profile, session IDs, per-device permission lists and safety revision. Handle `session_changed` by dropping the old workspace and awaiting a fresh sign-in.
 
-Native sign-up also accepts `locale` and an optional `displayName` which defaults to the normalized handle. The 201 response for either desktop operation contains a device token and no browser cookie. Sign-up uses the same rate limit and password rules as browser registration. A device scope alone grants no one access.
+Native sign-up also accepts `locale` and an optional `displayName` which defaults to the normalized handle. The 201 response for either desktop operation contains a device token and no browser cookie. Sign-up uses the same rate limit and password rules as browser registration. Both operations reject any `permissions` field. A new computer always has an empty list. The owner can open Permissions separately, then call `PATCH /devices/{id}` from that computer with `previousPermissions` and `permissions`. A device scope alone grants no one access.
+
+A device calls `PATCH /availability` with `availability` set to `dnd` or `offline` to stop deliveries immediately. Switching to `online` or `away` also requires the observed `safetyRevision`. Both allow current grants. This never releases a pause, emergency stop or link suspension. The separate `stopped` and `linksBlocked` fields in an owner's device list identify the local releases still required.
 
 ## Invitations and shared groups
 
@@ -48,7 +50,7 @@ Wrong current passwords return 403. Reusing the current password or submitting a
 ## From registration to a guest request
 
 1. Register with a handle of 3–32 letters from the ASCII alphabet, digits or underscores, a display name of 1–60 characters and a password of 12–128 characters. `locale` is `en` or `pl`. Sign-in requires the exact password. `DELETE /sessions/{id}` and `POST /auth/logout` invalidate browser credentials. `DELETE /me` requires the password and erases the account.
-2. Enroll the desktop. The response includes `id`, `token`, `expires`, `label` and `permissions`. The device sends `{"protocol":2}` to request a socket ticket and acknowledges its first snapshot before becoming available. `PATCH /devices/{id}` accepts a member's label and reduced permissions, or a device's new permissions with its exact `previousPermissions`. A permission change stops current work. A name-only change leaves work running. A withdrawn type must be granted again explicitly. `DELETE /devices/{id}` removes a device.
+2. Enroll the desktop. The response includes `id`, `token`, `expires`, `label` and an empty `permissions` list. Open the post-login panel and enable Message. The device sends `{"protocol":2}` to request a socket ticket and acknowledges its first snapshot before becoming available. `PATCH /devices/{id}` accepts a member's label and reduced permissions, or a device's new permissions with its exact `previousPermissions`. A permission change stops current work. A name-only change leaves work running. A withdrawn type must be granted again explicitly. `DELETE /devices/{id}` removes a device.
 3. Choose a subset of the device's available interaction types. Create a link with `POST /links`. A PIN, when supplied, is a string of 4–10 decimal digits. Pass the safety revision displayed when the form opened. Creating a link consents to automatic execution of the chosen types. The following example authorizes a message on a synthetic device for one hour.
 
 ```json

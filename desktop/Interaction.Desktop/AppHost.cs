@@ -42,6 +42,8 @@ internal sealed class AppHost
     private int _saveRetries;
     public bool SettingsUnsaved { get; private set; }
     public bool Connected => Client?.Status == ConnectionStatus.Online;
+    public AvailabilityMenu Availability => new(!Attached ? "offline" :
+        Client!.Safety.Availability == "online" ? Client.Gate.ServerAvailability : Client.Safety.Availability, Prefs.Locale);
     public IEnumerable<InteractionWindow> ActiveWindows => _preview == null ? _remote.Values : _remote.Values.Append(_preview);
     public int Active => _remote.Count + (_preview == null ? 0 : 1);
     public string? Notice { get; private set; }
@@ -188,7 +190,7 @@ internal sealed class AppHost
         _ => L("Couldn’t complete that action. Check the connection and try again.", "Nie udało się ukończyć operacji. Sprawdź połączenie i spróbuj ponownie.")
     };
 
-    public async Task Enroll(bool register, string handle, string password, string label, string[] allowed, bool remember, string? email)
+    public async Task Enroll(bool register, string handle, string password, string? email)
     {
         if (_busy) throw new ServiceException("device_busy", 409);
         if (Device != null) return;
@@ -197,17 +199,19 @@ internal sealed class AppHost
         try
         {
             api = new DeviceApi(ServiceOrigin.Authority);
+            var label = L("My computer", "Mój komputer");
+            var remember = Preferences.SupportsStartup && Prefs.RememberSignIn;
             var device = register
-                ? await api.RegisterAsync(handle, password, label, allowed, Prefs.Locale, email)
-                : await api.EnrollAsync(handle, password, label, allowed);
+                ? await api.RegisterAsync(handle, password, label, Prefs.Locale, email)
+                : await api.EnrollAsync(handle, password, label);
             if (Exiting) return;
             Alert(null);
             Prefs.Safety = Prefs.Safety.ForNewEnrollment();
-            Prefs.Permissions = allowed;
+            Prefs.Permissions = [];
             try { Prefs.Remember(remember ? device : null); }
             catch (System.Security.Cryptography.CryptographicException) { Prefs.Remember(null); }
             Save();
-            Attach(api, device with { Permissions = allowed });
+            Attach(api, device);
             api = null;
             Main.Navigate(register && !string.IsNullOrEmpty(email) ? "settings" : "home");
             if (remember && Prefs.EncryptedDevice == null)
@@ -358,12 +362,13 @@ internal sealed class AppHost
             if (Prefs.Notifications && !Main.IsVisible)
                 _tray.Notify(Brand.Name, L("An authorized interaction started.", "Rozpoczęto dozwoloną interakcję."));
         }
-        var color = Paused ? "paused" : Active > 0 ? "active" : Connected ? "ready" : "offline";
+        var color = Paused || Availability.Current == "dnd" ? "paused" : Active > 0 ? "active" :
+            Connected && Availability.Current != "offline" ? "ready" : "offline";
         var trayStatus = PendingSafety ? Status + L(" · Local only", " · Tylko lokalnie") : Status;
         _tray.Update(new TrayState(color, trayStatus, L("Open application", "Otwórz aplikację"),
             Paused ? L("Resume interactions", "Wznów interakcje") : L("Pause interactions", "Wstrzymaj interakcje"),
             LinksOff ? L("Enable Open Links", "Włącz otwarte linki") : L("Disable Open Links", "Wyłącz otwarte linki"),
-            L("Emergency stop", "Zatrzymaj wszystko"), L("Settings", "Ustawienia"), L("Exit application", "Zakończ aplikację"), Controls));
+            L("Emergency stop", "Zatrzymaj wszystko"), L("Settings", "Ustawienia"), L("Exit application", "Zakończ aplikację"), Controls, Availability));
         if (_ready) Main.Refresh();
     }
 
@@ -428,8 +433,19 @@ internal sealed class AppHost
         else Show("safety");
     }
 
+    public void SetAvailability(string value, SafetyControls displayed)
+    {
+        if (!Attached || (AvailabilityState.Allows(value) && !ConfirmCurrent(displayed))) return;
+        Run(() => Client!.SetAvailabilityAsync(value, displayed.Revision));
+    }
+
     private void Dispatch(TrayAction action, SafetyControls? displayed)
     {
+        if (displayed.HasValue && AvailabilityMenu.Choices.TryGetValue(action, out var value))
+        {
+            SetAvailability(value, displayed.Value);
+            return;
+        }
         switch (action)
         {
             case TrayAction.Open: Show(); break;

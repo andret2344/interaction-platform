@@ -18,7 +18,9 @@ export async function verifyMultipleReceivers(t, { request, connect }, account, 
   for (let i = 1; i <= 3; i++) {
     const label = 'Receiver ' + i
     const permissions = ['message']
-    const device = await request('POST', '/devices/enroll', { ...account, label, permissions }, null, 201)
+    const device = await request('POST', '/devices/enroll', { ...account, label }, null, 201)
+    assert.deepEqual(device.permissions, [])
+    await request('PATCH', '/devices/' + device.id, { previousPermissions: [], permissions }, device.token)
     const shared = await request('POST', '/links', {
       delivery: 'automatic', safetyRevision: (await request('GET', '/me', null, cookie)).safetyRevision,
       label, deviceId: device.id, expiresIn: 600, singleUse: false, permissions,

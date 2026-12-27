@@ -1,7 +1,7 @@
 import { computed } from 'vue'
 import { useResource } from './resources'
 import { useClock } from './api'
-import { kinds, selectable, type Kind } from './models'
+import { kinds, selectable, type Kind, type Availability } from './models'
 
 export interface Grant {
   id: string
@@ -11,6 +11,7 @@ export interface Grant {
   permissions: Kind[]
   allowed: Kind[]
   available: boolean
+  availability: Availability
   allowFlows: boolean
   expiresAt: number
 }

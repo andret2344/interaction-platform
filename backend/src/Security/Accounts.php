@@ -29,16 +29,15 @@ final readonly class Accounts
     public function register(Input $input, string $ip, bool $desktop = false): array
     {
         $this->limiter->take('register', $ip, 8, 600);
-        $input->only('handle', 'displayName', 'locale', 'password', 'email', ...($desktop ? ['label', 'permissions'] : []));
+        $input->only('handle', 'displayName', 'locale', 'password', 'email', ...($desktop ? ['label'] : []));
         $email = array_key_exists('email', $input->data) ? $this->codes->address($input, $ip, 'verify') : null;
         $handle = $this->handle($input);
         $display = $desktop && !array_key_exists('displayName', $input->data) ? $handle : $input->string('displayName', 1, 60);
         $locale = $input->enum('locale', ['en', 'pl'], 'en');
         $label = $desktop ? $input->string('label', 1, 60) : null;
-        $permissions = $desktop ? $this->catalog->permissions($input, true) : [];
         $password = Secrets::password($input->string('password', 12, 128, false));
         $owner = Secrets::id();
-        return $this->db->transaction(function () use ($owner, $handle, $display, $locale, $password, $label, $permissions, $email) {
+        return $this->db->transaction(function () use ($owner, $handle, $display, $locale, $password, $label, $email) {
             $this->db->execute(
                 'INSERT INTO users (id, handle, display_name, locale, password_hash, created_at) VALUES (?,?,?,?,?,?)',
                 [$owner, $handle, $display, $locale, $password, time()]
@@ -46,7 +45,7 @@ final readonly class Accounts
             $this->db->execute('INSERT INTO activity_versions (owner_id) VALUES (?)', [$owner]);
             $this->db->audit($owner, 'registered');
             if ($email !== null) $this->codes->queue($owner, $email, 'verify');
-            return $label === null ? $this->session($owner, 'Browser') : $this->issueDevice($owner, $label, $permissions);
+            return $label === null ? $this->session($owner, 'Browser') : $this->issueDevice($owner, $label);
         });
     }
 
@@ -110,17 +109,18 @@ final readonly class Accounts
 
     public function enroll(Input $input, string $ip): array
     {
-        $input->only('handle', 'password', 'label', 'permissions');
+        $input->only('handle', 'password', 'label');
         $user = $this->verify($input, $ip);
         $label = $input->string('label', 1, 60);
-        $permissions = $this->catalog->permissions($input, true);
-        return $this->db->transaction(function () use ($user, $label, $permissions) {
-            return $this->issueDevice($this->lockVerified($user), $label, $permissions);
+        return $this->db->transaction(function () use ($user, $label) {
+            return $this->issueDevice($this->lockVerified($user), $label);
         });
     }
 
-    private function issueDevice(string $owner, string $label, array $permissions): array
+    private function issueDevice(string $owner, string $label): array
     {
+        // Authentication never grants even a single interaction type.
+        $permissions = [];
         $count = $this->db->value('SELECT COUNT(*) FROM devices WHERE owner_id = ? AND expires_at > ?', [$owner, time()]);
         Fault::require($count < 20, 'device_limit', 409);
         $id = Secrets::id();

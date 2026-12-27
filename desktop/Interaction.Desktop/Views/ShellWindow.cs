@@ -1,8 +1,10 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Interaction.Core;
 using Interaction.Desktop.Platform;
 using static Interaction.Desktop.Views.Design;
@@ -47,6 +49,15 @@ internal sealed partial class ShellWindow : Window
         Screens.Changed += OnDisplaysChanged;
         Closed += (_, _) => Screens.Changed -= OnDisplaysChanged;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        KeyDown += (_, args) =>
+        {
+            if (args.KeyModifiers != KeyModifiers.Control || !_host.Attached) return;
+            if (args.Key == Key.P)
+            {
+                Navigate("permissions");
+                args.Handled = true;
+            }
+        };
         PropertyChanged += (_, e) =>
         {
             if (e.Property == WindowStateProperty && WindowState == WindowState.Minimized && !_host.Exiting && _host.TrayAvailable)
@@ -103,7 +114,7 @@ internal sealed partial class ShellWindow : Window
             if (item.Content is StackPanel row)
             {
                 labels.Add(row.Children.Last());
-                ToolTip.SetTip(item, name);
+                ToolTip.SetTip(item, key == "permissions" ? name + " (Ctrl+P)" : name);
             }
             nav.Children.Add(item);
         }
@@ -202,7 +213,7 @@ internal sealed partial class ShellWindow : Window
     {
         var permissions = $"{_host.Attached}|{_host.Client?.SavingPermissions}|{string.Join(',', _host.EffectivePermissions)}";
         var controls = _host.Controls;
-        var key = $"{permissions}|{_host.Client?.Gate.ServerLabel}|{_host.Status}|{controls}|{_host.PendingSafety}|{string.Join(',', _host.ActiveWindows.Select(w => w.ActivityKey))}|{_host.Receipts.FirstOrDefault()}|{_host.Device?.Id}";
+        var key = $"{permissions}|{_host.Client?.Gate.ServerLabel}|{_host.Status}|{controls}|{_host.PendingSafety}|{_host.Availability.Current}|{string.Join(',', _host.ActiveWindows.Select(w => w.ActivityKey))}|{_host.Receipts.FirstOrDefault()}|{_host.Device?.Id}";
         if (_lastState == key) return;
         ShowNotice();
         _status.Content = _ui.Badge("●  " + _host.Status, _host.Connected && !_host.Paused ? _ui.Success : _ui.Muted, _ui.Soft);
@@ -243,23 +254,17 @@ internal sealed partial class ShellWindow : Window
     private Control Connect()
     {
         var register = _register;
-        var name = new TextBox { Text = L("My computer", "Mój komputer"), MaxLength = 60 };
         var handle = new TextBox { MaxLength = 32, PlaceholderText = L("Your handle", "Nazwa użytkownika") };
         var email = new TextBox { MaxLength = 254 };
         var password = new TextBox { PasswordChar = '●', MaxLength = 128,
             PlaceholderText = register ? L("At least 12 characters", "Co najmniej 12 znaków") : null };
-        var messages = _ui.Check(L("Messages", "Wiadomości"), false);
-        var reactions = _ui.Check(L("Reactions", "Reakcje"), false);
-        var remember = _ui.Check(L("Remember on this PC", "Zapamiętaj na tym komputerze"), true);
-        remember.IsVisible = Preferences.SupportsStartup;
         var action = register ? L("Create account", "Załóż konto") : L("Sign in", "Zaloguj się");
         Button submit = null!;
         submit = _ui.Button(action, () => _host.Run(async () =>
         {
             var username = handle.Text?.Trim() ?? "";
             var secret = password.Text ?? "";
-            if (string.IsNullOrWhiteSpace(username) || secret.Length < (register ? 12 : 1) ||
-                string.IsNullOrWhiteSpace(name.Text))
+            if (string.IsNullOrWhiteSpace(username) || secret.Length < (register ? 12 : 1))
             {
                 _host.Alert(register ? L("Choose a handle and a password of at least 12 characters.",
                     "Wybierz nazwę użytkownika i hasło o długości co najmniej 12 znaków.") :
@@ -268,14 +273,10 @@ internal sealed partial class ShellWindow : Window
             }
             submit.IsEnabled = false;
             submit.Content = L("One moment…", "Chwileczkę…");
-            var allowed = new List<string>();
-            if (messages.IsChecked == true) allowed.Add("message");
-            if (reactions.IsChecked == true) allowed.Add("reaction");
             password.Clear();
             try
             {
-                await _host.Enroll(register, username, secret, name.Text.Trim(), allowed.ToArray(), remember.IsChecked == true,
-                    register ? email.Text?.Trim() : null);
+                await _host.Enroll(register, username, secret, register ? email.Text?.Trim() : null);
                 if (_host.Attached) _register = false;
             }
             finally
@@ -293,11 +294,6 @@ internal sealed partial class ShellWindow : Window
         fields.Children.Add(_ui.Field(L("Handle", "Użytkownik"), handle));
         if (register) fields.Children.Add(_ui.Field(L("Recovery email (optional)", "E-mail do odzyskiwania konta (opcjonalnie)"), email));
         fields.Children.Add(_ui.Field(L("Password", "Hasło"), password));
-        fields.Children.Add(_ui.Field(L("Device name", "Nazwa urządzenia"), name));
-        fields.Children.Add(Stack(4, _ui.Text(L("Allow on this computer", "Zezwól na tym komputerze"), 13, _ui.Ink, FontWeight.SemiBold),
-            Row(15, messages, reactions),
-            _ui.Note(L("Optional. You’ll choose who can send them later.", "Opcjonalnie. Później wybierzesz, kto może je wysyłać."))));
-        fields.Children.Add(remember);
         fields.Children.Add(submit);
         if (!register) fields.Children.Add(_ui.Button(L("Forgot password?", "Nie pamiętasz hasła?"), () =>
         {
@@ -339,6 +335,28 @@ internal sealed partial class ShellWindow : Window
         return Columns("Auto,*", 14, icon, Stack(5, _ui.Title(title, 15), _ui.Note(description)));
     }
 
+    private Control AvailabilityPicker()
+    {
+        var current = _host.Availability;
+        var controls = _host.Controls;
+        var choices = AvailabilityMenu.Choices.Values.ToArray();
+        var picker = new ComboBox
+        {
+            ItemsSource = choices.Select(current.Label).ToArray(),
+            SelectedIndex = Array.IndexOf(choices, current.Current),
+            IsEnabled = _host.Attached,
+        };
+        picker.SelectionChanged += (_, _) =>
+        {
+            if (picker.SelectedIndex < 0 || !picker.IsAttachedToVisualTree()) return;
+            var value = choices[picker.SelectedIndex];
+            if (value == current.Current) return;
+            picker.SelectedIndex = Array.IndexOf(choices, current.Current);
+            _host.SetAvailability(value, controls);
+        };
+        return _ui.Field(L("Availability", "Dostępność"), picker);
+    }
+
     private Control Dashboard()
     {
         var device = _host.Device!;
@@ -347,7 +365,7 @@ internal sealed partial class ShellWindow : Window
             : _ui.Button(L("Manage Open Links", "Zarządzaj linkami"), () => Web("/links"), "primary", "link");
         var hero = _ui.Card(Stack(13,
             _ui.Text(L("THIS COMPUTER", "TEN KOMPUTER"), 11, _ui.Accent, FontWeight.Bold),
-            _ui.Title(_host.Client?.Gate.ServerLabel ?? device.Label, 28),
+            _ui.Title(_host.Client?.Gate.ServerLabel ?? device.Label, 28), AvailabilityPicker(),
             _ui.Text(_host.Paused
                 ? L("Incoming interactions are paused.", "Interakcje przychodzące są wstrzymane.")
                 : L("Allowed interactions start automatically. You can stop them at any time.",

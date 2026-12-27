@@ -92,7 +92,7 @@ async function stopFromTray() {
 }
 
 test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore and exit', async ({ page, browser }) => {
-  test.setTimeout(100_000)
+  test.setTimeout(165_000)
   test.skip(process.env.IP_ISOLATED_TRAY !== '1' || !process.env.IP_NATIVE || !process.env.HOME?.includes('/ip-tray-'))
   expect(x('getdisplaygeometry')).toBe('1366 850')
   expect(main()).toBe(false)
@@ -122,11 +122,16 @@ test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore a
     input(user.handle)
     inside(dashboard, 926, 260)
     input(user.password)
-    inside(dashboard, 650, 400)
-    inside(dashboard, 756, 400)
-    inside(dashboard, 826, 470)
+    x('key', '--clearmodifiers', 'Return')
     await expect(page.getByText('1 / 1 online')).toBeVisible({ timeout: 15000 })
-    expect((await api(page, '/me')).devices[0].permissions).toEqual(['message', 'reaction'])
+    expect((await api(page, '/me')).devices[0].permissions).toEqual([])
+    focus(dashboard)
+    x('key', '--clearmodifiers', 'ctrl+p')
+    await expect.poll(() => containsText('^Interaction Platform$', 'permissions', '405x75+210+0'),
+      { message: 'Separate permission editor opened' }).toBe(true)
+    // Check Message and Reaction using only the local permission panel's keyboard navigation.
+    x('key', '--clearmodifiers', '--delay', '130', 'space', 'Tab', 'Tab', 'Tab', 'space', 'ctrl+s')
+    await expect.poll(async () => (await api(page, '/me')).devices[0].permissions).toEqual(['message', 'reaction'])
     const url = await createLink(page)
     focus(dashboard)
     x('key', '--clearmodifiers', 'alt+F4')
@@ -217,11 +222,13 @@ test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore a
     x('mousemove', '1346', '19', 'click', '--repeat', '2', '--delay', '85', '1')
     await expect.poll(main).toBe(true)
     await expect.poll(unconfirmed, { message: 'Local-only warning during outage' }).toBe(true)
+    test.info().annotations.push({ type: 'receiver', description: 'offline-stop-indicated' })
     expect(await api(page, '/me')).toMatchObject({ paused: false, linksSuspended: false })
     network.restore()
     await expect.poll(online, { timeout: 20000 }).toBe(true)
     expect(await api(page, '/me')).toMatchObject({ paused: true, linksSuspended: true })
     await expect.poll(unconfirmed).toBe(false)
+    test.info().annotations.push({ type: 'receiver', description: 'stop-synchronized' })
     await delay(300)
     click(1346, 19, 3)
     await delay(300)

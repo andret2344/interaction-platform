@@ -131,8 +131,12 @@ test('PIN and mobile guest, live device, modified payload, acceptance and revoca
   let socket: WebSocket | undefined
   try {
     const desktop = await api(page, '/devices/enroll', {
-      handle: user.handle, password: user.password, label: 'Workstation', permissions: ['message', 'reaction', 'task'],
+      handle: user.handle, password: user.password, label: 'Workstation',
     })
+    expect(desktop.permissions).toEqual([])
+    await api(page, '/devices/' + desktop.id, {
+      previousPermissions: [], permissions: ['message', 'reaction', 'task'],
+    }, 'PATCH', desktop.token)
     await expect(page.getByText('0 / 1 online')).toBeVisible()
     await page.goto('/safety')
     await expect(page.getByText('1 browser session · 1 desktop', { exact:true })).toBeVisible()

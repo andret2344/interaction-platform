@@ -73,7 +73,9 @@ test('live HTTP and WebSocket lifecycle, concurrency, revocation, disconnect and
   const { cookie } = await request('POST', '/auth/register', { handle, password, displayName: 'Example' }, null, 201)
   let cleanup = { password, cookie }
   t.after(() => request('DELETE', '/me', { password: cleanup.password }, cleanup.cookie))
-  const device = await request('POST', '/devices/enroll', { handle, password, label: 'Integration', permissions: ['message'] }, null, 201)
+  const device = await request('POST', '/devices/enroll', { handle, password, label: 'Integration' }, null, 201)
+  assert.deepEqual(device.permissions, [])
+  await request('PATCH', '/devices/' + device.id, { previousPermissions: [], permissions: ['message'] }, device.token)
   const newLink = async singleUse => {
     const result = await request('POST', '/links', {
       delivery: 'automatic', safetyRevision: (await request('GET', '/me', null, cookie)).safetyRevision,

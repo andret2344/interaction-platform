@@ -33,7 +33,7 @@ try {
         $login = ['handle' => 'sample_'.bin2hex(random_bytes(6)), 'password' => Secrets::token('p')];
         $session = $s->accounts->register(new Input($login + ['displayName' => 'Sample']), $ip);
         $actor = $s->auth->identify($session['token'], true);
-        $enrollment = $s->accounts->enroll(new Input($login + ['label' => 'Test', 'permissions' => ['message']]), $ip);
+        $enrollment = $s->accounts->enroll(new Input($login + ['label' => 'Test']), $ip);
         $device = $s->auth->identify($enrollment['token']);
         $generation = $s->state->connect($device);
         $member = fn () => $s->state->snapshot($actor, '');

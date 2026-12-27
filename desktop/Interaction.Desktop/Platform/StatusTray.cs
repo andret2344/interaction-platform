@@ -3,7 +3,24 @@ using Avalonia.Platform;
 
 namespace Interaction.Desktop.Platform;
 
-internal enum TrayAction { Open, Pause, Links, Stop, Settings, Exit }
+internal enum TrayAction { Open, Online, Away, Quiet, Offline, Pause, Links, Stop, Settings, Exit }
+
+internal sealed record AvailabilityMenu(string Current, string Locale)
+{
+    public static readonly Dictionary<TrayAction, string> Choices = new()
+    {
+        [TrayAction.Online] = "online", [TrayAction.Away] = "away",
+        [TrayAction.Quiet] = "dnd", [TrayAction.Offline] = "offline"
+    };
+    public string Label(string value) => value switch
+    {
+        "online" => "Online",
+        "away" => Locale == "pl" ? "Zaraz wracam" : "Away",
+        "dnd" => Locale == "pl" ? "Nie przeszkadzać" : "Do not disturb",
+        _ => "Offline"
+    };
+    public string Header => (Locale == "pl" ? "Dostępność · " : "Availability · ") + Label(Current);
+}
 
 // Capture the choice shown to the person. A delayed Pause click must never become Resume.
 internal readonly record struct SafetyControls(bool Paused, bool LinksOff, bool Attached, bool CanResume,
@@ -14,7 +31,7 @@ internal readonly record struct SafetyControls(bool Paused, bool LinksOff, bool 
 }
 
 internal sealed record TrayState(string Icon, string Status, string Open, string Pause, string Links,
-    string Stop, string Settings, string Exit, SafetyControls Controls);
+    string Stop, string Settings, string Exit, SafetyControls Controls, AvailabilityMenu Availability);
 
 internal interface IStatusTray : IDisposable
 {
@@ -51,6 +68,8 @@ internal sealed class AvaloniaTray : IStatusTray
     private readonly NativeMenuItem _status = new() { IsEnabled = false };
     private readonly NativeMenuItem _pause;
     private readonly NativeMenuItem _links;
+    private readonly NativeMenuItem _availability = new() { Menu = new NativeMenu() };
+    private readonly Dictionary<string, NativeMenuItem> _modes = new();
     private readonly NativeMenuItem _stop;
     private readonly NativeMenuItem _settings;
     private readonly NativeMenuItem _exit;
@@ -66,9 +85,15 @@ internal sealed class AvaloniaTray : IStatusTray
         _stop = Item(TrayAction.Stop);
         _settings = Item(TrayAction.Settings);
         _exit = Item(TrayAction.Exit);
+        foreach (var (action, value) in AvailabilityMenu.Choices)
+        {
+            var item = Item(action);
+            _modes.Add(value, item);
+            _availability.Menu!.Add(item);
+        }
         _icon.Menu = new NativeMenu
         {
-            _open, _status, new NativeMenuItemSeparator(), _pause, _links, _stop,
+            _open, _status, _availability, new NativeMenuItemSeparator(), _pause, _links, _stop,
             new NativeMenuItemSeparator(), _settings, _exit,
         };
         _icon.Icon = StatusTray.Icon("offline");
@@ -93,6 +118,13 @@ internal sealed class AvaloniaTray : IStatusTray
         _icon.ToolTipText = Brand.Name + " · " + state.Status;
         _open.Header = state.Open;
         _status.Header = state.Status;
+        _availability.Header = state.Availability.Header;
+        _availability.IsEnabled = state.Controls.Attached;
+        foreach (var (value, item) in _modes)
+        {
+            item.Header = state.Availability.Label(value);
+            item.IsEnabled = !Core.AvailabilityState.Allows(value) || state.Controls.CanResume;
+        }
         _pause.Header = state.Pause;
         _pause.IsEnabled = state.Controls.PauseEnabled;
         _links.Header = state.Links;

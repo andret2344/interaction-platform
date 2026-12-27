@@ -1,7 +1,7 @@
 import { ref, watchEffect } from 'vue'
 import { formatCount, type CountUnit } from './counts'
 import { preferences } from './storage'
-import type { Accent, Locale, RequestSummary } from './models'
+import type { Accent, Availability, Locale, RequestSummary } from './models'
 
 export const brand = 'Interaction Platform'
 // Use public section names only. Browser history and tab previews may persist them.
@@ -28,6 +28,9 @@ watchEffect(() => {
 })
 
 export const t = (en: string, pl: string) => language.value === 'pl' ? pl : en
+export const availability = (state: Availability) => ({
+  online: 'Online', away: t('Away','Zaraz wracam'), dnd: t('Do not disturb','Nie przeszkadzać'), offline: 'Offline',
+})[state]
 export const count = (amount: number, unit: CountUnit) => formatCount(language.value, amount, unit)
 export const date = (seconds: number, full = false) => new Date(seconds * 1000).toLocaleString(language.value, {
   day: 'numeric', month: 'short', year: full ? 'numeric' : undefined, hour: '2-digit', minute: '2-digit',

@@ -66,7 +66,9 @@ test('installed Windows receiver runs authorized browser interactions automatica
     await receiver.step('enrolled', user.handle, user.password)
     await expect(page.getByText('1 / 1 online')).toBeVisible()
     const device = (await api(page, '/me')).devices[0]
-    expect(device.permissions).toEqual(['message', 'reaction'])
+    expect(device.permissions).toEqual([])
+    await receiver.step('permitted', 'configure')
+    await expect.poll(async () => (await api(page,'/me')).devices[0].permissions).toEqual(['message','reaction'])
     const first = await createLink(page)
     await receiver.step('hidden', 'hide')
     await receiver.step('links-off', 'disable')
@@ -145,7 +147,7 @@ test('installed Windows receiver runs authorized browser interactions automatica
     expect((await api(page, '/me')).linksSuspended).toBe(true)
     const history = (await api(page, '/activity')).interactions
     expect(history.map((entry: { kind: string, status: string }) => entry.kind + '/' + entry.status).sort())
-      .toEqual([...Array(4).fill('message/cancelled'), 'reaction/rejected'])
+      .toEqual([...Array(4).fill('message/cancelled'), 'reaction/cancelled'])
     await receiver.step('restored', 'restore')
     await receiver.step('remembered', 'remember')
     await receiver.step('exited')

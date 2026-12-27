@@ -15,6 +15,7 @@ internal sealed class WindowsTray : IStatusTray
     private readonly Dictionary<string, Icon> _icons = new();
     private readonly Dictionary<TrayAction, Forms.ToolStripMenuItem> _items = new();
     private readonly Forms.ToolStripMenuItem _status = new() { Enabled = false };
+    private readonly Forms.ToolStripMenuItem _availability = new();
     private TrayState? _state;
     public bool Available => _icon.Visible && _area.Registered();
 
@@ -39,9 +40,18 @@ internal sealed class WindowsTray : IStatusTray
             var item = new Forms.ToolStripMenuItem();
             item.Click += (_, _) => Dispatch(action);
             _items[action] = item;
+            if (AvailabilityMenu.Choices.ContainsKey(action))
+            {
+                _availability.DropDownItems.Add(item);
+                continue;
+            }
             if (action is TrayAction.Pause or TrayAction.Settings) _menu.Items.Add(new Forms.ToolStripSeparator());
             _menu.Items.Add(item);
-            if (action == TrayAction.Open) _menu.Items.Add(_status);
+            if (action == TrayAction.Open)
+            {
+                _menu.Items.Add(_status);
+                _menu.Items.Add(_availability);
+            }
         }
         _icon.ContextMenuStrip = _menu;
         _icon.DoubleClick += (_, _) => Dispatch(TrayAction.Open);
@@ -64,6 +74,14 @@ internal sealed class WindowsTray : IStatusTray
         _icon.Icon = _icons[state.Icon];
         _icon.Text = Brand.Name + " · " + state.Status;
         _status.Text = state.Status;
+        _availability.Text = state.Availability.Header;
+        _availability.Enabled = state.Controls.Attached;
+        foreach (var (action, value) in AvailabilityMenu.Choices)
+        {
+            _items[action].Text = state.Availability.Label(value);
+            _items[action].Checked = state.Availability.Current == value;
+            _items[action].Enabled = !Core.AvailabilityState.Allows(value) || state.Controls.CanResume;
+        }
         _items[TrayAction.Open].Text = state.Open;
         _items[TrayAction.Pause].Text = state.Pause;
         _items[TrayAction.Pause].Enabled = state.Controls.PauseEnabled;

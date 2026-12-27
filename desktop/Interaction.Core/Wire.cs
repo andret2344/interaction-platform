@@ -48,7 +48,14 @@ public sealed record Delivery(string Id, string Kind, JsonElement Config, int Du
 }
 
 public sealed record DeviceSnapshot(string Role, string DeviceId, string Generation, long ExpiresAt,
-    bool Paused, bool LinksSuspended, string[] Permissions, Grant[] Grants, Delivery[] Requests, long SafetyRevision, string Label, int Protocol);
+    bool Paused, bool LinksSuspended, string[] Permissions, Grant[] Grants, Delivery[] Requests, long SafetyRevision, string Label,
+    int Protocol, string Availability);
+
+public sealed record AvailabilityState(string Availability, long SafetyRevision)
+{
+    public static bool Valid(string? value) => value is "online" or "away" or "dnd" or "offline";
+    public static bool Allows(string? value) => value is "online" or "away";
+}
 
 public sealed record StateFrame(int V, string Type, long Seq, long ServerTime, DeviceSnapshot Data);
 
