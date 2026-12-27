@@ -16,10 +16,11 @@ final readonly class Auth
 
     public function identify(#[\SensitiveParameter] string $credential, bool $cookie = false): Principal
     {
-        Fault::require((bool) preg_match('/^[wdg]_[A-Za-z0-9_-]{43}$/D', $credential), 'unauthorized', 401);
+        Fault::require((bool) preg_match('/^[wadg]_[A-Za-z0-9_-]{43}$/D', $credential), 'unauthorized', 401);
         $kind = match ($credential[0]) {
             'w' => 'member',
             'd' => 'device',
+            'a' => 'desktop',
             'g' => 'guest',
             default => throw new Fault('unauthorized', 401),
         };
@@ -36,7 +37,10 @@ final readonly class Auth
     private function lookup(string $kind, string $value, bool $byDigest): Principal
     {
         $key = $byDigest ? 'digest' : 'id';
+        $desktopKey = $byDigest ? 'a.digest' : 'd.id';
         $query = match ($kind) {
+            'desktop' => "SELECT d.id, d.owner_id, d.expires_at FROM desktop_accounts a
+                          JOIN devices d ON d.id = a.device_id WHERE $desktopKey = ?",
             'member' => "SELECT id, user_id owner_id, expires_at FROM sessions WHERE $key = ?",
             'device' => "SELECT id, owner_id, expires_at FROM devices WHERE $key = ?",
             'guest' => "SELECT g.id, l.owner_id, g.link_id, LEAST(g.expires_at,COALESCE(l.expires_at,g.expires_at)) expires_at,

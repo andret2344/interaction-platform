@@ -40,6 +40,9 @@ final readonly class Lifecycle
              $deadline ?? $row['deadline'], $final, $row['id'], $row['status']]
         );
         Fault::require($count === 1, 'state_changed', 409);
+        if ($final && $row['sender_id'] !== null) {
+            $this->db->execute('DELETE FROM submission_origins WHERE interaction_id = ?', [$row['id']]);
+        }
         $this->record($row['id'], $next, $row['owner_id'], $row['sender_id']);
     }
 
@@ -59,6 +62,12 @@ final readonly class Lifecycle
         if ($includeRuns) {
             $this->finishRuns($where, $params, $reason, 'cancelled');
         }
+    }
+
+    public function stopSender(string $kind, string $session): void
+    {
+        $this->stop('id IN (SELECT interaction_id FROM submission_origins WHERE source_type = ? AND session_id = ?)',
+            [$kind, $session], 'session_revoked', false);
     }
 
     public function stopRun(string $id, ?string $reason, string $status = 'cancelled'): void

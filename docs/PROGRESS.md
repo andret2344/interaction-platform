@@ -877,3 +877,11 @@ Previous checkpoint `7d8fbac`.
 * Removed all interaction choices from desktop registration and login. The API rejects a permissions field on either operation. The app supplies a localized default device name. A separate Permissions panel supports keyboard navigation (Ctrl+P, Ctrl+S). Restrictive availability takes effect locally before synchronization. The dashboard, both trays and the browser directory show the four modes.
 * Passed 83 PHP tests (9,827 assertions), PHPStan, 62 .NET tests including live service checks, 11 portable Windows integration tests (4 native skips), both desktop targets, web build and 54 Vitest tests. The X11 run timed out during an overlapping build. Added explicit milestones and time for slow hosts. The repeat passed in 67 seconds, including empty initial permissions, choosing two types in the separate panel, delivery, withdrawal, Stop during outage, reconnection and tray Exit.
 * Updated the Windows dismissal test to check cancellation after automatic start. The earlier CI receiver completed the lifecycle but still expected a pre-start rejection in history. Awaiting the new hosted run. Next, add account actions to the signed-in desktop and reusable permission presets.
+
+## 102 · Native account session with a bounded receiver role
+
+Previous checkpoint `f3598bd`.
+
+* Each native password exchange issues two independent secrets. The existing receiver authorizes local policy, decisions and transport. A second account session authorizes specific social, account and sending routes. It cannot deliver or grant on a different computer. Revoking the enrollment ends both roles. Updated OpenAPI, the native transport and protected settings tests.
+* Direct and private group submissions now carry a short-lived source session association and inherit its deadline. Session deletion stops matching work and final transitions erase the association. Added real authorization and mid-execution isolation tests.
+* Migration 015 was rerun on each local test schema. Passed 13 authentication and contract tests, 2 new credential tests, PHPStan, 62 .NET tests including live transport and 11 portable Windows tests. Four Windows tests require Windows. Hosted f3598bd still running. Next add detached preset editing and minimal abuse reports.

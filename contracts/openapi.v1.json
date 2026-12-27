@@ -527,6 +527,9 @@
         "security": [
           {
             "member": []
+          },
+          {
+            "desktop": []
           }
         ],
         "parameters": [
@@ -725,6 +728,9 @@
         "security": [
           {
             "member": []
+          },
+          {
+            "desktop": []
           }
         ],
         "parameters": [
@@ -913,6 +919,9 @@
             "member": []
           },
           {
+            "desktop": []
+          },
+          {
             "device": []
           }
         ],
@@ -965,6 +974,9 @@
         "security": [
           {
             "member": []
+          },
+          {
+            "desktop": []
           },
           {
             "device": []
@@ -1075,6 +1087,9 @@
         "security": [
           {
             "member": []
+          },
+          {
+            "desktop": []
           }
         ],
         "parameters": [
@@ -1107,6 +1122,9 @@
         "security": [
           {
             "member": []
+          },
+          {
+            "desktop": []
           }
         ],
         "parameters": [
@@ -1157,6 +1175,9 @@
         "security": [
           {
             "member": []
+          },
+          {
+            "desktop": []
           }
         ],
         "parameters": [
@@ -1208,6 +1229,9 @@
         "security": [
           {
             "member": []
+          },
+          {
+            "desktop": []
           }
         ],
         "parameters": [
@@ -1262,6 +1286,9 @@
         "security": [
           {
             "member": []
+          },
+          {
+            "desktop": []
           }
         ],
         "parameters": [
@@ -1315,6 +1342,9 @@
         "security": [
           {
             "member": []
+          },
+          {
+            "desktop": []
           }
         ],
         "parameters": [
@@ -1368,6 +1398,9 @@
         "security": [
           {
             "member": []
+          },
+          {
+            "desktop": []
           }
         ],
         "parameters": [
@@ -1418,6 +1451,9 @@
         "security": [
           {
             "member": []
+          },
+          {
+            "desktop": []
           }
         ],
         "parameters": [
@@ -1678,6 +1714,9 @@
         "security": [
           {
             "member": []
+          },
+          {
+            "desktop": []
           }
         ],
         "parameters": [
@@ -1710,6 +1749,9 @@
         "security": [
           {
             "member": []
+          },
+          {
+            "desktop": []
           }
         ],
         "parameters": [
@@ -1760,6 +1802,9 @@
         "security": [
           {
             "member": []
+          },
+          {
+            "desktop": []
           }
         ],
         "parameters": [
@@ -1811,6 +1856,9 @@
         "security": [
           {
             "member": []
+          },
+          {
+            "desktop": []
           }
         ],
         "parameters": [
@@ -1864,6 +1912,9 @@
         "security": [
           {
             "member": []
+          },
+          {
+            "desktop": []
           }
         ],
         "parameters": [
@@ -1917,6 +1968,9 @@
         "security": [
           {
             "member": []
+          },
+          {
+            "desktop": []
           }
         ],
         "parameters": [
@@ -1970,6 +2024,9 @@
         "security": [
           {
             "member": []
+          },
+          {
+            "desktop": []
           }
         ],
         "parameters": [
@@ -2002,6 +2059,9 @@
         "security": [
           {
             "member": []
+          },
+          {
+            "desktop": []
           }
         ],
         "parameters": [
@@ -2052,6 +2112,9 @@
         "security": [
           {
             "member": []
+          },
+          {
+            "desktop": []
           }
         ],
         "parameters": [
@@ -2148,6 +2211,9 @@
         "security": [
           {
             "member": []
+          },
+          {
+            "desktop": []
           }
         ],
         "parameters": [
@@ -2199,6 +2265,9 @@
         "security": [
           {
             "member": []
+          },
+          {
+            "desktop": []
           }
         ],
         "parameters": [
@@ -2237,6 +2306,9 @@
         "security": [
           {
             "member": []
+          },
+          {
+            "desktop": []
           }
         ],
         "parameters": [
@@ -2287,6 +2359,9 @@
         "security": [
           {
             "member": []
+          },
+          {
+            "desktop": []
           }
         ],
         "parameters": [
@@ -2338,6 +2413,9 @@
         "security": [
           {
             "member": []
+          },
+          {
+            "desktop": []
           }
         ],
         "parameters": [
@@ -2392,6 +2470,9 @@
         "security": [
           {
             "member": []
+          },
+          {
+            "desktop": []
           }
         ],
         "parameters": [
@@ -2435,6 +2516,9 @@
         "security": [
           {
             "member": []
+          },
+          {
+            "desktop": []
           }
         ],
         "parameters": [
@@ -2603,10 +2687,13 @@
           "Interactions"
         ],
         "operationId": "sendRequest",
-        "summary": "Submit an invitation for local approval",
+        "summary": "Send a bounded interaction under an existing permission",
         "security": [
           {
             "member": []
+          },
+          {
+            "desktop": []
           },
           {
             "guest": []
@@ -2660,6 +2747,9 @@
         "security": [
           {
             "member": []
+          },
+          {
+            "desktop": []
           },
           {
             "device": []
@@ -3544,6 +3634,9 @@
         "security": [
           {
             "member": []
+          },
+          {
+            "desktop": []
           }
         ],
         "parameters": [
@@ -3749,6 +3842,12 @@
         "in": "cookie",
         "name": "ip_session",
         "description": "Seven-day HttpOnly SameSite Strict browser session. Secure in production."
+      },
+      "desktop": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "opaque",
+        "description": "Native account session bound to the enrollment. Cannot claim requests, use the socket or grant access on another device."
       },
       "device": {
         "type": "http",
@@ -4659,6 +4758,11 @@
             "type": "string",
             "pattern": "^d_[A-Za-z0-9_-]{43}$",
             "description": "Secret. Never log this value."
+          },
+          "accountToken": {
+            "type": "string",
+            "pattern": "^a_[A-Za-z0-9_-]{43}$",
+            "description": "Secret. Never log this value."
           }
         },
         "required": [
@@ -4666,7 +4770,8 @@
           "label",
           "permissions",
           "expires",
-          "token"
+          "token",
+          "accountToken"
         ]
       },
       "DeviceEdit": {

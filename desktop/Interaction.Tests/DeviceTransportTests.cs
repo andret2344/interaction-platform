@@ -11,7 +11,7 @@ namespace Interaction.Tests;
 public sealed class DeviceTransportTests
 {
     private static readonly Enrollment Device = new(Guid.NewGuid().ToString("N"), "Test device", "d_" + new string('A', 43),
-        DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 1800, ["message"]);
+        DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 1800, ["message"], "a_" + new string('B', 43));
 
     [Fact]
     public void InvalidEnrollmentCannotBecomeAnAuthorizedSession()
@@ -24,6 +24,9 @@ public sealed class DeviceTransportTests
         Assert.False((Device with { Label = "\u202e" }).IsValid(now));
         Assert.False((Device with { Expires = now }).IsValid(now));
         Assert.False((Device with { Permissions = ["quiz", "quiz"] }).IsValid(now));
+        Assert.False((Device with { AccountToken = Device.Token }).IsValid(now));
+        Assert.False((Device with { AccountToken = "" }).IsValid(now));
+        Assert.DoesNotContain(Device.AccountToken, Device.ToString());
         Assert.DoesNotContain(Device.Token, Device.ToString());
     }
 

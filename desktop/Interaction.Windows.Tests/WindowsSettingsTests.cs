@@ -20,7 +20,7 @@ public sealed class WindowsSettingsTests
     {
         var encoded = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         return new Enrollment(Guid.NewGuid().ToString("N"), "Test desktop", "d_" + encoded,
-            DateTimeOffset.UtcNow.ToUnixTimeSeconds() + seconds, ["message", "reaction"]);
+            DateTimeOffset.UtcNow.ToUnixTimeSeconds() + seconds, ["message", "reaction"], "a_" + encoded);
     }
 
     [WindowsFact]
@@ -32,11 +32,13 @@ public sealed class WindowsSettingsTests
         prefs.Remember(device);
         var saved = JsonSerializer.Serialize(prefs, Wire.Json);
         Assert.False(saved.Contains(device.Token, StringComparison.Ordinal));
+        Assert.False(saved.Contains(device.AccountToken, StringComparison.Ordinal));
         Assert.DoesNotContain("origin", saved, StringComparison.OrdinalIgnoreCase);
         var loaded = JsonSerializer.Deserialize<Preferences>(saved, Wire.Json)!;
         var restored = loaded.Restore();
         Assert.NotNull(restored);
         Assert.True(restored.Token == device.Token);
+        Assert.True(restored.AccountToken == device.AccountToken);
         Assert.Equal(device.Id, restored.Id);
         Assert.Equal(new[] { "message" }, restored.Permissions);
         loaded.Remember(null);

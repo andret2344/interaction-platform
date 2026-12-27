@@ -9,7 +9,7 @@ public static partial class Wire
     [GeneratedRegex(@"\A[a-f0-9]{32}\z", RegexOptions.CultureInvariant)]
     internal static partial Regex Identifier();
 
-    [GeneratedRegex(@"\A[dt]_[A-Za-z0-9_-]{43}\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A[adt]_[A-Za-z0-9_-]{43}\z", RegexOptions.CultureInvariant)]
     private static partial Regex Credential();
 
     internal static bool ValidToken(string? value, char kind) =>
@@ -28,10 +28,10 @@ public static partial class Wire
     };
 }
 
-public sealed record Enrollment(string Id, string Label, string Token, long Expires, string[] Permissions)
+public sealed record Enrollment(string Id, string Label, string Token, long Expires, string[] Permissions, string AccountToken = "")
 {
     public bool IsValid(long now) =>
-        Wire.Identifier().IsMatch(Id) && Wire.ValidToken(Token, 'd') && Catalog.SafeText(Label, 60) &&
+        Wire.Identifier().IsMatch(Id) && Wire.ValidToken(Token, 'd') && Wire.ValidToken(AccountToken, 'a') && Catalog.SafeText(Label, 60) &&
         Expires > now && Permissions.Length <= 64 && Permissions.All(p => p is not null) &&
         Permissions.Distinct().Count() == Permissions.Length;
 

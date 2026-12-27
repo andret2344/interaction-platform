@@ -159,6 +159,7 @@ final readonly class SharedGroups
         $input->only('memberIds', 'deviceId', 'permissions', 'expiresIn', 'safetyRevision', 'delivery');
         $input->enum('delivery', ['automatic']);
         $device = $input->id('deviceId');
+        $actor->authorizeTarget($device);
         $selected = $input->strings('memberIds', 1, self::MAX_MEMBERS - 1, 32);
         foreach ($selected as $id) Fault::require(preg_match('/^[a-f0-9]{32}$/D', $id) === 1, field: 'memberIds');
         $types = $this->catalog->permissions($input);

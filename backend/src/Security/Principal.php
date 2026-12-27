@@ -15,6 +15,12 @@ final readonly class Principal
         public ?string $link = null
     ) {}
 
+    /** A native account session can only grant new rights on its own receiver. */
+    public function authorizeTarget(string $deviceId): void
+    {
+        Fault::require($this->kind === 'member' || ($this->kind === 'desktop' && $this->id === $deviceId), 'forbidden', 403);
+    }
+
     public function require(string ...$kinds): self
     {
         Fault::require(in_array($this->kind, $kinds, true), 'forbidden', 403);

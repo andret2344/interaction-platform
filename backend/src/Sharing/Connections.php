@@ -243,6 +243,7 @@ final readonly class Connections
         $expected = $input->integer('safetyRevision', 0, PHP_INT_MAX);
         $flows = $input->flag('allowFlows', false);
         $deviceId = $input->id('deviceId');
+        $actor->authorizeTarget($deviceId);
         $permissions = $this->catalog->permissions($input);
         $duration = $input->integer('expiresIn', 60, 30 * 86400);
         return $this->db->transaction(function () use ($actor, $connectionId, $owner, $peer, $deviceId, $permissions, $duration, $flows, $expected) {

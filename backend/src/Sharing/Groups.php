@@ -119,7 +119,7 @@ final readonly class Groups
             foreach ($targets as $target) {
                 // Use the caller's id once for batch replay protection, then fresh child IDs.
                 $result = $this->requests->submit($target['grant'], null, $actor->owner, $message,
-                    $sent ? Secrets::id() : $requestId);
+                    $sent ? Secrets::id() : $requestId, source: $actor);
                 $sent[] = $result + ['connectionId' => $target['connection']];
             }
             $this->db->audit($actor->owner, 'group_sent', $id, ['size' => count($sent)]);

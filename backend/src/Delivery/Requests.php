@@ -37,16 +37,21 @@ final readonly class Requests
             $this->auth->current($actor);
             return $this->submit(
                 $grantId, $isGuest ? $actor->id : null, $isGuest ? null : $actor->owner,
-                $message, $requestId
+                $message, $requestId, source: $isGuest ? null : $actor
             );
         });
     }
 
     /** Caller holds all participant locks. All senders, including automation, go through this path. */
     public function submit(string $grantId, ?string $guestId, ?string $senderId, array $message, string $requestId,
-                           ?string $runId = null, ?string $generation = null, ?int $runDeadline = null): array
+                           ?string $runId = null, ?string $generation = null, ?int $runDeadline = null, ?Principal $source = null): array
     {
         $scope = $this->access->scope($grantId, $guestId, $senderId);
+        if ($source) {
+            $source->require('member', 'desktop');
+            Fault::require($source->owner === $senderId && $source->expires > time(), 'unauthorized', 401);
+            $scope['expires_at'] = min($scope['expires_at'], $source->expires);
+        }
         if ($runId !== null) {
             Fault::require($runDeadline !== null && $runDeadline > time() && ($scope['allow_flows'] ?? false), 'permission_denied', 403);
             $scope['expires_at'] = min($scope['expires_at'], $runDeadline);
@@ -81,6 +86,10 @@ final readonly class Requests
              $requestKey, $kind, $resolved['randomized'], Json::encode($resolved['config']), $resolved['duration'],
              $deadline, $scope['expires_at'], $now, $now]
         );
+        if ($source) {
+            $this->db->execute('INSERT INTO submission_origins (interaction_id, source_type, session_id) VALUES (?,?,?)',
+                [$id, $source->kind, $source->id]);
+        }
         $this->life->record($id, 'requested', $owner, $senderId);
         return History::summary($this->row($id));
     }
@@ -122,7 +131,7 @@ final readonly class Requests
         $canCancel = match ($actor->kind) {
             'guest' => $candidate['guest_id'] === $actor->id,
             'device' => $candidate['device_id'] === $actor->id,
-            'member' => in_array($actor->owner, [$candidate['owner_id'], $candidate['sender_id']], true),
+            'member', 'desktop' => in_array($actor->owner, [$candidate['owner_id'], $candidate['sender_id']], true),
             default => false,
         };
         Fault::require($canCancel, 'not_found', 404);

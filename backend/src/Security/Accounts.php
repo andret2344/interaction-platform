@@ -90,6 +90,10 @@ final readonly class Accounts
         $this->db->execute('DELETE FROM sessions WHERE user_id = ? AND expires_at <= ?', [$owner, $now]);
         $count = $this->db->value('SELECT COUNT(*) FROM sessions WHERE user_id = ?', [$owner]);
         if ($count >= self::MAX_SESSIONS) {
+            foreach ($this->db->all('SELECT id FROM sessions WHERE user_id = ? ORDER BY created_at, id LIMIT ?',
+                [$owner, $count - self::MAX_SESSIONS + 1]) as $retired) {
+                $this->life->stopSender('member', $retired['id']);
+            }
             $removed = $this->db->execute(
                 'DELETE FROM sessions WHERE user_id = ? ORDER BY created_at, id LIMIT ?',
                 [$owner, $count - self::MAX_SESSIONS + 1]
@@ -132,7 +136,9 @@ final readonly class Accounts
         );
         $this->db->execute('INSERT INTO device_controls (device_id) VALUES (?)', [$id]);
         $this->db->audit($owner, 'device_enrolled', $id);
-        return compact('id', 'label', 'token', 'expires', 'permissions');
+        $accountToken = Secrets::token('a');
+        $this->db->execute('INSERT INTO desktop_accounts (device_id, digest) VALUES (?,?)', [$id, Secrets::digest($accountToken)]);
+        return compact('id', 'label', 'token', 'accountToken', 'expires', 'permissions');
     }
 
     public function profile(Principal $actor): array
@@ -201,6 +207,7 @@ final readonly class Accounts
             $this->auth->current($actor);
             $count = $this->db->execute('DELETE FROM sessions WHERE id = ? AND user_id = ?', [$id, $actor->owner]);
             Fault::require($count === 1, 'not_found', 404);
+            $this->life->stopSender('member', $id);
             $this->db->audit($actor->owner, 'session_revoked', $id);
             return ['id' => $id];
         });
@@ -211,7 +218,7 @@ final readonly class Accounts
         return $this->db->transaction(function () use ($actor, $id, $settings) {
             $this->db->lockUsers($actor->owner);
             $this->auth->current($actor);
-            Fault::require($actor->kind === 'member' || $actor->id === $id, 'forbidden', 403);
+            Fault::require($actor->kind !== 'device' || $actor->id === $id, 'forbidden', 403);
             $device = $this->db->one('SELECT id, label, permissions, expires_at FROM devices WHERE id = ? AND owner_id = ?', [$id, $actor->owner]);
             Fault::require((bool) $device, 'not_found', 404);
             $event = $settings ? 'device_updated' : 'device_revoked';
@@ -219,7 +226,7 @@ final readonly class Accounts
                 Fault::require($device['expires_at'] > time(), 'permission_expired', 410);
                 $existing = Json::decode($device['permissions']);
                 $permissions = $this->catalog->permissions($settings, true);
-                if ($actor->kind === 'member') {
+                if ($actor->kind !== 'device') {
                     $settings->only('label', 'permissions');
                     $label = $settings->string('label', 1, 60);
                     Fault::require(!array_diff($permissions, $existing), 'desktop_required', 403);
@@ -238,6 +245,7 @@ final readonly class Accounts
             } else {
                 $this->life->advanceSafety($actor->owner);
                 $this->life->stop('device_id = ?', [$id], $event);
+                $this->life->stopSender('desktop', $id);
                 $this->db->execute('DELETE FROM devices WHERE id = ?', [$id]);
             }
             $this->db->audit($actor->owner, $event, $id);
@@ -359,6 +367,8 @@ final readonly class Accounts
             $this->auth->current($actor);
             $this->db->execute('UPDATE users SET password_hash = ? WHERE id = ?', [$hash, $actor->owner]);
             $this->db->execute('DELETE FROM account_codes WHERE owner_id = ?', [$actor->owner]);
+            $this->life->stop('sender_id = ? AND id IN (SELECT interaction_id FROM submission_origins WHERE source_type = ?)',
+                [$actor->owner, 'member'], 'session_revoked', false);
             $this->db->execute('DELETE FROM sessions WHERE user_id = ?', [$actor->owner]);
             $this->db->audit($actor->owner, 'password_changed');
             return ['changed' => true];

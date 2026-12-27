@@ -124,6 +124,7 @@ final readonly class OpenLinks
         $revision = $input->integer('safetyRevision', 0, PHP_INT_MAX);
         $label = $input->string('label', 1, 60);
         $deviceId = $input->id('deviceId');
+        $actor->authorizeTarget($deviceId);
         $permissions = $this->catalog->permissions($input);
         $expires = LinkPolicy::expiry($input);
         $cap = LinkPolicy::uses($input);
@@ -186,6 +187,7 @@ final readonly class OpenLinks
                 $this->life->narrowLink($actor->owner, $id, $remaining);
             } else {
                 $enabled = $settings->flag('enabled');
+                if ($enabled) $actor->authorizeTarget($link['device_id']);
                 $settings->only('enabled', ...($enabled ? ['safetyRevision'] : []));
                 $this->life->advanceSafety($actor->owner, $enabled ? $settings->integer('safetyRevision', 0, PHP_INT_MAX) : null);
                 Fault::require(($link['expires_at'] === null || $link['expires_at'] > time()) && !$link['used_at'], 'link_expired', 410);
@@ -267,7 +269,7 @@ final readonly class OpenLinks
 
     public function endSession(Principal $actor, string $id): array
     {
-        Fault::require($actor->kind === 'member' || ($actor->kind === 'guest' && $actor->id === $id), 'not_found', 404);
+        Fault::require(in_array($actor->kind, ['member','desktop'], true) || ($actor->kind === 'guest' && $actor->id === $id), 'not_found', 404);
         return $this->db->transaction(function () use ($actor, $id) {
             $this->db->lockUsers($actor->owner);
             $this->auth->current($actor);

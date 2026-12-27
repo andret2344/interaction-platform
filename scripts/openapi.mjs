@@ -81,7 +81,7 @@ component('DeleteAccount', record({ password }))
 component('Enroll', record({ handle, password, label }))
 component('RegisterDesktop', record({ handle, displayName: label, password: { ...password, minLength: 12 }, locale,
   label, email }, ['locale', 'displayName', 'email']))
-component('Enrollment', record({ id, label, permissions: { type: 'array', maxItems: 0 }, expires: time, token: token('d') }))
+component('Enrollment', record({ id, label, permissions: { type: 'array', maxItems: 0 }, expires: time, token: token('d'), accountToken: token('a') }))
 component('DeviceEdit', one(
   { description: 'Member. Rename or reduce only.', ...record({ label, permissions: policy }) },
   { description: 'Enrolled device. Supply the exact last policy in its original order.', ...record({ permissions: policy, previousPermissions: policy }) },
@@ -273,6 +273,7 @@ component('EnableLink', one(
 
 const securitySchemes = {
   member: { type: 'apiKey', in: 'cookie', name: 'ip_session', description: 'Seven-day HttpOnly SameSite Strict browser session. Secure in production.' },
+  desktop: { type: 'http', scheme: 'bearer', bearerFormat: 'opaque', description: 'Native account session bound to the enrollment. Cannot claim requests, use the socket or grant access on another device.' },
   device: { type: 'http', scheme: 'bearer', bearerFormat: 'opaque', description: 'A device token from password enrollment. It authorizes only this desktop.' },
   guest: { type: 'http', scheme: 'bearer', bearerFormat: 'opaque', description: 'A temporary guest credential from POST /guest/access. The link fragment cannot be used as a bearer.' },
 }
@@ -336,7 +337,7 @@ function route(tag, method, path, operationId, summary, roles, input, output, st
   }
 }
 
-const member = 'member', device = 'device', guest = 'guest', owner = 'member device', all = 'member device guest'
+const account = 'member desktop', member = 'member', device = 'device', guest = 'guest', owner = 'member device', all = 'member device guest'
 route('Service', 'GET', '/health', 'health', 'Check SQL and Redis connectivity', '', null, 'Health')
 route('Accounts', 'GET', '/auth/session', 'getSession', 'Read the current browser profile or null', '', null, 'SessionStatus')
 route('Accounts', 'POST', '/auth/register', 'register', 'Create an account and sign in', '', 'Register', 'BrowserSessionIssued', 201)
@@ -349,58 +350,58 @@ route('Accounts', 'POST', '/auth/reset', 'resetPassword', 'Replace password and 
 route('Accounts', 'GET', '/me/email', 'emailStatus', 'Check recovery setup without returning the address', owner, null, 'EmailStatus')
 route('Accounts', 'POST', '/me/email', 'requestVerification', 'Confirm current password to add or change a recovery address', owner, 'RequestEmail', 'MailRequested')
 route('Accounts', 'POST', '/me/email/verify', 'verifyEmail', 'Verify a one-time email code', owner, 'VerifyEmail', 'EmailStatus')
-route('Accounts', 'GET', '/me', 'getProfile', 'Read the profile, safety state, sessions and devices', member, null, 'Member')
+route('Accounts', 'GET', '/me', 'getProfile', 'Read the profile, safety state, sessions and devices', account, null, 'Member')
 route('Accounts', 'PATCH', '/me', 'editProfile', 'Update display preferences and reward participation', member, 'EditProfile', 'Member', 200,
   'Omit rewardsEnabled for display-only changes. Opt-in requires the last observed safetyRevision.')
 route('Accounts', 'PATCH', '/me/password', 'changePassword', 'Change the password and end all browser sessions', member, 'ChangePassword', 'PasswordChanged', 200,
   'Requires the current password and a different 12–128 character password. Signs out all browsers, including this one. Device credentials and Open Links remain separately manageable.')
 route('Accounts', 'DELETE', '/me', 'deleteAccount', 'Confirm the password and erase the account', member, 'DeleteAccount', 'Deleted')
-route('Accounts', 'DELETE', '/sessions/{id}', 'revokeSession', 'Revoke an owned browser session', member, 'Empty', 'IdReceipt')
+route('Accounts', 'DELETE', '/sessions/{id}', 'revokeSession', 'Revoke an owned browser session', account, 'Empty', 'IdReceipt')
 route('Desktop', 'POST', '/devices/register', 'registerDesktop', 'Create an account and its first desktop without a browser session', '', 'RegisterDesktop', 'Enrollment', 201)
 route('Desktop', 'POST', '/devices/enroll', 'enroll', 'Enroll a named desktop with account credentials', '', 'Enroll', 'Enrollment', 201)
 route('Desktop', 'PATCH', '/availability', 'setAvailability', 'Change the availability of this receiver', 'device', 'ChangeAvailability', 'Availability')
-route('Desktop', 'PATCH', '/devices/{id}', 'editDevice', 'Change the local policy or reduce it from a browser', owner, 'DeviceEdit', 'IdReceipt')
-route('Desktop', 'DELETE', '/devices/{id}', 'removeDevice', 'Remove an owned device or disconnect this device', owner, 'Empty', 'IdReceipt')
+route('Desktop', 'PATCH', '/devices/{id}', 'editDevice', 'Change the local policy or reduce it from a browser', 'member desktop device', 'DeviceEdit', 'IdReceipt')
+route('Desktop', 'DELETE', '/devices/{id}', 'removeDevice', 'Remove an owned device or disconnect this device', 'member desktop device', 'Empty', 'IdReceipt')
 route('Safety', 'POST', '/safety', 'safety', 'Pause, resume, control links or stop immediately', owner, 'SafetyCommand', 'Safety', 200,
   'Only resume and enable_links require the displayed safetyRevision. An emergency pauses interactions and suspends links.')
-route('People', 'GET', '/connections', 'connections', 'Read contacts, directional grants, blocks and groups', member, null, 'Directory')
-route('People', 'POST', '/connections', 'invite', 'Invite by exact handle', member, 'ContactByHandle', 'IdReceipt', 201)
-route('People', 'PATCH', '/connections/{id}', 'respond', 'Accept or reject an incoming invitation', member, 'Respond', 'IdReceipt')
-route('People', 'DELETE', '/connections/{id}', 'removeContact', 'End a connection or withdraw an invitation', member, 'Empty', 'IdReceipt')
-route('People', 'PUT', '/connections/{id}/permission', 'grant', 'Replace a friend’s permission for a single owned device', member, 'EditGrant', 'TimedReceipt', 200,
+route('People', 'GET', '/connections', 'connections', 'Read contacts, directional grants, blocks and groups', account, null, 'Directory')
+route('People', 'POST', '/connections', 'invite', 'Invite by exact handle', account, 'ContactByHandle', 'IdReceipt', 201)
+route('People', 'PATCH', '/connections/{id}', 'respond', 'Accept or reject an incoming invitation', account, 'Respond', 'IdReceipt')
+route('People', 'DELETE', '/connections/{id}', 'removeContact', 'End a connection or withdraw an invitation', account, 'Empty', 'IdReceipt')
+route('People', 'PUT', '/connections/{id}/permission', 'grant', 'Replace a friend’s permission for a single owned device', account, 'EditGrant', 'TimedReceipt', 200,
   'Use the safetyRevision from the directory displayed when opening the form. Never retry a stale grant automatically.')
-route('People', 'DELETE', '/permissions/{id}', 'revokeGrant', 'Withdraw a grant', member, 'Empty', 'IdReceipt')
-route('Safety', 'POST', '/blocks', 'block', 'Block a handle and end associated grants', member, 'ContactByHandle', 'IdReceipt', 201)
-route('Safety', 'DELETE', '/blocks/{id}', 'unblock', 'Remove a block without restoring access', member, 'Empty', 'IdReceipt')
+route('People', 'DELETE', '/permissions/{id}', 'revokeGrant', 'Withdraw a grant', account, 'Empty', 'IdReceipt')
+route('Safety', 'POST', '/blocks', 'block', 'Block a handle and end associated grants', account, 'ContactByHandle', 'IdReceipt', 201)
+route('Safety', 'DELETE', '/blocks/{id}', 'unblock', 'Remove a block without restoring access', account, 'Empty', 'IdReceipt')
 route('Groups', 'POST', '/groups', 'createGroup', 'Create a private group of friends', member, 'EditGroup', 'IdReceipt', 201)
 route('Groups', 'PUT', '/groups/{id}', 'editGroup', 'Replace the group name and membership', member, 'EditGroup', 'IdReceipt')
 route('Groups', 'DELETE', '/groups/{id}', 'deleteGroup', 'Delete a private group', member, 'Empty', 'IdReceipt')
 route('Groups', 'POST', '/groups/{id}/requests', 'sendGroup', 'Submit one request per friend atomically', member, 'SendGroup', 'GroupReceipt', 201)
-route('Groups', 'GET', '/shared-groups', 'sharedGroups', 'List shared rosters and my directional permissions', member, null, 'SharedGroups')
-route('Groups', 'POST', '/shared-groups', 'newSharedGroup', 'Start a shared group as its owner', member, 'NewSharedGroup', 'IdReceipt', 201)
-route('Groups', 'PATCH', '/shared-groups/{id}', 'manageSharedGroup', 'Manage roles, remove a participant or leave', member, 'ManageMember', 'IdReceipt')
-route('Groups', 'DELETE', '/shared-groups/{id}', 'deleteSharedGroup', 'Delete a shared group and withdraw all its permissions', member, 'Empty', 'IdReceipt')
-route('Groups', 'PUT', '/shared-groups/{id}/permission', 'grantGroup', 'Replace grants to the selected current members on one computer', member, 'ShareWithGroup', 'IdReceipt')
-route('Groups', 'DELETE', '/group-permissions/{id}', 'revokeGroupGrant', 'Cancel the exact group grant and active deliveries', member, 'Empty', 'IdReceipt')
-route('Invitations', 'GET', '/invitations', 'invitations', 'List manageable invitations without secrets', member, null, 'Invitations')
-route('Invitations', 'POST', '/invitations', 'createInvitation', 'Issue a Friend or Group Link and reveal its URL once', member, 'NewInvitation', 'InvitationIssued', 201)
-route('Invitations', 'DELETE', '/invitations/{id}', 'revokeInvitation', 'Revoke an invitation URL', member, 'Empty', 'IdReceipt')
+route('Groups', 'GET', '/shared-groups', 'sharedGroups', 'List shared rosters and my directional permissions', account, null, 'SharedGroups')
+route('Groups', 'POST', '/shared-groups', 'newSharedGroup', 'Start a shared group as its owner', account, 'NewSharedGroup', 'IdReceipt', 201)
+route('Groups', 'PATCH', '/shared-groups/{id}', 'manageSharedGroup', 'Manage roles, remove a participant or leave', account, 'ManageMember', 'IdReceipt')
+route('Groups', 'DELETE', '/shared-groups/{id}', 'deleteSharedGroup', 'Delete a shared group and withdraw all its permissions', account, 'Empty', 'IdReceipt')
+route('Groups', 'PUT', '/shared-groups/{id}/permission', 'grantGroup', 'Replace grants to the selected current members on one computer', account, 'ShareWithGroup', 'IdReceipt')
+route('Groups', 'DELETE', '/group-permissions/{id}', 'revokeGroupGrant', 'Cancel the exact group grant and active deliveries', account, 'Empty', 'IdReceipt')
+route('Invitations', 'GET', '/invitations', 'invitations', 'List manageable invitations without secrets', account, null, 'Invitations')
+route('Invitations', 'POST', '/invitations', 'createInvitation', 'Issue a Friend or Group Link and reveal its URL once', account, 'NewInvitation', 'InvitationIssued', 201)
+route('Invitations', 'DELETE', '/invitations/{id}', 'revokeInvitation', 'Revoke an invitation URL', account, 'Empty', 'IdReceipt')
 route('Invitations', 'POST', '/invitations/preview', 'previewInvitation', 'Preview who invited you before signing in', '', 'InvitationSecret', 'InvitationPreview')
-route('Invitations', 'POST', '/invitations/accept', 'acceptInvitation', 'Join a group or make a friend without sharing access', member, 'InvitationSecret', 'InvitationJoined')
-route('Open Links', 'GET', '/links', 'listLinks', 'List current and previous links without secrets', member, null, 'OpenLinks', 200,
+route('Invitations', 'POST', '/invitations/accept', 'acceptInvitation', 'Join a group or make a friend without sharing access', account, 'InvitationSecret', 'InvitationJoined')
+route('Open Links', 'GET', '/links', 'listLinks', 'List current and previous links without secrets', account, null, 'OpenLinks', 200,
   'Default summary includes up to 200 rows with current links first. Current includes disabled links and used links with a live visit. All orders by creation time and ID, newest first, and returns next or null.')
-route('Open Links', 'POST', '/links', 'createLink', 'Create a scoped capability and reveal its URL once', member, 'NewOpenLink', 'OpenLinkIssued', 201)
-route('Open Links', 'PATCH', '/links/{id}', 'switchLink', 'Enable, disable or permanently narrow an Open Link', member, 'EnableLink', 'OpenLink')
-route('Open Links', 'DELETE', '/links/{id}', 'revokeLink', 'Permanently revoke the capability and end visits', member, 'Empty', 'OpenLink')
-route('Open Links', 'GET', '/links/{id}/visits', 'visits', 'Review anonymous access history', member, null, 'Visits', 200,
+route('Open Links', 'POST', '/links', 'createLink', 'Create a scoped capability and reveal its URL once', account, 'NewOpenLink', 'OpenLinkIssued', 201)
+route('Open Links', 'PATCH', '/links/{id}', 'switchLink', 'Enable, disable or permanently narrow an Open Link', account, 'EnableLink', 'OpenLink')
+route('Open Links', 'DELETE', '/links/{id}', 'revokeLink', 'Permanently revoke the capability and end visits', account, 'Empty', 'OpenLink')
+route('Open Links', 'GET', '/links/{id}/visits', 'visits', 'Review anonymous access history', account, null, 'Visits', 200,
   'Default summary lists up to 100 visits. Current lists only open sessions. All pins every open session above each page of 25 ended visits ordered by creation time and ID, newest first. Only ended visits advance next.')
-route('Open Links', 'DELETE', '/guest-sessions/{id}', 'endVisit', 'End one guest session', member, 'Empty', 'IdReceipt')
+route('Open Links', 'DELETE', '/guest-sessions/{id}', 'endVisit', 'End one guest session', account, 'Empty', 'IdReceipt')
 route('Guests', 'POST', '/guest/access', 'exchange', 'Exchange the fragment token and optional PIN for guest access', '', 'Exchange', 'GuestIssued', 201,
   'The active guest cap returns 409 guest_limit. Each link also admits at most 30 visits per rolling minute and 180 per rolling hour, including ended visits. On 429 rate_limited, wait for Retry-After before a manual retry.')
 route('Guests', 'GET', '/guest/session', 'guestSession', 'Read effective capabilities and the current guest’s own history', guest, null, 'GuestPanel')
 route('Guests', 'DELETE', '/guest/session', 'leaveGuest', 'Leave the current anonymous session', guest, 'Empty', 'IdReceipt')
-route('Interactions', 'POST', '/requests', 'sendRequest', 'Submit an invitation for local approval', 'member guest', 'SendRequest', 'RequestStatus', 201)
-route('Interactions', 'POST', '/requests/{id}/cancel', 'cancelRequest', 'Withdraw an authorized request', all, 'Empty', 'RequestStatus')
+route('Interactions', 'POST', '/requests', 'sendRequest', 'Send a bounded interaction under an existing permission', 'member desktop guest', 'SendRequest', 'RequestStatus', 201)
+route('Interactions', 'POST', '/requests/{id}/cancel', 'cancelRequest', 'Withdraw an authorized request', 'member desktop device guest', 'Empty', 'RequestStatus')
 route('Interactions', 'POST', '/requests/{id}/decision', 'decide', 'Apply a decision from the receiving desktop', device, 'Decision', 'RequestStatus', 200,
   'The generation must match the current socket. Include result only for complete. Submit a zero-based index for choice or quiz, the exact target count for click and an empty object for other modules.')
 route('Flows', 'GET', '/flows', 'flows', 'List my saved flows', member, null, 'Flows')
@@ -420,7 +421,7 @@ route('Rewards', 'PUT', '/rewards/{id}', 'editReward', 'Update an unclaimed defi
 route('Rewards', 'DELETE', '/rewards/{id}', 'deleteReward', 'Remove a definition without erasing its ledger entries', member, 'Empty', 'IdReceipt')
 route('Rewards', 'POST', '/rewards/{id}/claim', 'claim', 'Redeem points or claim a one-time achievement', member, 'Claim', 'Totals')
 route('Rewards', 'POST', '/rewards/points', 'addPoints', 'Record a personal positive award', member, 'AddPoints', 'Totals', 201)
-route('Interactions', 'GET', '/activity', 'activity', 'Read recent incoming and outgoing statuses and audit events', member, null, 'Activity')
+route('Interactions', 'GET', '/activity', 'activity', 'Read recent incoming and outgoing statuses and audit events', account, null, 'Activity')
 route('Interactions', 'GET', '/activity/requests', 'requestPage', 'Browse retained requests by creation time and participant role', member, null, 'RequestPage')
 route('Interactions', 'GET', '/activity/security', 'securityPage', 'Browse the signed-in member’s security events', member, null, 'SecurityPage')
 route('Interactions', 'GET', '/activity/{id}', 'requestHistory', 'Read the ordered request timeline as its recipient or sending member', member, null, 'RequestHistory')
