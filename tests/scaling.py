@@ -39,6 +39,13 @@ def size(target):
     return int(fields['WIDTH']), int(fields['HEIGHT'])
 
 
+def registered():
+    response = sp.check_output(['gdbus', 'call', '--session', '--dest', 'org.kde.StatusNotifierWatcher',
+        '--object-path', '/StatusNotifierWatcher', '--method', 'org.freedesktop.DBus.Properties.Get',
+        'org.kde.StatusNotifierWatcher', 'RegisteredStatusNotifierItems'], text=True, timeout=4)
+    return 'StatusNotifierItem' in response
+
+
 def words(target, crop=None):
     region = ['-crop', crop, '+repage'] if crop else []
     png = sp.check_output([*capture, '-window', target, *region, '-resize', '150%', 'png:-'], timeout=8)
@@ -122,26 +129,30 @@ def run(scale):
             sleep(.35)
             assert abs(size(window)[0] - px(850)) <= 2
             assert 'emergency stop' in words(window)
-            click(36, 518)
+            x('windowactivate', '--sync', window)
+            label('exit', 6, 498, 62, 54)
+            click(36, 524)
             assert app.wait(timeout=5) == 0
             saved = json.loads(prefs.read_text(encoding='utf-8'))['mainWindow']
             assert abs(saved['width'] - 850) <= 2 and abs(saved['height'] - 555) <= 2
         finally:
             if app.poll() is None:
                 app.terminate()
+    wait(lambda: not registered(), 'Previous tray item remained after Exit')
     with sp.Popen([exe, '--startup'], env=env) as app:
         try:
-            sleep(1.3)
+            wait(registered, 'Sign-in startup did not register a tray icon')
             assert app.poll() is None and not visible(main), 'Sign-in startup should use the tray'
             sp.run([exe, '--startup'], check=True, timeout=5, env=env)
             assert sp.run([exe, '--other'], timeout=5, env=env).returncode == 2
             assert not visible(main), 'Duplicate sign-in or invalid launch unexpectedly restored the window'
             sp.run([exe], check=True, timeout=5, env=env)
             window = wait(lambda: visible(main), 'Restart did not restore window')
-            sleep(.45)
+            x('windowactivate', '--sync', window)
+            label('exit', 6, 498, 62, 54)
             width, height = size(window)
             assert abs(width - px(850)) <= 2 and abs(height - px(555)) <= 2, (width, height)
-            click(36, 518)
+            click(36, 524)
             assert app.wait(timeout=5) == 0
         finally:
             if app.poll() is None:

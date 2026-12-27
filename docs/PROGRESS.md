@@ -952,3 +952,10 @@ Previous checkpoint `b4c413f`.
 * Added short-lived one-use desktop launch codes, explicit account acceptance tickets and guest aliases. The guest must already have obtained a valid visit, including any PIN. Redis stores only references behind token digests. Both clients share the visit, caps, history, revocation and expiry. Extended the contract and negative tests. The browser asks before offering a native protocol link. It retains all browser functionality after dismissal or an unavailable handler.
 * Passed 91 PHP tests (10,921 assertions), PHPStan, OpenAPI validation, 56 Vitest checks, web typecheck and production build. Three Chromium scenarios passed, including simulated unavailable handler, no credential in storage or request URLs, registration from a Friend Link and anonymous PIN entry.
 * Next wire the fixed protocol into the installer and single-instance desktop, add native previews, explicit social acceptance and an account-free guest sender.
+
+## 112 · Wait for the real tray and compact Exit control
+
+Previous checkpoint `83d143a`.
+
+* Hosted Windows build 52189785414 passed, including startup, opt-out, in-place reinstall, DPAPI, automatic delivery, shortcut collision and cleanup. The browser, service, Compose and Windows desktop jobs passed. The Ubuntu scaling check timed out clicking Exit just after restoring from startup.
+* Replace the startup delay with an actual D-Bus tray registration check. Wait for disappearance on Exit, activate the restored window and check that Exit has been painted before clicking. Retained all assertions including the process exit code. The revised test passed at all five scales locally.
