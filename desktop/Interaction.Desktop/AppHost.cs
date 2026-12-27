@@ -34,6 +34,8 @@ internal sealed class AppHost
     public bool Attached => Client is { Status: not ConnectionStatus.Revoked };
     public bool Paused => Attached ? Client!.Gate.Paused : _localPause;
     public bool LinksOff => !Attached || Client!.Gate.LinksOff;
+    public SafetyControls Controls => new(Paused, LinksOff, Attached, Client?.CanResume == true,
+        Client?.Gate.Generation, Client?.Gate.SafetyRevision ?? 0);
     public string[] EffectivePermissions => Client?.Gate.ServerPermissions is { } available
         ? Prefs.Permissions.Intersect(available).ToArray() : Prefs.Permissions;
     public bool PendingSafety => (Client?.Safety ?? Prefs.Safety).Pending;
@@ -52,6 +54,8 @@ internal sealed class AppHost
         ConnectionStatus.Revoked => L("Sign in again", "Zaloguj się ponownie"),
         ConnectionStatus.RestartRequired => L("Restart required", "Uruchom ponownie"),
         ConnectionStatus.InvalidState => L("Invalid connection", "Nieprawidłowe połączenie"),
+        ConnectionStatus.Online when !PendingSafety && (Paused || LinksOff) && !Client.CanResume =>
+            L("Updating safety", "Aktualizacja zabezpieczeń"),
         ConnectionStatus.Online => Paused ? L("Paused", "Wstrzymano") :
             Active > 0 ? L("Interaction active", "Aktywna interakcja") : L("Connected", "Połączono"),
         _ => L("Offline", "Offline")
@@ -352,7 +356,7 @@ internal sealed class AppHost
         _tray.Update(new TrayState(color, trayStatus, L("Open application", "Otwórz aplikację"),
             Paused ? L("Resume interactions", "Wznów interakcje") : L("Pause interactions", "Wstrzymaj interakcje"),
             LinksOff ? L("Enable Open Links", "Włącz otwarte linki") : L("Disable Open Links", "Wyłącz otwarte linki"),
-            L("Emergency stop", "Zatrzymaj wszystko"), L("Settings", "Ustawienia"), L("Exit application", "Zakończ aplikację"), Attached));
+            L("Emergency stop", "Zatrzymaj wszystko"), L("Settings", "Ustawienia"), L("Exit application", "Zakończ aplikację"), Controls));
         if (_ready) Main.Refresh();
     }
 
@@ -371,25 +375,35 @@ internal sealed class AppHost
             L("Stopped here. Check Safety Center for account status.", "Zatrzymano lokalnie. Sprawdź stan konta w sekcji Bezpieczeństwo."));
     }
 
-    public void TogglePause()
+    private bool ConfirmCurrent(SafetyControls displayed)
     {
+        if (displayed == Controls) return true;
+        Alert(Describe(new ServiceException("safety_changed", 409)));
+        if (!Main.IsVisible) Show();
+        return false;
+    }
+
+    public void TogglePause(SafetyControls displayed)
+    {
+        if (displayed.Paused && !ConfirmCurrent(displayed)) return;
         Alert(null);
         if (Client == null || Client.Status == ConnectionStatus.Revoked)
         {
-            _localPause = !_localPause;
+            _localPause = !displayed.Paused;
             Prefs.Safety = Prefs.Safety with { Paused = _localPause };
             Save();
             Update();
         }
-        else if (Paused) Run(() => Client.ResumeAsync(false));
+        else if (displayed.Paused) Run(() => Client.ResumeAsync(false, displayed.Revision));
         else Client.Pause();
     }
 
-    public void ToggleLinks()
+    public void ToggleLinks(SafetyControls displayed)
     {
         if (!Attached || Client == null) return;
+        if (displayed.LinksOff && !ConfirmCurrent(displayed)) return;
         Alert(null);
-        if (LinksOff) Run(() => Client.ResumeAsync(true));
+        if (displayed.LinksOff) Run(() => Client.ResumeAsync(true, displayed.Revision));
         else Client.SuspendLinks();
     }
 
@@ -407,13 +421,13 @@ internal sealed class AppHost
         else Show("safety");
     }
 
-    private void Dispatch(TrayAction action)
+    private void Dispatch(TrayAction action, SafetyControls? displayed)
     {
         switch (action)
         {
             case TrayAction.Open: Show(); break;
-            case TrayAction.Pause: TogglePause(); break;
-            case TrayAction.Links: ToggleLinks(); break;
+            case TrayAction.Pause when displayed.HasValue: TogglePause(displayed.Value); break;
+            case TrayAction.Links when displayed.HasValue: ToggleLinks(displayed.Value); break;
             case TrayAction.Stop: EmergencyStop(); break;
             case TrayAction.Settings: Show("settings"); break;
             case TrayAction.Exit: _ = Exit(); break;

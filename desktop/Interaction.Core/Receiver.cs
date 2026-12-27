@@ -23,9 +23,15 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
     private readonly HashSet<string> _starting = new(StringComparer.Ordinal);
     private Task? _loop;
     private long _safetyEpoch;
+    private long _confirmedSafetyRevision;
+    private bool _resuming;
     public ConnectionStatus Status { get; private set; } = ConnectionStatus.Offline;
     public ConsentGate Gate { get; } = new(catalog, device.Id, device.Expires, device.Permissions, clock);
     public LocalSafety Safety { get; private set; } = local;
+    // HTTP can confirm a withdrawal before the next socket snapshot carries its revision.
+    // A new opt-in must be based on the displayed policy, never on a hidden newer version.
+    public bool CanResume => !_resuming && Status == ConnectionStatus.Online && Gate.Fresh &&
+        !Safety.Pending && Gate.SafetyRevision >= _confirmedSafetyRevision;
     public event Action? Changed;
     public event Action<LocalSafety>? SafetyChanged;
     public event Action<string[]>? PermissionsChanged;
@@ -100,6 +106,7 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
         };
         if (!confirmed || state.SafetyRevision <= before || (expected != null && state.SafetyRevision != expected + 1))
             throw new InvalidDataException("Unconfirmed safety change");
+        _confirmedSafetyRevision = Math.Max(_confirmedSafetyRevision, state.SafetyRevision);
         return state;
     }
 
@@ -124,20 +131,31 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
         }
     }
 
-    public async Task ResumeAsync(bool links)
+    public async Task ResumeAsync(bool links, long? displayedRevision = null)
     {
         var epoch = _safetyEpoch;
-        // Do not fetch a fresh revision on behalf of an older Resume gesture.
-        if (Status != ConnectionStatus.Online || !Gate.Fresh || Safety.Pending)
-            throw new ServiceException("safety_pending", 409);
-        var revision = Gate.SafetyRevision;
-        var state = await ConfirmSafetyAsync(links ? "enable_links" : "resume", _shutdown.Token, revision);
-        if (epoch != _safetyEpoch)
+        if (!CanResume) throw new ServiceException("safety_pending", 409);
+        var revision = displayedRevision ?? Gate.SafetyRevision;
+        if (revision != Gate.SafetyRevision) throw new ServiceException("safety_changed", 409);
+        var generation = Gate.Generation;
+        _resuming = true;
+        try
         {
-            _connection?.Cancel();
-            return;
+            Changed?.Invoke();
+            var state = await ConfirmSafetyAsync(links ? "enable_links" : "resume", _shutdown.Token, revision);
+            if (epoch != _safetyEpoch || !Gate.Fresh || Gate.Generation != generation ||
+                Gate.SafetyRevision > state.SafetyRevision)
+            {
+                _connection?.Cancel();
+                return;
+            }
+            SetSafety(links ? Safety with { LinksOff = state.LinksSuspended } : Safety with { Paused = state.Paused });
         }
-        SetSafety(links ? Safety with { LinksOff = state.LinksSuspended } : Safety with { Paused = state.Paused });
+        finally
+        {
+            _resuming = false;
+            Changed?.Invoke();
+        }
     }
 
     private void SetPermissions(string[] allowed)

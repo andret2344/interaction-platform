@@ -5,8 +5,16 @@ namespace Interaction.Desktop.Platform;
 
 internal enum TrayAction { Open, Pause, Links, Stop, Settings, Exit }
 
+// Capture the choice shown to the person. A delayed Pause click must never become Resume.
+internal readonly record struct SafetyControls(bool Paused, bool LinksOff, bool Attached, bool CanResume,
+    string? Generation, long Revision)
+{
+    public bool PauseEnabled => !Paused || !Attached || CanResume;
+    public bool LinksEnabled => Attached && (!LinksOff || CanResume);
+}
+
 internal sealed record TrayState(string Icon, string Status, string Open, string Pause, string Links,
-    string Stop, string Settings, string Exit, bool Connected);
+    string Stop, string Settings, string Exit, SafetyControls Controls);
 
 internal interface IStatusTray : IDisposable
 {
@@ -18,7 +26,7 @@ internal interface IStatusTray : IDisposable
 
 internal static class StatusTray
 {
-    public static IStatusTray Create(Action<TrayAction> dispatch)
+    public static IStatusTray Create(Action<TrayAction, SafetyControls?> dispatch)
     {
 #if WINDOWS
         return new WindowsTray(dispatch);
@@ -38,7 +46,7 @@ internal static class StatusTray
 internal sealed class AvaloniaTray : IStatusTray
 {
     private readonly TrayIcon _icon = new();
-    private readonly Action<TrayAction> _dispatch;
+    private readonly Action<TrayAction, SafetyControls?> _dispatch;
     private readonly NativeMenuItem _open;
     private readonly NativeMenuItem _status = new() { IsEnabled = false };
     private readonly NativeMenuItem _pause;
@@ -49,7 +57,7 @@ internal sealed class AvaloniaTray : IStatusTray
     private TrayState? _state;
     public bool Available => OperatingSystem.IsLinux() && LinuxDesktop.HasNotificationArea();
 
-    public AvaloniaTray(Action<TrayAction> dispatch)
+    public AvaloniaTray(Action<TrayAction, SafetyControls?> dispatch)
     {
         _dispatch = dispatch;
         _open = Item(TrayAction.Open);
@@ -65,7 +73,7 @@ internal sealed class AvaloniaTray : IStatusTray
         };
         _icon.Icon = StatusTray.Icon("offline");
         _icon.ToolTipText = Brand.Name;
-        _icon.Clicked += (_, _) => dispatch(TrayAction.Open);
+        _icon.Clicked += (_, _) => dispatch(TrayAction.Open, null);
         _icon.IsVisible = true;
         TrayIcon.SetIcons(Avalonia.Application.Current!, new TrayIcons { _icon });
     }
@@ -73,7 +81,7 @@ internal sealed class AvaloniaTray : IStatusTray
     private NativeMenuItem Item(TrayAction action)
     {
         var item = new NativeMenuItem();
-        item.Click += (_, _) => _dispatch(action);
+        item.Click += (_, _) => _dispatch(action, _state?.Controls);
         return item;
     }
 
@@ -86,8 +94,9 @@ internal sealed class AvaloniaTray : IStatusTray
         _open.Header = state.Open;
         _status.Header = state.Status;
         _pause.Header = state.Pause;
+        _pause.IsEnabled = state.Controls.PauseEnabled;
         _links.Header = state.Links;
-        _links.IsEnabled = state.Connected;
+        _links.IsEnabled = state.Controls.LinksEnabled;
         _stop.Header = state.Stop;
         _settings.Header = state.Settings;
         _exit.Header = state.Exit;

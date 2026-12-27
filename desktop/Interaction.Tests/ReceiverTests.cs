@@ -327,6 +327,56 @@ public sealed class ReceiverTests
     }
 
     [Fact]
+    public async Task LinkEnableWaitsForTheDisplayedWithdrawalAndNeverReusesAnEarlierGesture()
+    {
+        var transport = new DelayedTransport { Reply = new SafetyState(false, true, 1) };
+        var enrollment = new Enrollment(Device, "Mine", "test", Now + 500, ["message"]);
+        await using var receiver = new Receiver(transport, enrollment, Catalog, new LocalSafety(), new ManualClock());
+        receiver.Start();
+        receiver.SuspendLinks();
+        Assert.False(receiver.Safety.Pending);
+        Assert.True(receiver.Gate.LinksOff);
+        Assert.False(receiver.CanResume);
+        Assert.Equal("safety_pending", (await Assert.ThrowsAsync<ServiceException>(() => receiver.ResumeAsync(true))).Code);
+        Assert.Single(transport.SafetyActions);
+
+        var withdrawn = State with { LinksSuspended = true, SafetyRevision = 1, Grants = [], Requests = [] };
+        receiver.Gate.Apply(Frame(withdrawn, 2), Now);
+        Assert.True(receiver.CanResume);
+        Assert.Equal("safety_changed", (await Assert.ThrowsAsync<ServiceException>(() => receiver.ResumeAsync(true, 0))).Code);
+        Assert.Single(transport.SafetyActions);
+        transport.Reply = new SafetyState(false, false, 2);
+        await receiver.ResumeAsync(true, 1);
+        Assert.Equal(("enable_links", (long?)1), transport.SafetyActions.Last());
+        Assert.False(receiver.CanResume);
+        Assert.True(receiver.Gate.LinksOff);
+        receiver.Gate.Apply(Frame(State with { SafetyRevision = 2, Requests = [] }, 3), Now);
+        Assert.True(receiver.CanResume);
+        Assert.False(receiver.Gate.LinksOff);
+        Assert.Empty(receiver.Gate.Active);
+    }
+
+    [Fact]
+    public async Task ASecondGestureOrALateResponseCannotRelaxANewerPause()
+    {
+        var waiting = new TaskCompletionSource<SafetyState>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var transport = new DelayedTransport { PendingSafety = waiting.Task };
+        var enrollment = new Enrollment(Device, "Mine", "test", Now + 500, ["message"]);
+        await using var receiver = new Receiver(transport, enrollment, Catalog, new LocalSafety(true, true), new ManualClock());
+        receiver.Start();
+        var resume = receiver.ResumeAsync(false, 0);
+        Assert.False(receiver.CanResume);
+        await Assert.ThrowsAsync<ServiceException>(() => receiver.ResumeAsync(true, 0));
+        Assert.Single(transport.SafetyActions);
+        receiver.Gate.Apply(Frame(State with { Paused = true, LinksSuspended = true, SafetyRevision = 2, Requests = [] }, 2), Now);
+        waiting.SetResult(new SafetyState(false, true, 1));
+        await resume.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.True(receiver.Safety.Paused);
+        Assert.True(receiver.Safety.LinksOff);
+        Assert.Empty(receiver.Gate.Active);
+    }
+
+    [Fact]
     public async Task ResumeNeedsAConfirmedNewerSafetyVersion()
     {
         var transport = new DelayedTransport { Reply = new SafetyState(false, false, 0) };
@@ -467,6 +517,8 @@ public sealed class ReceiverTests
             return Saved.Task;
         }
         public SafetyState? Reply { get; set; }
+        public Task<SafetyState>? PendingSafety { get; init; }
+        public readonly List<(string Action, long? Revision)> SafetyActions = [];
         public bool FillReplaySet { get; init; }
         public int Opened { get; private set; }
         public int Offered { get; private set; }
@@ -487,7 +539,10 @@ public sealed class ReceiverTests
         }
 
         public Task<SafetyState> SafetyAsync(Enrollment device, string action, CancellationToken ct = default, long? safetyRevision = null)
-            => Reply == null ? Task.FromException<SafetyState>(new HttpRequestException("offline")) : Task.FromResult(Reply);
+        {
+            SafetyActions.Add((action, safetyRevision));
+            return PendingSafety ?? (Reply == null ? Task.FromException<SafetyState>(new HttpRequestException("offline")) : Task.FromResult(Reply));
+        }
 
         public Task<Decision> DecideAsync(Enrollment device, Delivery request, string action, object? result = null,
             CancellationToken ct = default)

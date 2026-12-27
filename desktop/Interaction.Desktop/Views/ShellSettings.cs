@@ -59,8 +59,10 @@ internal sealed partial class ShellWindow
             _ui.Text(L("Stop closes all requests on this computer immediately, even offline. It also asks the service to end active sessions and suspend links.",
                 "Zatrzymanie natychmiast zamyka wszystkie prośby na komputerze, także offline. Serwer zakończy aktywne sesje i zawiesi linki.")),
             _ui.Button(L("Emergency stop", "Zatrzymaj wszystko"), _host.EmergencyStop, "danger", "stop")), 24, _ui.DangerSoft);
-        var links = _ui.Button(_host.LinksOff ? L("Enable links", "Włącz linki") : L("Disable links", "Wyłącz linki"), _host.ToggleLinks);
-        links.IsEnabled = _host.Attached;
+        var controls = _host.Controls;
+        var links = _ui.Button(controls.LinksOff ? L("Enable links", "Włącz linki") : L("Disable links", "Wyłącz linki"),
+            () => _host.ToggleLinks(controls));
+        links.IsEnabled = controls.LinksEnabled;
         var list = Stack(19,
             Columns("*,Auto", 10, _ui.Title(L("Open Links", "Otwarte linki"), 16), links),
             _ui.Note(L("Pausing and suspending links ends existing guest sessions. Resuming never replays requests.",

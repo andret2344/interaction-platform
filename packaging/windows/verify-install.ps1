@@ -261,6 +261,10 @@ try {
             Wait-InteractionState { Find-InteractionMenuItem $Status } "Missing menu status: $Status"
             if ((Find-InteractionMenuItem $Status).Current.IsEnabled) { throw 'Menu status must be read only.' }
         }
+        Wait-InteractionState {
+            $candidate = Find-InteractionMenuItem $Label
+            $candidate -and $candidate.Current.IsEnabled
+        } "Tray action remained unavailable: $Label"
         $item = Find-InteractionMenuItem $Label
         if (!$item -or !$item.Current.IsEnabled) { throw "Tray action unavailable: $Label" }
         $item.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()

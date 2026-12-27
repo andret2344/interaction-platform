@@ -45,6 +45,8 @@ The [package workflow](../.github/workflows/windows-package.yml) builds both for
 
 The harness simulates Explorer's double-click and context-menu callbacks for this process's registered icon only. It checks the owning process, executable and shell registration first. The callback value and first icon ID depend on the packaged [Windows Forms NotifyIcon implementation](https://github.com/dotnet/winforms/blob/v10.0.16/src/System.Windows.Forms/System/Windows/Forms/NotifyIcon.cs). Recheck them when upgrading the runtime. No global input is sent. UI Automation then locates and invokes items in the real receiver menu. The offline checks cover its read-only status, Pause, Resume, Settings, Open and dashboard restoration. A person still needs to check visual presentation and physical gestures on Windows client editions.
 
+On an enrolled receiver, **Updating safety** means the desktop is waiting for its current policy. Resume and Enable require both a confirmed change and a fresh connection. Choose them only when ready. Pause, emergency Stop and Exit remain independent of that wait.
+
 The test checks for the app's public status when Explorer exposes it to UI Automation. If needed, the disposable runner invokes the standard overflow control when available. A missing accessibility entry is reported and leaves icon visibility for manual review. The workflow retains the unsigned packages for seven days after both the installation and live service checks pass. The machine is discarded. There is no release publishing step.
 
 ## Hosted Windows service check

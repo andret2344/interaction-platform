@@ -8,15 +8,21 @@ import { api, assertRevoked, button, createLink, guestToken, id, openGuest, regi
 const x = (...args: string[]) => execFileSync('xdotool', args, { encoding: 'utf8' }).trim()
 const click = (left: number, top: number, mouse = 1) => x('mousemove', String(left), String(top), 'click', String(mouse))
 const input = (value: string) => execFileSync('xdotool', ['type', '--delay', '12', '--file', '-'], { input: value })
-const visible = (title: string) => spawnSync('xdotool', ['search', '--onlyvisible', '--name', title]).status === 0
+// xdotool search uses exit 1 for an empty result. A popup may disappear between polls.
+function windows(selector: '--name' | '--class', pattern: string) {
+  const found = spawnSync('xdotool', ['search', '--onlyvisible', selector, pattern], { encoding: 'utf8' })
+  if (found.status === 1 && !found.stderr && !found.stdout) return []
+  if (found.status !== 0) throw new Error('Could not inspect native windows')
+  return found.stdout.trim().split(/\s+/).filter(Boolean)
+}
+const visible = (title: string) => windows('--name', title).length !== 0
 const main = () => visible('^Interaction Platform$')
 const invitation = () => visible('^Invitation.*Interaction Platform$')
 const tray = () => execFileSync('gdbus', ['call', '--session', '--dest', 'org.kde.StatusNotifierWatcher',
   '--object-path', '/StatusNotifierWatcher', '--method', 'org.freedesktop.DBus.Properties.Get',
   'org.kde.StatusNotifierWatcher', 'RegisteredStatusNotifierItems'], { encoding: 'utf8' }).includes('StatusNotifierItem')
 function windowPositions() {
-  if (!invitation()) return []
-  const ids = x('search', '--onlyvisible', '--name', '^Invitation.*Interaction Platform$').split(/\s+/)
+  const ids = windows('--name', '^Invitation.*Interaction Platform$')
   return ids.map(window => {
     const details = x('getwindowgeometry', '--shell', window)
     const value = (key: string) => Number(details.split('\n').find(line => line.startsWith(key + '='))?.split('=')[1])
@@ -36,7 +42,8 @@ function captureWindow(window: string, crop?: string) {
     { maxBuffer: 8 * 1024 * 1024, timeout: 5000 })
 }
 function containsText(title: string, text: string, crop?: string) {
-  const window = x('search', '--onlyvisible', '--name', title)
+  const [window] = windows('--name', title)
+  if (!window) return false
   const image = captureWindow(window, crop)
   const words = execFileSync('tesseract', ['stdin', 'stdout', '-l', 'eng'], { input: image, encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] })
   return words.toLowerCase().replace(/\s+/g, ' ').includes(text)
@@ -45,7 +52,7 @@ const displayed = () => containsText('^Invitation.*Interaction Platform$', 'coff
 const unconfirmed = () => containsText('^Interaction Platform$', 'waiting for the service', '850x180+215+62')
 function panelMenu() {
   // Select the actual Xfce popup window. An invitation behind it also has an Emergency stop button.
-  const panels = x('search', '--onlyvisible', '--class', '^(wrapper-.*|xfce4-panel)$').split(/\s+/)
+  const panels = windows('--class', '^(wrapper-.*|xfce4-panel)$')
   return panels.find(window => {
     const geometry = Object.fromEntries(x('getwindowgeometry', '--shell', window)
       .split('\n').map(line => line.split('=')))
@@ -53,6 +60,7 @@ function panelMenu() {
   })
 }
 async function stopFromTray() {
+  test.info().annotations.push({ type: 'receiver', description: 'opening-tray-menu' })
   click(1346, 19, 3)
   const locate = () => {
     const window = panelMenu()
@@ -72,6 +80,7 @@ async function stopFromTray() {
   if (!position) throw new Error('Missing tray action')
   x('mousemove', '--window', position.window, String(position.left), String(position.top), 'click', '1')
   await expect.poll(panelMenu, { message: 'Tray action selected' }).toBeUndefined()
+  test.info().annotations.push({ type: 'receiver', description: 'tray-stop-selected' })
 }
 
 test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore and exit', async ({ page, browser }) => {

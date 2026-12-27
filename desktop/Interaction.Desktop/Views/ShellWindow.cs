@@ -201,13 +201,15 @@ internal sealed partial class ShellWindow : Window
     public void Refresh()
     {
         var permissions = $"{_host.Attached}|{_host.Client?.SavingPermissions}|{string.Join(',', _host.EffectivePermissions)}";
-        var key = $"{permissions}|{_host.Client?.Gate.ServerLabel}|{_host.Status}|{_host.Paused}|{_host.LinksOff}|{_host.PendingSafety}|{string.Join(',', _host.ActiveWindows.Select(w => w.ActivityKey))}|{_host.Receipts.FirstOrDefault()}|{_host.Device?.Id}";
+        var controls = _host.Controls;
+        var key = $"{permissions}|{_host.Client?.Gate.ServerLabel}|{_host.Status}|{controls}|{_host.PendingSafety}|{string.Join(',', _host.ActiveWindows.Select(w => w.ActivityKey))}|{_host.Receipts.FirstOrDefault()}|{_host.Device?.Id}";
         if (_lastState == key) return;
         ShowNotice();
         _status.Content = _ui.Badge("●  " + _host.Status, _host.Connected && !_host.Paused ? _ui.Success : _ui.Muted, _ui.Soft);
-        _toolbar.Content = Row(8,
-            _ui.Button(_host.Paused ? L("Resume", "Wznów") : L("Pause", "Wstrzymaj"), _host.TogglePause,
-                _host.Paused ? "primary" : "soft", _host.Paused ? "play" : "pause"),
+        var pause = _ui.Button(controls.Paused ? L("Resume", "Wznów") : L("Pause", "Wstrzymaj"),
+            () => _host.TogglePause(controls), controls.Paused ? "primary" : "soft", controls.Paused ? "play" : "pause");
+        pause.IsEnabled = controls.PauseEnabled;
+        _toolbar.Content = Row(8, pause,
             _ui.Button(L("Emergency stop", "Zatrzymaj wszystko"), _host.EmergencyStop, "stop", "stop"));
         if (_lastState != "" && (_page == "safety" || (_page == "home" && _host.Device != null) ||
             (_page == "settings" && _host.Client?.Status == ConnectionStatus.Revoked) ||

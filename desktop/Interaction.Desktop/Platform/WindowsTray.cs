@@ -27,9 +27,13 @@ internal sealed class WindowsTray : IStatusTray
         _icon.Visible = true;
     }
 
-    public WindowsTray(Action<TrayAction> dispatch)
+    public WindowsTray(Action<TrayAction, SafetyControls?> dispatch)
     {
-        void Dispatch(TrayAction action) => Dispatcher.UIThread.Post(() => dispatch(action));
+        void Dispatch(TrayAction action)
+        {
+            var displayed = _state?.Controls;
+            Dispatcher.UIThread.Post(() => dispatch(action, displayed));
+        }
         foreach (var action in Enum.GetValues<TrayAction>())
         {
             var item = new Forms.ToolStripMenuItem();
@@ -62,8 +66,9 @@ internal sealed class WindowsTray : IStatusTray
         _status.Text = state.Status;
         _items[TrayAction.Open].Text = state.Open;
         _items[TrayAction.Pause].Text = state.Pause;
+        _items[TrayAction.Pause].Enabled = state.Controls.PauseEnabled;
         _items[TrayAction.Links].Text = state.Links;
-        _items[TrayAction.Links].Enabled = state.Connected;
+        _items[TrayAction.Links].Enabled = state.Controls.LinksEnabled;
         _items[TrayAction.Stop].Text = state.Stop;
         _items[TrayAction.Settings].Text = state.Settings;
         _items[TrayAction.Exit].Text = state.Exit;
