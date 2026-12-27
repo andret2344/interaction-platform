@@ -129,8 +129,14 @@ def run(scale):
         finally:
             if app.poll() is None:
                 app.terminate()
-    with sp.Popen([exe], env=env) as app:
+    with sp.Popen([exe, '--startup'], env=env) as app:
         try:
+            sleep(1.3)
+            assert app.poll() is None and not visible(main), 'Sign-in startup should use the tray'
+            sp.run([exe, '--startup'], check=True, timeout=5, env=env)
+            assert sp.run([exe, '--other'], timeout=5, env=env).returncode == 2
+            assert not visible(main), 'Duplicate sign-in or invalid launch unexpectedly restored the window'
+            sp.run([exe], check=True, timeout=5, env=env)
             window = wait(lambda: visible(main), 'Restart did not restore window')
             sleep(.45)
             width, height = size(window)

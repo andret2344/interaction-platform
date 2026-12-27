@@ -18,6 +18,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.19041
 DisableProgramGroupPage=yes
 DisableDirPage=auto
+UsePreviousTasks=no
 UninstallDisplayIcon={app}\Interaction.Desktop.exe
 SetupIconFile=..\..\desktop\Interaction.Desktop\Assets\app.ico
 OutputDir={#Output}
@@ -33,6 +34,18 @@ AllowCancelDuringInstall=yes
 Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "polish"; MessagesFile: "compiler:Languages\Polish.isl"
 
+[CustomMessages]
+english.StartupGroup=When I sign in to Windows
+polish.StartupGroup=Po zalogowaniu do systemu Windows
+english.Startup=Start Interaction Platform in the system tray (recommended)
+polish.Startup=Uruchom Interaction Platform w zasobniku systemowym (zalecane)
+
+[Tasks]
+Name: "startup"; Description: "{cm:Startup}"; GroupDescription: "{cm:StartupGroup}"; Check: OfferStartup
+
+[Registry]
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "InteractionPlatform"; ValueData: """{app}\Interaction.Desktop.exe"" --startup"; Check: EnableStartup
+
 [Files]
 Source: "{#Stage}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
@@ -46,15 +59,54 @@ Type: files; Name: "{localappdata}\InteractionPlatform\preferences.json.new"
 Type: dirifempty; Name: "{localappdata}\InteractionPlatform"
 
 [Code]
+const
+  RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{902EB963-35CA-4B38-A27C-F17149C91EB0}_is1';
+var
+  Upgrading: Boolean;
+  OldDirectory: String;
+
+function InitializeSetup(): Boolean;
+begin
+  Upgrading := RegKeyExists(HKCU, UninstallKey);
+  if Upgrading then
+    RegQueryStringValue(HKCU, UninstallKey, 'Inno Setup: App Path', OldDirectory);
+  Result := True;
+end;
+
+function OwnStartup(const Command, Directory: String): Boolean;
+var
+  Target: String;
+begin
+  Target := '"' + AddBackslash(Directory) + 'Interaction.Desktop.exe"';
+  Result := (Directory <> '') and ((CompareText(Command, Target + ' --startup') = 0) or
+    (CompareText(Command, Target) = 0));
+end;
+
+function OfferStartup(): Boolean;
+begin
+  Result := not Upgrading and not RegValueExists(HKCU, RunKey, 'InteractionPlatform');
+end;
+
+function EnableStartup(): Boolean;
+var
+  Existing: String;
+begin
+  { Read the current Windows setting on upgrade. An unchecked or removed entry stays off. }
+  if Upgrading then
+    Result := RegQueryStringValue(HKCU, RunKey, 'InteractionPlatform', Existing) and
+      (OwnStartup(Existing, OldDirectory) or OwnStartup(Existing, ExpandConstant('{app}')))
+  else
+    Result := OfferStartup() and WizardIsTaskSelected('startup');
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Startup: String;
-  Key: String;
 begin
   if CurUninstallStep = usPostUninstall then begin
-    Key := 'Software\Microsoft\Windows\CurrentVersion\Run';
-    if RegQueryStringValue(HKCU, Key, 'InteractionPlatform', Startup) then
-      if CompareText(Startup, '"' + ExpandConstant('{app}\Interaction.Desktop.exe') + '"') = 0 then
-        RegDeleteValue(HKCU, Key, 'InteractionPlatform');
+    if RegQueryStringValue(HKCU, RunKey, 'InteractionPlatform', Startup) then
+      if OwnStartup(Startup, ExpandConstant('{app}')) then
+        RegDeleteValue(HKCU, RunKey, 'InteractionPlatform');
   end;
 end;

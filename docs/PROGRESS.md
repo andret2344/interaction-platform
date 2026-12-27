@@ -923,3 +923,11 @@ Previous checkpoint `cdf2c9f`.
 * Added an off-by-default Windows shortcut with three fixed combinations in Settings. Register only the chosen key with Windows and dispatch Stop through a message-only window. Preserve the existing registration on a conflict, surface startup conflicts and release the shortcut on disable and Exit. No keyboard hook, raw input access or recording.
 * Both desktop builds passed. The preference suite passed 17 tests on Linux with four Windows-only skips. PowerShell syntax passed. The full Playground and browser-driven tray runs passed on cdf2c9f, including cancellation, reconnection, offline emergency Stop and Exit.
 * The hosted installed test now checks shortcut availability, conflicts, changing registration, a simulated hotkey notification during a preview and release. A physical combination with an unrelated app focused needs Windows. Next implement fresh-install startup defaults and the installation tests.
+
+## 108 · Per-user startup, opt-out and reinstall
+
+Previous checkpoint `094312c`.
+
+* Marked the desktop and web review build 0.2.0. Inno Setup now discloses a checked sign-in task in English and Polish. The application starts in the tray for Windows sign-in. Ordinary launch behavior is independent. Settings and uninstall recognize only the owned executable command. Reinstall uses the current startup state. Portable copies require an explicit choice.
+* Updated both installed Windows scenarios. Check the version and Start menu shortcut, startup on and off, protected settings across in-place reinstall, sign-in startup, resumed sessions, persistent Stop and owned cleanup. This supersedes the earlier requirement to leave startup off on a fresh install.
+* Both target builds passed with zero warnings. All 18 portable preference checks and real tray restart tests at all five scales passed. Four Windows-specific tests skipped here. Both PowerShell drivers parse. Both hosted checks passed on cdf2c9f including installed window DPI awareness and restored position. The updated installer and shortcut tests await Windows CI. Next add short-lived invitation handoffs.

@@ -191,12 +191,23 @@ public static System.IntPtr FindIconOwner(System.IntPtr dashboard, int appPid) {
 }
 '@
 $exe = Join-Path $folder 'Interaction.Desktop.exe'
+$menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Interaction Platform\Interaction Platform.lnk'
+$startupCommand = '"' + $exe + '" --startup'
+function Install-InteractionApp([switch] $OptOut) {
+    $options = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/LANG=english', ('/DIR="' + $folder + '"'))
+    if ($OptOut) { $options += '/MERGETASKS="!startup"' }
+    $install = Start-Process -FilePath $setup -Wait -PassThru -ArgumentList $options
+    if ($install.ExitCode -ne 0 -or !(Test-Path $exe) -or !(Test-Path $menu)) { throw 'Setup or shortcut creation failed.' }
+    $version = ([xml](Get-Content (Join-Path $PSScriptRoot '..\..\desktop\Interaction.Desktop\Interaction.Desktop.csproj') -Raw)).Project.PropertyGroup.Version
+    if ((Get-Item $exe).VersionInfo.FileVersion -ne "$version.0" -or
+        (Get-Item $setup).VersionInfo.FileVersion -ne "$version.0") { throw 'Version mismatch.' }
+}
 $app = $null
 try {
-    $install = Start-Process -FilePath $setup -Wait -PassThru -ArgumentList @(
-        '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/LANG=english', ('/DIR="' + $folder + '"'))
-    if ($install.ExitCode -ne 0 -or !(Test-Path $exe)) { throw 'Setup failed.' }
-    if (Get-InteractionStartup) { throw 'Setup enabled auto-start.' }
+    Install-InteractionApp -OptOut:$Live
+    if ($Live) {
+        if (Get-InteractionStartup) { throw 'Setup ignored the startup opt-out.' }
+    } elseif ((Get-InteractionStartup) -ne $startupCommand) { throw 'Default tray startup is missing.' }
     $app = Start-Process -FilePath $exe -PassThru
     Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -ne 0 } 'Dashboard did not appear.'
     function Restore-InteractionWindow {
@@ -558,11 +569,13 @@ try {
     Write-Output 'Local Stop, storage contention and automatic persistence retry passed.'
     Invoke-InteractionButton 'Settings'
     $startup = 'Launch when I sign in to Windows'
+    Set-InteractionOption $startup $false
+    Wait-InteractionState { !(Get-InteractionStartup) } 'Default startup remained after turning off the setting.'
     Set-InteractionOption $startup $true
-    Wait-InteractionState { (Get-InteractionStartup) -eq ('"' + $exe + '"') } 'Incorrect per-user startup target.'
+    Wait-InteractionState { (Get-InteractionStartup) -eq $startupCommand } 'Incorrect per-user startup target.'
     Set-InteractionOption $startup $false
     Wait-InteractionState { !(Get-InteractionStartup) } 'Startup remained enabled after opt-out.'
-    Write-Output 'Offline Stop, resume and opt-in per-user startup registration passed.'
+    Write-Output 'Offline Stop, resume, startup default, re-enable and opt-out passed.'
     if ($hasTray) {
         if (!$app.CloseMainWindow()) { throw 'Could not hide dashboard before testing loss of registration.' }
         Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -eq 0 } 'Dashboard still open before registration test.'
@@ -578,7 +591,7 @@ try {
         } 'The receiver did not restore its icon.'
         $iconOwner = [Test.InteractionShell]::FindIconOwner($app.MainWindowHandle, $app.Id)
         Write-Output 'Recovered the visible dashboard, safety controls and icon after loss of registration.'
-        $minimized = 'Start minimized in the tray'
+        $minimized = 'Start minimized when opened manually'
         $closing = 'Close to the tray instead of exiting'
         Set-InteractionOption $minimized $true
         Wait-InteractionState { (Get-InteractionPreference).startMinimized } 'Start minimized preference not saved.'
@@ -643,7 +656,32 @@ try {
         Write-Output 'Start minimized, restoration, close-to-exit and normal relaunch passed.'
     }
     Exit-InteractionApp
-    if (Get-InteractionStartup) { throw 'Auto-start was enabled without a choice.' }
+    if (Get-InteractionStartup) { throw 'Startup opt-out did not persist.' }
+    $savedBefore = (Get-FileHash $preferences).Hash
+    Install-InteractionApp
+    if ((Get-InteractionStartup) -or (Get-FileHash $preferences).Hash -ne $savedBefore) {
+        throw 'Reinstallation changed settings or re-enabled startup.'
+    }
+    $app = Start-Process -FilePath $exe -PassThru
+    Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -ne 0 } 'Reinstalled application not visible.'
+    Invoke-InteractionButton 'Settings'
+    Set-InteractionOption $startup $true
+    Wait-InteractionState { (Get-InteractionStartup) -eq $startupCommand } 'Could not restore startup.'
+    Exit-InteractionApp
+    Install-InteractionApp
+    if ((Get-InteractionStartup) -ne $startupCommand) { throw 'Reinstallation disabled startup.' }
+    $app = Start-Process -FilePath $exe -ArgumentList '--startup' -PassThru
+    if (!$app.WaitForInputIdle(12000)) { throw 'Failed to launch at sign-in.' }
+    if ($hasTray) {
+        Start-Sleep -Milliseconds 1200
+        $app.Refresh()
+        if ($app.HasExited -or $app.MainWindowHandle -ne 0) { throw 'Expected default startup in the tray.' }
+        Restore-InteractionWindow
+    } else {
+        Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -ne 0 } 'Startup without Explorer must show the window.'
+    }
+    Exit-InteractionApp
+    Write-Output 'Reinstall preserved both startup choices and settings. Startup launch and restore passed.'
 } catch {
     if ($Live) {
         # Report only source locations. UI Automation errors may include form contents.
@@ -666,7 +704,7 @@ try {
         $remove = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait
         if ($remove.ExitCode -ne 0) { throw 'Uninstall failed.' }
     }
-    if ((Test-Path $exe) -or (Test-Path (Join-Path $profileFolder 'preferences.json')) -or (Get-InteractionStartup)) {
+    if ((Test-Path $exe) -or (Test-Path $menu) -or (Test-Path (Join-Path $profileFolder 'preferences.json')) -or (Get-InteractionStartup)) {
         throw 'Installation, startup or preferences remained after uninstall.'
     }
 }

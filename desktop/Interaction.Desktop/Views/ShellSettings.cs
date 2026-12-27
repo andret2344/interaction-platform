@@ -173,7 +173,7 @@ internal sealed partial class ShellWindow
         if (_host.TrayAvailable)
         {
             system.Children.Add(Setting(L("Close to the tray instead of exiting", "Przy zamykaniu przenieś do zasobnika"), _prefs.CloseToTray, v => _prefs.CloseToTray = v));
-            system.Children.Add(Setting(L("Start minimized in the tray", "Uruchamiaj w zasobniku"), _prefs.StartMinimized, v => _prefs.StartMinimized = v));
+            system.Children.Add(Setting(L("Start minimized when opened manually", "Przy ręcznym uruchomieniu otwieraj w zasobniku"), _prefs.StartMinimized, v => _prefs.StartMinimized = v));
             system.Children.Add(_ui.Note(L("Minimizing always hides the window in the tray. Choose Exit to quit completely.",
                 "Minimalizacja chowa okno do zasobnika. Wybierz Zakończ, aby zamknąć aplikację.")));
         }
@@ -184,16 +184,25 @@ internal sealed partial class ShellWindow
             try
             {
                 var startup = _ui.Check(L("Launch when I sign in to Windows", "Uruchamiaj przy logowaniu do Windows"), Preferences.StartupEnabled());
+                var previous = startup.IsChecked;
                 startup.IsCheckedChanged += (_, _) =>
                 {
-                    try { Preferences.SetStartup(startup.IsChecked == true); }
+                    if (startup.IsChecked == previous) return;
+                    try
+                    {
+                        Preferences.SetStartup(startup.IsChecked == true);
+                        previous = startup.IsChecked;
+                    }
                     catch (Exception)
                     {
+                        startup.IsChecked = previous;
                         startup.IsEnabled = false;
                         _host.Alert(L("Windows startup could not be changed.", "Nie udało się zmienić ustawień startowych Windows."));
                     }
                 };
                 system.Children.Add(startup);
+                system.Children.Add(_ui.Note(L("Windows sign-in starts the app in the system tray. Your pause and emergency stop stay in effect.",
+                    "Po zalogowaniu do Windows aplikacja uruchamia się w zasobniku. Pauza i zatrzymanie awaryjne pozostają aktywne.")));
             }
             catch (Exception)
             {

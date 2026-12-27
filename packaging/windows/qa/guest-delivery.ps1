@@ -155,7 +155,18 @@ Confirm-Step 'exited'
 
 # The account will have resumed elsewhere. Only an explicit local choice can lift the veto.
 $null = Read-BrowserInput '^restart$'
-$app = Start-Process -FilePath $exe -PassThru
+$preferences = Join-Path $profileFolder 'preferences.json'
+$protectedBefore = (Get-FileHash $preferences).Hash
+Install-InteractionApp
+if ((Get-InteractionStartup) -or (Get-FileHash $preferences).Hash -ne $protectedBefore) {
+    throw 'Reinstall changed the protected profile or overrode installation opt-out.'
+}
+$app = Start-Process -FilePath $exe -ArgumentList '--startup' -PassThru
+if (!$app.WaitForInputIdle(12000)) { throw 'Remembered sign-in did not start.' }
+Start-Sleep -Milliseconds 1200
+$app.Refresh()
+if ($app.HasExited -or $app.MainWindowHandle -ne 0) { throw 'Remembered startup did not stay in tray.' }
+Restore-InteractionWindow
 Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -ne 0 } 'Missing remembered dashboard.'
 $main = $app.MainWindowHandle
 Wait-InteractionState {

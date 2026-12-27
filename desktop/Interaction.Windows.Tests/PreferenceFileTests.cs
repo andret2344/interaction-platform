@@ -13,6 +13,21 @@ public sealed class PreferenceFileTests : IDisposable
     public void Dispose() => _profile.Delete(recursive: true);
 
     [Fact]
+    public void StartupMatchesOnlyTheOwnedQuotedTarget()
+    {
+        const string exe = @"C:\Example Path\Interaction.Desktop.exe";
+        string command = Preferences.StartupCommand(exe);
+        Assert.Equal($"\"{exe}\" --startup", command);
+        Assert.True(Preferences.OwnStartup(command, exe.ToUpperInvariant()));
+        Assert.True(Preferences.OwnStartup($"\"{exe}\"", exe));
+        Assert.False(Preferences.OwnStartup(null, exe));
+        Assert.False(Preferences.OwnStartup(command + " --other", exe));
+        Assert.False(Preferences.OwnStartup(command, @"C:\Other\Interaction.Desktop.exe"));
+        Assert.False(Preferences.OwnStartup(exe + " --startup", exe));
+        Assert.False(Preferences.OwnStartup(1, exe));
+    }
+
+    [Fact]
     public void FirstStartIsVisibleWithoutAutomaticAccess()
     {
         var first = Preferences.LoadFrom(_profile.FullName, out var failed);

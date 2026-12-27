@@ -286,23 +286,23 @@ Use separate, fully patched x64 machines under a standard account. Include an el
 
 | Acceptance criterion | Windows 10 | Windows 11 |
 | --- | :---: | :---: |
-| Install per user without elevation. Check icon, Start menu, name, onboarding and default-off startup. | ☐ | ☐ |
+| Install per user without elevation. Check the icon, version, Start menu and default-on sign-in checkbox in both installer languages. Cancel and repeat with the checkbox cleared. | ☐ | ☐ |
 | Find exactly one tray icon, including overflow. Check offline, connecting, connected, active and paused indications and localized tooltips. | ☐ | ☐ |
 | Verify Open application, status, Pause/Resume, Enable/Disable Open Links, Emergency stop, Settings and Exit application. | ☐ | ☐ |
 | Confirm the emergency shortcut starts disabled. In Settings choose Ctrl+Alt+Shift+F8. With notifications off, start an authorized interaction, minimize the dashboard and focus another app. Press the combination once. Verify immediate cancellation and persistent Stop, including offline. Switch to F9 or F10, confirm the prior combination is free and disable it. Check collision feedback and availability after Exit. | ☐ | ☐ |
 | Minimize to tray, then restore by double-click and by Open. Verify that X normally hides and optional close-to-exit terminates. | ☐ | ☐ |
-| Complete steps 1–11 above with the real browser and service. Check receipt while hidden, approval, dismissal and real message content. | ☐ | ☐ |
+| Complete steps 1–11 above with the real browser and service. Check automatic execution while hidden, dismissal and real message content. | ☐ | ☐ |
 | Launch a second copy while hidden and visible. Verify one receiver, one icon and restoration of the existing window. | ☐ | ☐ |
 | Exercise tray pause, resume, link suspension and emergency during several requests and a flow delay. Verify cancellation and no replay after enabling access. | ☐ | ☐ |
 | Interrupt the network while hidden, including an active request. Verify reconnect indication, loss of prior work and automatic recovery. Test local Stop offline and its later service confirmation. | ☐ | ☐ |
-| Disconnect during approval and try delayed completion. Suspend and resume Windows past a deadline. Verify no expired action starts or returns. | ☐ | ☐ |
+| Disconnect during authorization checks and try delayed completion. Suspend and resume Windows past a deadline. Verify no expired action starts or returns. | ☐ | ☐ |
 | Restart Explorer. The receiver must remain reachable through a re-registered icon or the restored window. Test taskbar auto-hide and unplug a second display while the window is hidden. Restore and check that Stop and Exit remain in view. | ☐ | ☐ |
 | At **each** of 100%, 125%, 150%, 175% and 200% display scaling, check login, registration, dashboard, Settings, Permissions, sharing and confirmation panels, a Message, quiz and Overlay. In English and Polish verify sharp text and icons, reachable buttons, scrollable content, compact layout, Tab order, Escape, Narrator and visible Stop. | ☐ | ☐ |
 | Place monitors at 100% and 175% or 200% side by side, with the secondary left of or above the primary. Move the dashboard and active card across them in both directions. Minimize to tray, restore, exit, reopen and check size and position. Repeat maximized, then disconnect the secondary while hidden and while closed. Verify the entire restored window fits the available working area. | ☐ | ☐ |
 | With Follow system selected, switch Windows between dark and light while editing and during an active preview. Verify immediate colors and contrast, preserved fields, focus and countdown. Check manual light and dark overrides, all accent choices and reduced motion. | ☐ | ☐ |
 | Test native notifications enabled, disabled and suppressed by Windows. No private message content in the balloon. Confirm the three clips at a safe volume and cancel playback. | ☐ | ☐ |
-| Test optional Windows sign-in startup on a real logout and login, then turn it off. Test start minimized independently and ensure a missing tray never leaves a hidden process. | ☐ | ☐ |
-| Check default memory-only sign-in and opt-in DPAPI restore across restart. A changed origin, invalid stored credential or revocation must fail safely. | ☐ | ☐ |
+| Install once with defaults, then sign out of Windows and back in. Check tray startup, reconnection, persistent Stop and no replay. Disable startup in Settings, reinstall over the app and check that a fresh Windows sign-in leaves it off. Repeat enabled and with installer opt-out on a clean profile. Test manual start minimized separately. | ☐ | ☐ |
+| Check default DPAPI restore and memory-only opt-out across restart and in-place reinstall. A changed origin, invalid stored credential or revocation must fail safely. | ☐ | ☐ |
 | Explicit Exit while receiving stops audio, closes active windows and ends the process. Verify network presence clears and no automatic restart occurs. | ☐ | ☐ |
 | Uninstall and verify the per-user files and startup entry are removed. Check portable removal separately. Revoke a retained device in web Settings. | ☐ | ☐ |
 

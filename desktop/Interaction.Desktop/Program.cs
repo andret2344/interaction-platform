@@ -10,10 +10,13 @@ internal static class Program
     private static readonly string Pipe = Brand.Key + ".Open.v1." +
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Environment.UserName)))[..12];
     internal static Action? RestoreWindow { get; set; }
+    internal static bool Startup { get; private set; }
 
     [STAThread]
     public static int Main(string[] args)
     {
+        Startup = args is ["--startup"];
+        if (args.Length != 0 && !Startup) return 2;
 #if WINDOWS
         // Set PMv2 before Avalonia or the WinForms tray creates an HWND.
         System.Windows.Forms.Application.SetHighDpiMode(System.Windows.Forms.HighDpiMode.PerMonitorV2);
@@ -23,6 +26,7 @@ internal static class Program
         using var mutex = new Mutex(true, Brand.Key + ".Singleton.v1", options, out var first);
         if (!first)
         {
+            if (Startup) return 0;
             try
             {
                 using var client = new NamedPipeClientStream(".", Pipe, PipeDirection.Out, PipeOptions.CurrentUserOnly);
@@ -44,7 +48,7 @@ internal static class Program
 #if WINDOWS
                 .With(new Win32PlatformOptions { DpiAwareness = Win32DpiAwareness.PerMonitorDpiAware })
 #endif
-                .StartWithClassicDesktopLifetime(args);
+                .StartWithClassicDesktopLifetime([]);
         }
         finally
         {

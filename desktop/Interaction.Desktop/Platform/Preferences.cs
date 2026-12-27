@@ -141,13 +141,34 @@ internal sealed class Preferences
 
 #if WINDOWS
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
+    private static string Executable()
+    {
+        var path = Environment.ProcessPath ?? throw new InvalidOperationException();
+        if (!string.Equals(Path.GetFileName(path), "Interaction.Desktop.exe", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Run the packaged application");
+        return path;
+    }
+
+    private static bool CheckStartup(RegistryKey? run)
+    {
+        object? value = run?.GetValue(Brand.Key, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+        if (value == null) return false;
+        if (OwnStartup(value, Executable())) return true;
+        throw new InvalidOperationException("The startup entry belongs to a different application or installation.");
+    }
 #endif
+
+    internal static string StartupCommand(string path) => $"\"{path}\" --startup";
+    internal static bool OwnStartup(object? value, string path) => value is string command &&
+        (command.Equals(StartupCommand(path), StringComparison.OrdinalIgnoreCase) ||
+         command.Equals($"\"{path}\"", StringComparison.OrdinalIgnoreCase));
 
     public static bool StartupEnabled()
     {
 #if WINDOWS
         using var run = Registry.CurrentUser.OpenSubKey(RunKey);
-        return run?.GetValue(Brand.Key) is string;
+        return CheckStartup(run);
 #else
         return false;
 #endif
@@ -156,15 +177,11 @@ internal sealed class Preferences
     public static void SetStartup(bool enabled)
     {
 #if WINDOWS
+        var path = Executable();
         using var run = Registry.CurrentUser.CreateSubKey(RunKey);
-        if (enabled)
-        {
-            var path = Environment.ProcessPath ?? throw new InvalidOperationException();
-            if (!string.Equals(Path.GetFileNameWithoutExtension(path), "Interaction.Desktop", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("Run the packaged application");
-            run.SetValue(Brand.Key, $"\"{path}\"", RegistryValueKind.String);
-        }
-        else run.DeleteValue(Brand.Key, false);
+        bool ours = CheckStartup(run);
+        if (enabled) run.SetValue(Brand.Key, StartupCommand(path), RegistryValueKind.String);
+        else if (ours) run.DeleteValue(Brand.Key, false);
 #else
         throw new PlatformNotSupportedException();
 #endif

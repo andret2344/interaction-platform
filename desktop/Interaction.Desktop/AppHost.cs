@@ -106,7 +106,8 @@ internal sealed class AppHost
         _ready = true;
         Main.Render();
         Update();
-        if (!TrayAvailable || !Prefs.StartMinimized || !Prefs.Onboarded || Notice != null || PendingSafety || SettingsUnsaved) Show();
+        bool hide = Program.Startup || (Prefs.StartMinimized && Prefs.Onboarded);
+        if (!TrayAvailable || !hide || Notice != null || PendingSafety || SettingsUnsaved) Show();
         _visibilityCheck.Tick += (_, _) =>
         {
             if (Exiting) return;

@@ -1,5 +1,10 @@
 # Decisions
 
+## Windows sign-in and installation
+
+* A new per-user installation selects sign-in startup by default and discloses tray behavior on the installer task page. Use the existing installation and actual current-user Run command to preserve opt-out on upgrade, including an entry removed outside the app. The installer and app recognize only their own quoted target. An explicit uninstall removes owned startup and local credentials. A portable launch alone never edits startup.
+* Windows sign-in startup is a separate launch mode. A second sign-in launch must leave a running receiver alone. An ordinary launch can restore the UI. Neither mode lifts an interaction veto. An unavailable tray or an unsafe profile requires a visible window. The optional shortcut registers one fixed combination and invokes the same local stop path.
+
 ## Desktop layout and appearance
 
 * Measure content in Avalonia device-independent units and monitor working areas in physical pixels. Save client size and the fractional offset within the space left after accounting for the frame. A saved display name and origin distinguish monitors. If a monitor disappears, center within an available working area. Recheck the current display after initial layout, DPI changes, changes in attached displays and tray restoration. A maximized preference retains the last normal placement.

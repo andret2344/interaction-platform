@@ -22,7 +22,7 @@ The optional emergency shortcut starts off. Settings can register Ctrl+Alt+Shift
 For the current development version, compare the SHA-256 digest with a trusted copy before extracting. A checksum distributed with a build detects transfer damage. It cannot establish the publisher's identity.
 
 ```powershell
-$zip = Resolve-Path .\artifacts\Interaction-Platform-0.1.0-win-x64-unsigned.zip
+$zip = Resolve-Path .\artifacts\Interaction-Platform-0.2.0-win-x64-unsigned.zip
 $expected = ((Get-Content "$zip.sha256") -split ' ')[0]
 if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch' }
 $destination = Join-Path $env:LOCALAPPDATA 'Programs\Interaction Platform Portable'
@@ -30,7 +30,9 @@ Expand-Archive -LiteralPath $zip -DestinationPath $destination
 Start-Process (Join-Path $destination 'Interaction.Desktop.exe')
 ```
 
-Keep the entire extracted folder together. Choose a new empty directory for an update. Exit before moving or replacing any files. The app can remember an enrolled credential through DPAPI for the current Windows user, bound to the exact server origin. Change **Remember on this PC** at enrollment or while connected in Settings. Without it, Exit discards the only local copy of the bearer. A later sign-in creates a new named enrollment. Review unused devices and their links before removing them in web Settings. Up to 20 unexpired devices can be enrolled. The local profile also stores language, appearance, per-kind vetoes and safety flags. The default origin points to a local stack at `http://127.0.0.1:5173`. Enter a trusted HTTPS origin for remote use. Never paste an Open Link into the server address field.
+Keep the entire folder together. Exit before moving or replacing files. Portable builds do not register for startup automatically. If you enabled it, turn it off before moving a portable copy. Installed and portable copies share the same per-user settings. Windows DPAPI protects the enrollment and account credentials, bound to the exact service origin. **Remember on this PC** defaults to on. Turning it off in Settings makes the current session memory-only. A later sign-in creates a new named enrollment. Review unused devices and their links before removing them in Settings.
+
+All packages from this development workflow are unsigned review builds for the local test service (`http://127.0.0.1:5173`). Normal Release builds use the HTTPS origin compiled from [the service configuration](../contracts/service-origin.txt). It is deliberately an unassigned placeholder. There is no production deployment or user-facing environment selector.
 
 ## Per-user installer
 
@@ -41,7 +43,9 @@ python scripts/package-windows.py --installer
 Get-FileHash .\artifacts\*-setup.exe -Algorithm SHA256
 ```
 
-Check the installer hash against a trusted value, then open the setup executable and choose English or Polish. It installs under the current user's local Programs folder and adds Start menu shortcuts. Automatic start remains off until the user chooses it in Settings. No signing step runs.
+Check the installer hash against a trusted value, then open the setup executable and choose English or Polish. It installs under the current user's local Programs folder and adds Start menu shortcuts. On a new installation the startup checkbox is selected and explains the tray launch. Clear it to opt out. Settings can change it at any time. Reinstalling over the same application respects the current Windows Run entry, including deliberate absence, and retains the profile. No signing step runs.
+
+The sole automatic command is the quoted installed executable followed by `--startup` in the current user's Windows Run key. It starts in the tray, reconnects if remembered and preserves local vetoes. A missing notification area or unreadable profile forces a visible window. Repeated startup launches leave the running instance undisturbed. Manual launches normally open the dashboard. **Start minimized when opened manually** is independent.
 
 The [package workflow](../.github/workflows/windows-package.yml) builds both formats and runs an installation smoke test on a fresh Windows runner. Windows UI Automation checks safety controls at a compact window size, offline Playground cancellation and startup controls. The test tracks the receiver's icon rectangle via `Shell_NotifyIconGetRect` across close and minimize and verifies removal after Exit. It also drops only this installation's icon registration while the window is hidden and checks that the dashboard, safety controls and icon return. This exercises loss of the registration while Explorer is still running.
 
@@ -59,24 +63,24 @@ The [service check](../packaging/windows/qa/verify-service.ps1) runs only on a f
 
 The [browser test](../web/e2e/windows.spec.ts) then starts a fresh installation from the same package and registers a synthetic owner in Chrome. It sends credentials through an anonymous pipe to a [Windows UI Automation driver](../packaging/windows/qa/guest-delivery.ps1) that targets only the installed process. The driver allows messages and reactions, closes the dashboard and checks that the shell still has its icon. The test uses four browser visits.
 
-1. Disable and enable Open Links through the tray. Check both changes from the owner's authenticated session. A message-only link hides reactions. The driver checks the guest source, absence of the message before consent and its presence after approval. Revoking the link must close the running window and the visit.
-2. The owner withdraws message access on a two-permission link while the approved message is visible. The window must close. A stale message submission must fail. The same guest can still offer a reaction and the receiver declines it.
-3. Cut and restore the receiver's connection during another message, check for replay and stop the next message with the tray menu. Verify four cancellations, one declined reaction, all three invalidated visits, paused state and restoration by the simulated double-click callback. Opt in to remembering the device, check that startup remains disabled and verify tray Exit, icon removal and offline presence.
-4. Resume the account and enable links from the web. Relaunch the installed receiver without entering credentials. Check that the same device connects and still has a local veto. A new guest request must be cancelled by the receiver. Remove the device on the web, verify removal of its protected credential and confirm that another restart requires fresh sign-in and keeps the local pause. Exit and uninstall.
+1. Disable and enable Open Links through the tray. Check both changes from the owner's authenticated session. A message-only link hides reactions. A permitted message opens automatically. Revoking the link closes the window and ends the visit.
+2. The owner withdraws message access on a two-permission link while the message is visible. The window must close. A stale message submission must fail. The same guest can still offer a reaction and the receiver can dismiss it.
+3. Interrupt and restore the connection during another message. Check for replay and stop the next message with the tray menu. Verify cancellations, invalidated visits, paused state and dashboard restoration. Enable remembered access after testing opt-out. Check that the installer startup opt-out is unchanged and that tray Exit removes the icon.
+4. Resume the account from the web. Reinstall over the protected profile and check that local Stop and the startup opt-out survived. Simulate sign-in startup, then restore the dashboard. Verify the same device connects with its veto intact. Remove it on the web and verify the protected credential disappears. Another restart requires fresh sign-in and keeps the local pause.
 
-This arrangement belongs to CI. Ordinary Windows users need only the installed receiver and a reachable service. The [manual matrix](TESTING.md#windows-10-and-11-acceptance) still applies to Windows client editions. The automation uses the invitation's Stop button and a second launch. It cannot certify the tray menu, physical double-click or how Explorer displays the icon.
+This arrangement belongs to CI. Ordinary Windows users need only the installed receiver and a reachable service. The [manual matrix](TESTING.md#windows-10-and-11-acceptance) still applies to Windows client editions. Automation cannot certify physical double-click, actual Windows sign-in, client taskbar placement or changes between physical monitors.
 
 ## Use, stop and removal
 
-1. **Playground** runs without a server. For remote use register in the browser, then enter the same handle and password in the app. A new named desktop begins with no shared access. Choose permitted types on the desktop, then create an expiring grant or Open Link in the web app.
-2. **X** and **Minimize** hide the window in the notification area by default. Windows may place its icon in the overflow area. If the taskbar or this receiver's registration cannot be confirmed, the receiver stays visible and closing exits. A hidden receiver reopens at the next four-second check if the icon is missing. It attempts to restore the icon and keeps the window open. Double-click the icon to restore a hidden dashboard. Change close behavior in Settings. Start minimized and start at sign-in are separate opt-ins. Enable remembered credentials explicitly for an automatic connection after restart.
+1. **Playground** runs without a server. Register or sign in from the desktop or browser. A new computer starts with no permitted types. After sign-in, choose permitted types in **Permissions**, then explicitly grant access in **People** or **Links**. Authorized interactions start automatically.
+2. **X** and **Minimize** hide the window in the notification area by default. Windows may place its icon in the overflow area. If the taskbar or this receiver's registration cannot be confirmed, the receiver stays visible and closing exits. A hidden receiver reopens at the next four-second check if the icon is missing. It attempts to restore the icon and keeps the window open. Double-click the icon to restore a hidden dashboard. Change close behavior in Settings. You can turn off launch at Windows sign-in and remembered credentials separately.
 3. **Emergency stop** works in the app, the interaction window and the tray. A local-only notice means the service has yet to confirm the change. Check the browser Safety Center on a connected device before exiting, particularly during an outage. **Exit application** terminates the receiver. Closing to tray keeps receiving enabled.
-4. To remove the app, disconnect the device or revoke it in web Settings. Turn off start at sign-in, choose Exit and uninstall in Windows Installed apps. The installer removes its own startup entry and the app's local preference files. For a portable copy, delete the extracted folder and remove the preference files in `%LOCALAPPDATA%\InteractionPlatform` if desired. Portable and installed copies share this Windows user's profile. Local removal does not delete the service account.
+4. To remove the app, disconnect the device or revoke it in web Settings. Choose Exit and uninstall in Windows Installed apps. The installer removes its own startup entry and the app's local preference files. For a portable copy, delete the extracted folder and remove the preference files in `%LOCALAPPDATA%\InteractionPlatform` if desired. Portable and installed copies share this Windows user's profile. Local removal does not delete the service account.
 5. Check the [Windows acceptance checklist](TESTING.md#windows-10-and-11-acceptance) on both Windows versions. Desktop visibility, actual notification settings, audio devices and unexpected network loss require interactive verification.
 
 ### When the receiver needs a restart
 
-**Restart required** means this session has reached the limit of remembered invitations. New requests are blocked and any active ones have closed. The tray and dashboard still support local Stop. Check the Safety Center for service confirmation of any pending change. Choose **Exit application**, then open the receiver again. Closing the window with **X** normally keeps the same session in the tray. If you did not opt into remembering this computer, reconnect manually and review old enrollment permissions in web Settings.
+**Restart required** means this session has reached the limit of remembered invitations. New requests are blocked and any active ones have closed. The tray and dashboard still support local Stop. Check the Safety Center for service confirmation of any pending change. Choose **Exit application**, then open the receiver again. Closing the window with **X** normally keeps the same session in the tray. If you turned off Remember on this PC, reconnect manually and review old enrollment permissions in web Settings.
 
 ### When a setting cannot be saved
 
