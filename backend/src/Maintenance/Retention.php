@@ -30,7 +30,7 @@ final readonly class Retention
             'interactions' => ['NOT ('.Lifecycle::ACTIVE.') AND updated_at <= ?', $history],
             'flow_runs' => ["status <> 'running' AND updated_at <= ?", $history],
             'guests' => ['LEAST(COALESCE(revoked_at, expires_at), expires_at) <= ?', $history],
-            'open_links' => ['LEAST(COALESCE(revoked_at, expires_at), expires_at) <= ?', $history],
+            'open_links' => ['COALESCE(revoked_at, used_at, expires_at) <= ?', $history],
             'devices' => ['expires_at <= ?', $history],
             'audit' => ['occurred_at <= ?', $now - self::AUDIT_DAYS * 86400],
         ];

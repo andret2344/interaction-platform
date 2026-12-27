@@ -37,7 +37,7 @@ final readonly class Auth
         $query = match ($kind) {
             'member' => "SELECT id, user_id owner_id, expires_at FROM sessions WHERE $key = ?",
             'device' => "SELECT id, owner_id, expires_at FROM devices WHERE $key = ?",
-            'guest' => "SELECT g.id, l.owner_id, g.link_id, LEAST(g.expires_at,l.expires_at) expires_at,
+            'guest' => "SELECT g.id, l.owner_id, g.link_id, LEAST(g.expires_at,COALESCE(l.expires_at,g.expires_at)) expires_at,
                         g.revoked_at, l.revoked_at link_revoked, l.enabled, u.paused, u.links_suspended
                         FROM guests g JOIN open_links l ON g.link_id = l.id JOIN users u ON l.owner_id = u.id
                         WHERE g.$key = ?",

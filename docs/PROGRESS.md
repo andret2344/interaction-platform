@@ -844,3 +844,11 @@ Previous checkpoint `aa0b7e9`.
 * Added fragment-first invitation capture, a bilingual join page, sign-up and sign-in return paths, dismiss, one-time copy and system sharing, invitation management and shared-group controls. The permission editor lists actual participants and selected device, with no blanket access for future joiners. Shared grants appear as individual targets while private lists retain atomic fan-out.
 * Production web build including typecheck passed. The two-browser Chromium test created a Friend Link, registered from its landing page, confirmed no implicit acceptance or permission, checked the exhausted state, joined a shared group, selected a device and revoked access, then exercised the original friend, private list and blocking path. It passed, including mobile accessibility and credential-leak assertions. A full real Linux X11 tray test also passed against the new login after restarting the gateway with the current service.
 * The hosted Windows package run on 5cd1040 stopped on the aggregate transport timeout. Rerun the revised harness. Next support indefinite and count-limited Open Links and migrate consent.
+
+## 98 · Permanent and count-limited Open Links
+
+Previous checkpoint `9aa3849`.
+
+* Preserved permanent access as a nullable expiry and introduced a cumulative usage counter. Only admitted submissions consume a use under the owner lock. Even the final interaction remains observable and cancellable. The guest visit, live credentials and every interaction remain time-limited. Browser sharing supports no expiry, optional total uses and the existing PIN and traffic limits.
+* Reapplied migration 012 on the test database. Corrected a numeric conversion in the owner listing and a test device missing the intended type. Passed 81 PHP tests with 8,908 assertions, PHPStan, the production web build, 54 Vitest tests and real Chromium mobile guest access, PIN, invalid payload and revocation. Both workflows passed on 9aa3849, including the hosted Windows package smoke test.
+* Next switch the consent contract to automatic delivery and replace manual invitation assertions while preserving replay and race coverage.

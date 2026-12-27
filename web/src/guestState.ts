@@ -32,13 +32,14 @@ function summary(value: unknown): value is RequestSummary {
 }
 
 // Both HTTP and v1 socket reads feed the same UI. A visit can shrink in scope,
-// but cannot switch identity, gain access or unspend a one-use link.
+// but cannot switch identity, gain access or restore an exhausted link.
 export function validGuestState(v: unknown, previous?: GuestPanel): v is GuestPanel {
-  if (!fields(v, ['sessionId', 'permissions', 'online', 'expiresAt', 'singleUse', 'used', 'maxRequests',
+  if (!fields(v, ['sessionId', 'permissions', 'online', 'expiresAt', 'singleUse', 'used', 'remainingUses', 'maxRequests',
     'maxConcurrent', 'requests', 'role']) || ('role' in v && v.role !== 'guest') ||
       !id(v.sessionId) || !integer(v.expiresAt, 1) || !integer(v.maxRequests, 1, 20) || !integer(v.maxConcurrent, 1, 3) ||
       typeof v.online !== 'boolean' || typeof v.singleUse !== 'boolean' || typeof v.used !== 'boolean' ||
-      (v.singleUse ? v.maxRequests !== 1 || v.maxConcurrent !== 1 : v.used)) return false
+      (v.remainingUses !== null && !integer(v.remainingUses, 0, 1000)) || v.used !== (v.remainingUses === 0) ||
+      (v.singleUse && (v.maxRequests !== 1 || v.maxConcurrent !== 1 || v.remainingUses !== (v.used ? 0 : 1)))) return false
   const { permissions, requests } = v
   if (!Array.isArray(permissions) || permissions.length > kinds.length || !permissions.every(kind) ||
       new Set(permissions).size !== permissions.length || !validScope(permissions) ||
@@ -47,6 +48,7 @@ export function validGuestState(v: unknown, previous?: GuestPanel): v is GuestPa
   if (previous && (previous.sessionId !== v.sessionId || previous.singleUse !== v.singleUse ||
       previous.maxConcurrent !== v.maxConcurrent || previous.maxRequests !== v.maxRequests ||
       Number(v.expiresAt) > previous.expiresAt || (previous.used && !v.used) ||
+      (previous.remainingUses !== null && (v.remainingUses === null || Number(v.remainingUses) > previous.remainingUses)) ||
       permissions.some(k => !previous.permissions.includes(k)))) return false
   const active = requests.filter(isLive)
   return active.length <= Number(v.maxConcurrent) && active.every(r =>

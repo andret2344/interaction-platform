@@ -136,15 +136,15 @@ const guests = int(1, 30), requests = int(1, 20), parallel = int(1, 3)
 const link = component('OpenLink', record({
   id, label, deviceId: id, permissions: scope, singleUse: flag, pinProtected: flag,
   state: either('active', 'disabled', 'expired', 'used', 'revoked'),
-  createdAt: time, expiresAt: time, maxGuests: guests, maxRequests: requests, maxConcurrent: parallel,
+  createdAt: time, expiresAt: nullable(time), maxGuests: guests, maxRequests: requests, maxConcurrent: parallel, maxUses, uses: int(),
   activeGuests: int(0, 30),
 }))
 component('NewOpenLink', {
   description: 'One use by default. In single-use mode all three limits are one. maxRequests counts requests per minute.',
   ...record({
-    deviceId: id, label, permissions: scope, expiresIn, pin, singleUse: { ...flag, default: true },
+    deviceId: id, label, permissions: scope, expiresIn: linkExpiry, maxUses, pin, singleUse: flag,
     maxGuests: { ...guests, default: 5 }, maxRequests: { ...requests, default: 5 }, maxConcurrent: { ...parallel, default: 1 },
-  }, ['pin', 'singleUse', 'maxGuests', 'maxRequests', 'maxConcurrent']),
+  }, ['pin', 'singleUse', 'maxGuests', 'maxRequests', 'maxConcurrent', 'maxUses', 'expiresIn']),
 })
 component('OpenLinkIssued', record({
   link, url: { type: 'string', format: 'uri', description: 'This is the only copy of the complete URL. Keep its fragment private.' },
@@ -189,7 +189,7 @@ component('Decision', one(
   record({ generation: id, action: { const: 'complete' }, result: inputResult }),
 ))
 component('GuestPanel', record({
-  sessionId: id, permissions: policy, online: flag, expiresAt: time, singleUse: flag, used: flag,
+  sessionId: id, permissions: policy, online: flag, expiresAt: time, singleUse: flag, used: flag, remainingUses: nullable(int(0, 1000)),
   maxRequests: requests, maxConcurrent: parallel, requests: list(summary, 15),
 }))
 const activityEntry = component('ActivityEntry', record({

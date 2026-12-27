@@ -247,7 +247,7 @@ final readonly class Accounts
         foreach (['permissions', 'group_grants', 'open_links'] as $table) {
             $links = $table === 'open_links';
             $rows = $this->db->all(
-                "SELECT id, permissions FROM $table WHERE owner_id = ? AND expires_at > ?
+                "SELECT id, permissions FROM $table WHERE owner_id = ? AND (expires_at IS NULL OR expires_at > ?)
                   AND (? IS NULL OR device_id = ?)".($links ? ' AND revoked_at IS NULL' : ''),
                 [$owner, $now, $deviceId, $deviceId]
             );

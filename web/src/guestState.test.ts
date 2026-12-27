@@ -7,7 +7,7 @@ const request: RequestSummary = {
   reason: null, result: null, createdAt: 10, updatedAt: 10, deadline: 40,
 }
 const visit: GuestPanel = {
-  sessionId: '2'.repeat(32), online: true, expiresAt: 300, singleUse: false, used: false,
+  sessionId: '2'.repeat(32), online: true, expiresAt: 300, singleUse: false, used: false, remainingUses: null,
   permissions: ['message', 'reaction', 'random'], maxRequests: 6, maxConcurrent: 2, requests: [request],
 }
 
@@ -27,9 +27,18 @@ describe('guest HTTP and WebSocket snapshots', () => {
       { maxRequests: 7 }, { maxConcurrent: 3 }, { permissions: ['wrong'] }, { permissions: ['message', 'random'] },
       { permissions: ['message', 'message'] }, { online: 'false' }, { used: true }, { owner: 'unexpected' },
     ]) expect(validGuestState({ ...visit, ...change }, visit)).toBe(false)
-    const single = { ...visit, singleUse: true, maxRequests: 1, maxConcurrent: 1, used: true }
+    const single = { ...visit, singleUse: true, maxRequests: 1, maxConcurrent: 1, used: true, remainingUses: 0 }
     expect(validGuestState(single)).toBe(true)
     expect(validGuestState({ ...single, used: false }, single)).toBe(false)
+  })
+
+  it('does not refill a limited link on reconnection', () => {
+    const limited = { ...visit, remainingUses: 2 }
+    expect(validGuestState({ ...limited, remainingUses: 1 }, limited)).toBe(true)
+    expect(validGuestState({ ...limited, remainingUses: 0, used: true }, limited)).toBe(true)
+    for (const remainingUses of [3, null, 0, 1.2, -1, '1']) {
+      expect(validGuestState({ ...limited, remainingUses }, limited)).toBe(false)
+    }
   })
 
   it('checks status, bounds and results before exposing a summary', () => {

@@ -63,7 +63,10 @@ export async function createLink(page: Page, pin = '', single = false, permissio
   await dialog.getByLabel('Link label').fill('Coffee break')
   await expect(dialog.getByRole('button', { name: 'Create link' })).toBeDisabled()
   for (const name of permissions) await dialog.locator('label.scope').filter({ hasText: name }).click()
-  if (!single) await dialog.getByLabel(/Single use/).uncheck()
+  if (!single) {
+    await dialog.getByLabel('Total uses').fill('')
+    await dialog.getByLabel('Expires after').selectOption({ label: 'Never' })
+  }
   if (pin) await dialog.getByLabel('PIN (optional)').fill(pin)
   await dialog.getByRole('button', { name: 'Create link' }).click()
   const value = await dialog.getByLabel('Guest URL').inputValue()

@@ -57,7 +57,7 @@ Wrong current passwords return 403. Reusing the current password or submitting a
   "label": "Coffee break",
   "permissions": ["message"],
   "expiresIn": 3600,
-  "singleUse": true
+  "maxUses": 1
 }
 ```
 
@@ -78,7 +78,7 @@ Wrong current passwords return 403. Reusing the current password or submitting a
 8. The desktop validates authority, configuration, local policy and deadlines. It presents an invitation. Only after an explicit local decision may it submit `accept` then `start` to `POST /requests/{id}/decision`. Both commands require the exact current `generation`. The device waits for the server to confirm execution. On completion include the permitted `result` object. A local `decline` rejects a pending request and `cancel` dismisses an active one.
 9. `POST /requests/{id}/cancel` accepts `{}` from an authorized sender, recipient, scoped guest or device. `DELETE /guest/session` ends the caller's visit. The owner can inspect `GET /links/{id}/visits`, end one visit with `DELETE /guest-sessions/{id}`, disable the link with `PATCH /links/{id}` and `{"enabled":false}` or revoke it permanently with `DELETE /links/{id}`. All terminated visits require fresh authorization. To enable one link again send `{"enabled":true,"safetyRevision":4}` with the actual revision shown by `GET /links`.
 
-Links last 60 seconds to 30 days, capped by device validity. A visit ends no later than 30 minutes after exchange. Reusable links allow 1–30 visitors, 1–20 requests per minute and 1–3 concurrent requests. For one use all limits equal one. Owners may have up to 50 current links. A guest sees at most 15 of their own requests. The server permits three outstanding invitations per recipient across all sources.
+Set `expiresIn` to 60–31,536,000 seconds or omit it (or use null) for no scheduled expiration. The target must still have a current enrollment and live connection. Removing the device removes its capabilities. Set `maxUses` to 1–1,000 or null for unlimited uses. A use is one admitted interaction across all visitors. Concurrent requests serialize against this limit. Cancellation cannot refund a use. A visit can see `remainingUses`, including zero while the last interaction is still running. The owner sees `uses` and `maxUses`. If both usage fields are absent, one use is the default. The older `singleUse` boolean must agree with any explicit cap. A visit ends no later than 30 minutes after exchange. Reusable links allow 1–30 visitors, 1–20 requests per minute and 1–3 concurrent requests. For one use all limits equal one. Owners may have up to 50 current links. A guest sees at most 15 of their own requests. The server permits three outstanding invitations per recipient across all sources.
 
 ### Owner access history
 

@@ -94,7 +94,9 @@ export interface OpenLink {
   pinProtected: boolean
   state: 'active' | 'revoked' | 'disabled' | 'used' | 'expired'
   createdAt: number
-  expiresAt: number
+  expiresAt: number | null
+  maxUses: number | null
+  uses: number
   maxGuests: number
   maxRequests: number
   maxConcurrent: number
@@ -136,6 +138,7 @@ export interface GuestPanel {
   expiresAt: number
   singleUse: boolean
   used: boolean
+  remainingUses: number | null
   maxRequests: number
   maxConcurrent: number
   requests: RequestSummary[]

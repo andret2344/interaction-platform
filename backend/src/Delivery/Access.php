@@ -27,9 +27,10 @@ final readonly class Access
                    d.expires_at device_expires, u.paused, u.links_suspended, u.rewards_enabled, u.locale';
         if ($guestId !== null) {
             $row = $this->db->one(
-                "SELECT $device, l.permissions, LEAST(g.expires_at, l.expires_at) expires_at,
-                  l.enabled, l.used_at, l.single_use, l.max_requests, l.max_concurrent
+                "SELECT $device, l.permissions, LEAST(g.expires_at, COALESCE(l.expires_at, g.expires_at)) expires_at,
+                  l.enabled, l.used_at, l.single_use, l.max_requests, l.max_concurrent, q.max_uses, q.uses_count
                  FROM open_links l JOIN guests g ON g.link_id = l.id
+                 JOIN open_link_usage q ON q.link_id = l.id
                  JOIN devices d ON d.id = l.device_id AND d.owner_id = l.owner_id
                  JOIN users u ON d.owner_id = u.id
                  WHERE l.id = ? AND g.id = ? AND l.revoked_at IS NULL AND g.revoked_at IS NULL",
@@ -112,7 +113,7 @@ final readonly class Access
         if (!$device['links_suspended']) {
             $rules = array_merge($rules, $this->db->all(
                 "SELECT id, permissions, expires_at, 'link' source, label sender FROM open_links
-                 WHERE device_id = ? AND owner_id = ? AND expires_at > ? AND enabled = 1 AND revoked_at IS NULL
+                 WHERE device_id = ? AND owner_id = ? AND (expires_at IS NULL OR expires_at > ?) AND enabled = 1 AND revoked_at IS NULL
                  AND (used_at IS NULL OR EXISTS (SELECT 1 FROM interactions WHERE link_id = open_links.id AND ".Lifecycle::ACTIVE.'))',
                 [$device['id'], $device['owner_id'], $now]
             ));
@@ -120,7 +121,7 @@ final readonly class Access
         return array_map(fn (array $row) => [
             'id' => $row['id'], 'source' => $row['source'], 'sender' => $row['sender'],
             'allowFlows' => (bool) ($row['allow_flows'] ?? false),
-            'expiresAt' => min($row['expires_at'], $device['expires_at']),
+            'expiresAt' => min($row['expires_at'] ?? PHP_INT_MAX, $device['expires_at']),
             'permissions' => $this->catalog->effective(
                 Json::decode($device['permissions']), Json::decode($row['permissions']), (bool) $device['rewards_enabled']
             ),
@@ -134,6 +135,7 @@ final readonly class Access
             'sessionId' => $actor->id, 'permissions' => $scope['allowed'], 'online' => $scope['online'],
             'expiresAt' => $scope['expires_at'], 'singleUse' => (bool) $scope['single_use'],
             'used' => $scope['used_at'] !== null, 'maxRequests' => $scope['max_requests'],
+            'remainingUses' => $scope['max_uses'] === null ? null : max(0, $scope['max_uses'] - $scope['uses_count']),
             'maxConcurrent' => $scope['max_concurrent'],
         ];
     }

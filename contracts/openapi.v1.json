@@ -5470,7 +5470,14 @@
             "$ref": "#/components/schemas/Timestamp"
           },
           "expiresAt": {
-            "$ref": "#/components/schemas/Timestamp"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "maxGuests": {
             "type": "integer",
@@ -5486,6 +5493,22 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 3
+          },
+          "maxUses": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "uses": {
+            "type": "integer",
+            "minimum": 0
           },
           "activeGuests": {
             "type": "integer",
@@ -5506,6 +5529,8 @@
           "maxGuests",
           "maxRequests",
           "maxConcurrent",
+          "maxUses",
+          "uses",
           "activeGuests"
         ]
       },
@@ -5524,10 +5549,28 @@
             "$ref": "#/components/schemas/GrantedScope"
           },
           "expiresIn": {
-            "type": "integer",
-            "minimum": 60,
-            "maximum": 2592000,
-            "description": "In seconds. The credential of the target device may expire earlier."
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 60,
+                "maximum": 31536000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxUses": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "pin": {
             "type": "string",
@@ -5536,8 +5579,7 @@
             "writeOnly": true
           },
           "singleUse": {
-            "type": "boolean",
-            "default": true
+            "type": "boolean"
           },
           "maxGuests": {
             "type": "integer",
@@ -5561,8 +5603,7 @@
         "required": [
           "deviceId",
           "label",
-          "permissions",
-          "expiresIn"
+          "permissions"
         ]
       },
       "OpenLinkIssued": {
@@ -6642,6 +6683,18 @@
           "used": {
             "type": "boolean"
           },
+          "remainingUses": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "maxRequests": {
             "type": "integer",
             "minimum": 1,
@@ -6668,6 +6721,7 @@
           "expiresAt",
           "singleUse",
           "used",
+          "remainingUses",
           "maxRequests",
           "maxConcurrent",
           "requests"

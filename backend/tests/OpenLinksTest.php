@@ -465,6 +465,59 @@ final class OpenLinksTest extends ApiCase
         self::assertSame($expected, $this->send('GET', '/activity', [], $owner['token'])['interactions'][0]['result']);
     }
 
+    public function testPermanentLinkCountsAcrossGuestsButEachVisitAndInteractionIsBounded(): void
+    {
+        $owner = $this->member();
+        $device = $this->enroll($owner);
+        [$id, $token] = $this->link($owner, $device, ['expiresIn' => null, 'maxUses' => 2]);
+        $first = $this->join($token);
+        $second = $this->join($token);
+        $this->send('POST', '/requests', $this->message(), $first, 409);
+        $panel = $this->send('GET', '/guest/session', [], $first);
+        self::assertSame(2, $panel['remainingUses']);
+        self::assertLessThanOrEqual(time() + 1800, $panel['expiresAt']);
+        $generation = $this->online($device);
+        $request = $this->send('POST', '/requests', $this->message(), $first, 201);
+        self::assertLessThanOrEqual(time() + 30, $request['deadline']);
+        $this->send('POST', '/requests', $this->message(), $second, 409);
+        $this->send('POST', '/requests/'.$request['id'].'/cancel', [], $first);
+        self::assertSame(1, $this->send('GET', '/guest/session', [], $second)['remainingUses']);
+        $last = $this->send('POST', '/requests', $this->message(), $second, 201)['id'];
+        $this->command($last, $device, $generation, 'accept');
+        $this->command($last, $device, $generation, 'start');
+        self::assertSame(0, $this->send('GET', '/guest/session', [], $first)['remainingUses']);
+        self::assertSame('link_used', $this->send('POST', '/requests', $this->message(), $first, 410)['error']);
+        $this->send('POST', '/guest/access', compact('token'), status: 410);
+        $link = $this->send('GET', '/links?view=current', [], $owner['token'])['links'][0];
+        self::assertNull($link['expiresAt']);
+        self::assertSame([2, 2, 'used'], [$link['uses'], $link['maxUses'], $link['state']]);
+        $this->send('DELETE', "/links/$id", [], $owner['token']);
+        self::assertSame('cancelled', $this->s->db->value('SELECT status FROM interactions WHERE id = ?', [$last]));
+        $this->send('GET', '/guest/session', [], $second, 410);
+    }
+
+    public function testUnlimitedOpenLinkSupportsNarrowingAndRejectsConflictingLimits(): void
+    {
+        $owner = $this->member();
+        $device = $this->enroll($owner, ['message', 'reaction']);
+        $data = ['deviceId' => $device['id'], 'permissions' => ['reaction', 'message'], 'label' => 'Open'];
+        foreach ([['maxUses' => 0], ['maxUses' => 1001], ['maxUses' => 2, 'singleUse' => true],
+            ['maxUses' => null, 'singleUse' => true], ['expiresIn' => 0], ['expiresIn' => 31536001]] as $bad) {
+            $this->send('POST', '/links', $data + $bad, $owner['token'], 422);
+        }
+        $created = $this->send('POST', '/links', $data + ['maxUses' => null], $owner['token'], 201);
+        self::assertNull($created['link']['expiresAt']);
+        self::assertNull($created['link']['maxUses']);
+        $guest = $this->join(parse_url($created['url'], PHP_URL_FRAGMENT));
+        $path = '/links/'.$created['link']['id'];
+        $this->send('PATCH', $path, ['removePermissions' => ['reaction']], $owner['token']);
+        $panel = $this->send('GET', '/guest/session', [], $guest);
+        self::assertNull($panel['remainingUses']);
+        self::assertSame(['message'], $panel['permissions']);
+        $this->send('PATCH', $path, ['enabled' => false], $owner['token']);
+        $this->send('GET', '/guest/session', [], $guest, 410);
+    }
+
     public function testSingleUseIsConsumedOnlyAfterValidRequestAndNeverReplayed(): void
     {
         $owner = $this->member();

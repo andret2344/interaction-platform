@@ -14,7 +14,7 @@ import DeviceGuide from '../components/DeviceGuide.vue'
 import GuestHistory from '../components/GuestHistory.vue'
 import HistoryPaging from '../components/HistoryPaging.vue'
 import LinkPermissions from '../components/LinkPermissions.vue'
-import ExpiryField from '../components/ExpiryField.vue'
+import LinkLifetime from '../components/LinkLifetime.vue'
 import LoadState from '../components/LoadState.vue'
 
 const now = useClock(5)
@@ -29,14 +29,14 @@ const target = ref<OpenLink>()
 const url = ref('')
 const fresh = () => ({
   label: '', deviceId: devices.value.find(d => d.online)?.id ?? devices.value[0]?.id ?? '',
-  permissions: [] as Kind[], expiresIn: 3600, singleUse: true, pin: '',
+  permissions: [] as Kind[], expiresIn: 3600 as number | null, maxUses: 1 as number | null, pin: '',
   maxRequests: 5, maxGuests: 3, maxConcurrent: 1,
 })
 const form = ref(fresh())
 const allowed = computed(() => selectable(device(form.value.deviceId)?.permissions ?? [], !!member.value?.rewardsEnabled))
 watch(() => form.value.deviceId, () => { form.value.permissions = [] })
 watch(allowed, kinds => { form.value.permissions = form.value.permissions.filter(k => kinds.includes(k)) })
-const current = (link: OpenLink) => link.expiresAt > now.value && !['revoked', 'expired'].includes(link.state) && (link.state !== 'used' || link.activeGuests)
+const current = (link: OpenLink) => (link.expiresAt === null || link.expiresAt > now.value) && !['revoked', 'expired'].includes(link.state) && (link.state !== 'used' || link.activeGuests)
 const links = computed(() => data.value?.links.filter(link => filter.value === 'all' || current(link)) ?? [])
 const editing = computed(() => dialog.value === 'permissions'
   ? data.value?.links.find(link => link.id === target.value?.id && current(link) && link.state !== 'used') : undefined)
@@ -49,7 +49,7 @@ watch(editing, (next, was) => {
 const state = (link: OpenLink) => ({
   active: t('Active', 'Aktywny'), used: t('Used', 'Użyty'), expired: t('Expired', 'Wygasł'),
   disabled: t('Disabled', 'Wyłączony'), revoked: t('Revoked', 'Cofnięto'),
-})[link.expiresAt <= now.value && link.state !== 'revoked' ? 'expired' : link.state]
+})[link.expiresAt !== null && link.expiresAt <= now.value && link.state !== 'revoked' ? 'expired' : link.state]
 function open() {
   form.value = fresh()
   error.value = ''
@@ -67,6 +67,9 @@ function create() {
   void run(async () => {
     const { pin, ...fields } = form.value
     const result = await api<{ url: string }>('/links', 'POST', { ...fields, ...(pin ? { pin } : {}) })
+    const prefix = location.origin + '/guest#'
+    if (typeof result.url !== 'string' || !result.url.startsWith(prefix) ||
+      !/^l_[A-Za-z0-9_-]{43}$/.test(result.url.slice(prefix.length))) throw new ApiError('invalid_link')
     url.value = result.url
     form.value = fresh()
     dialog.value = 'copy'
@@ -140,7 +143,7 @@ function viewVisits(link: OpenLink) {
         </header>
         <div class="meta-line">
           <span><Monitor />{{ device(link.deviceId)?.label }} · {{ device(link.deviceId)?.online ? t('Online', 'Online') : t('Offline', 'Offline') }}</span>
-          <span><Clock />{{ date(link.expiresAt) }}</span>
+          <span><Clock />{{ link.expiresAt === null ? t('No expiry', 'Bezterminowy') : date(link.expiresAt) }}</span>
           <span v-if="link.pinProtected"><KeyRound />PIN</span>
         </div>
         <div class="link-scope">
@@ -149,7 +152,7 @@ function viewVisits(link: OpenLink) {
             class="text-button compact" :disabled="busy" :aria-describedby="'link-' + link.id"
             @click="target = link; dialog = 'permissions'">{{ t('Limit access', 'Ogranicz dostęp') }}</button>
         </div>
-        <p class="small">{{ link.singleUse ? t('Single use', 'Jednorazowy') : count(link.maxRequests, 'request') + ' / min · ' + link.maxConcurrent + ' ' + t('at once', 'jednocześnie') }}</p>
+        <p class="small">{{ t('Uses', 'Użycia') }} {{ link.uses }} / {{ link.maxUses ?? '∞' }} · {{ link.singleUse ? t('Single use', 'Jednorazowy') : count(link.maxRequests, 'request') + ' / min · ' + link.maxConcurrent + ' ' + t('at once', 'jednocześnie') }}</p>
         <footer class="split">
           <button class="text-button" :disabled="busy" :aria-describedby="'link-' + link.id"
             :title="t('Guest history', 'Historia gości')" @click="viewVisits(link)">
@@ -179,14 +182,14 @@ function viewVisits(link: OpenLink) {
           </label>
         </div>
         <PermissionPicker v-model="form.permissions" :available="allowed" />
+        <LinkLifetime v-model:expires="form.expiresIn" v-model:uses="form.maxUses" />
         <div class="field-row">
-          <ExpiryField v-model="form.expiresIn" />
           <label class="field">{{ t('PIN (optional)', 'PIN (opcjonalnie)') }}
             <input v-model="form.pin" type="password" inputmode="numeric" pattern="[0-9]{4,10}" minlength="4" maxlength="10" autocomplete="new-password" :placeholder="t('4–10 digits', '4–10 cyfr')" />
           </label>
         </div>
-        <label class="checkbox"><input v-model="form.singleUse" type="checkbox" />{{ t('Single use · one guest, one request', 'Jednorazowy · jeden gość i jedna prośba') }}</label>
-        <div v-if="!form.singleUse" class="field-row">
+        <small v-if="form.maxUses === 1">{{ t('One guest can send one interaction.', 'Jeden gość może wysłać jedną interakcję.') }}</small>
+        <div v-else class="field-row">
           <label class="field">{{ t('Guests at once', 'Liczba gości') }}<input v-model.number="form.maxGuests" required type="number" min="1" max="30" /></label>
           <label class="field">{{ t('Requests per minute', 'Prośby na minutę') }}<input v-model.number="form.maxRequests" required type="number" min="1" max="20" /></label>
           <label class="field">{{ t('Requests at once', 'Jednoczesne prośby') }}<input v-model.number="form.maxConcurrent" required type="number" min="1" max="3" /></label>
@@ -202,7 +205,7 @@ function viewVisits(link: OpenLink) {
     <Modal v-if="dialog === 'copy'" :title="t('Your link is ready', 'Twój link jest gotowy')" @close="close">
       <div class="form-stack">
         <p>{{ t('Copy it now. For privacy, this URL is shown only once. Send the PIN separately if you set one.', 'Skopiuj teraz. Ze względów prywatności ten adres pojawi się tylko raz. Jeśli masz PIN, przekaż go osobno.') }}</p>
-        <CopyValue :value="url" :label="t('Guest URL', 'Adres dla gościa')" />
+        <CopyValue share :value="url" :label="t('Guest URL', 'Adres dla gościa')" />
         <button class="primary" :disabled="busy" @click="close">{{ t('Done', 'Gotowe') }}</button>
       </div>
     </Modal>

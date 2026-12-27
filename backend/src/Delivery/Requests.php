@@ -61,9 +61,14 @@ final readonly class Requests
         $resolved = $this->catalog->resolve($message, $scope['allowed'], $scope['locale']);
         $this->life->expireFor($owner, $now);
         $this->checkLimits($scope, $guestId, $grantId, $senderId, $now);
-        if ($guestId && $scope['single_use']) {
-            $updated = $this->db->execute('UPDATE open_links SET used_at = ? WHERE id = ? AND used_at IS NULL', [$now, $grantId]);
+        if ($guestId) {
+            // Count admitted interactions, never previews, failed submissions or socket reconnections.
+            $updated = $this->db->execute('UPDATE open_link_usage SET uses_count = uses_count + 1
+                WHERE link_id = ? AND (max_uses IS NULL OR uses_count < max_uses)', [$grantId]);
             Fault::require($updated === 1, 'link_used', 410);
+            if ($scope['max_uses'] !== null && $scope['uses_count'] + 1 >= $scope['max_uses']) {
+                $this->db->execute('UPDATE open_links SET used_at = ? WHERE id = ?', [$now, $grantId]);
+            }
         }
         $id = Secrets::id();
         $kind = $resolved['kind'];

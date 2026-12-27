@@ -12,9 +12,9 @@ final readonly class OpenLinks
     // Member reads require neither credential digests nor PIN hashes.
     private const MEMBER_LINK = 'SELECT l.id, l.device_id, l.label, l.permissions, l.single_use,
         l.pin_hash IS NOT NULL pin_protected, l.enabled, l.used_at, l.revoked_at, l.created_at, l.expires_at,
-        l.max_requests, l.max_concurrent, l.max_guests,
+        l.max_requests, l.max_concurrent, l.max_guests, q.max_uses, q.uses_count,
         (SELECT COUNT(*) FROM guests g WHERE g.link_id = l.id AND g.revoked_at IS NULL AND g.expires_at > ?) active_guests
-        FROM open_links l WHERE l.owner_id = ?';
+        FROM open_links l LEFT JOIN open_link_usage q ON q.link_id = l.id WHERE l.owner_id = ?';
 
     public function __construct(
         private Database $db,
@@ -29,7 +29,7 @@ final readonly class OpenLinks
     {
         $state = match (true) {
             (bool) $row['revoked_at'] => 'revoked',
-            $row['expires_at'] <= time() => 'expired',
+            $row['expires_at'] !== null && $row['expires_at'] <= time() => 'expired',
             (bool) $row['used_at'] => 'used',
             !$row['enabled'] => 'disabled',
             default => 'active',
@@ -39,6 +39,7 @@ final readonly class OpenLinks
             'permissions' => Json::decode($row['permissions']), 'singleUse' => (bool) $row['single_use'],
             'pinProtected' => (bool) $row['pin_protected'], 'state' => $state,
             'createdAt' => $row['created_at'], 'expiresAt' => $row['expires_at'],
+            'maxUses' => $row['max_uses'], 'uses' => $row['uses_count'] ?? 0,
             'maxRequests' => $row['max_requests'], 'maxConcurrent' => $row['max_concurrent'],
             'maxGuests' => $row['max_guests'], 'activeGuests' => $row['active_guests'] ?? 0,
         ];
@@ -66,9 +67,9 @@ final readonly class OpenLinks
         // Current links include disabled links and used links with a remaining visit.
         [$suffix, $params] = match ($view) {
             'all' => [$before." ORDER BY created_at DESC, id DESC LIMIT $limit", $values],
-            'current' => [' AND l.revoked_at IS NULL AND l.expires_at > ?
+            'current' => [' AND l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > ?)
                 HAVING l.used_at IS NULL OR active_guests > 0 ORDER BY created_at DESC, id LIMIT 50', [$now]],
-            null => [' ORDER BY (l.revoked_at IS NULL AND l.expires_at > ? AND (l.used_at IS NULL OR active_guests > 0)) DESC,
+            null => [' ORDER BY (l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > ?) AND (l.used_at IS NULL OR active_guests > 0)) DESC,
                 created_at DESC, id LIMIT 200', [$now]],
         };
         $rows = $this->db->all(self::MEMBER_LINK.$suffix, [$now, $actor->owner, ...$params]);
@@ -118,28 +119,31 @@ final readonly class OpenLinks
     public function create(Principal $actor, Input $input): array
     {
         $this->limits->take('link-create', $actor->owner, 20, 600);
-        $input->only('label', 'deviceId', 'permissions', 'expiresIn', 'singleUse', 'pin', 'maxGuests', 'maxRequests', 'maxConcurrent');
+        $input->only('label', 'deviceId', 'permissions', 'expiresIn', 'singleUse', 'pin', 'maxGuests', 'maxRequests', 'maxConcurrent', 'maxUses');
         $label = $input->string('label', 1, 60);
         $deviceId = $input->id('deviceId');
         $permissions = $this->catalog->permissions($input);
-        $expires = time() + $input->integer('expiresIn', 60, 30 * 86400);
-        $single = $input->flag('singleUse', true);
+        $expires = LinkPolicy::expiry($input);
+        $cap = LinkPolicy::uses($input);
+        // Keep the conservative v1 default when no usage policy was supplied.
+        $single = $input->flag('singleUse', !array_key_exists('maxUses', $input->data) || $cap === 1);
+        Fault::require(!array_key_exists('maxUses', $input->data) || $single === ($cap === 1), field: 'maxUses');
+        if ($single) $cap = 1;
         $requests = $input->integer('maxRequests', 1, 20, 5);
         $concurrent = $input->integer('maxConcurrent', 1, 3, 1);
         $guests = $input->integer('maxGuests', 1, 30, 5);
         $pinHash = array_key_exists('pin', $input->data) ? Secrets::password($input->pattern('pin', '/^[0-9]{4,10}$/D')) : null;
-        return $this->db->transaction(function () use ($actor, $label, $deviceId, $permissions, $expires, $single, $requests, $concurrent, $guests, $pinHash) {
+        return $this->db->transaction(function () use ($actor, $label, $deviceId, $permissions, $expires, $single, $requests, $concurrent, $guests, $pinHash, $cap) {
             $this->db->lockUsers($actor->owner);
             $this->auth->current($actor);
             $device = $this->db->one(
                 'SELECT d.permissions, d.expires_at, u.rewards_enabled FROM devices d JOIN users u ON u.id = d.owner_id
                  WHERE d.id = ? AND d.owner_id = ? AND d.expires_at > ?', [$deviceId, $actor->owner, time()]
             ) ?? throw new Fault('not_found', 404);
-            $expires = min($expires, $device['expires_at']);
             $effective = $this->catalog->effective(Json::decode($device['permissions']), $permissions, (bool) $device['rewards_enabled']);
             Fault::require(!array_diff($permissions, $effective), 'permission_denied', 403);
             $count = $this->db->value(
-                'SELECT COUNT(*) FROM open_links l WHERE l.owner_id = ? AND l.expires_at > ? AND l.revoked_at IS NULL
+                'SELECT COUNT(*) FROM open_links l WHERE l.owner_id = ? AND (l.expires_at IS NULL OR l.expires_at > ?) AND l.revoked_at IS NULL
                  AND (l.used_at IS NULL OR EXISTS (SELECT 1 FROM guests g WHERE g.link_id = l.id AND g.revoked_at IS NULL AND g.expires_at > ?))',
                 [$actor->owner, time(), time()]
             );
@@ -152,6 +156,7 @@ final readonly class OpenLinks
                 [$id, $actor->owner, $deviceId, $label, Secrets::digest($token), $pinHash, Json::encode($permissions),
                  $single, $single ? 1 : $requests, $single ? 1 : $concurrent, $single ? 1 : $guests, time(), $expires]
             );
+            $this->db->execute('INSERT INTO open_link_usage (link_id, max_uses) VALUES (?,?)', [$id, $cap]);
             $this->db->audit($actor->owner, 'link_created', $id);
             return ['link' => $this->present($this->owned($actor, $id)), 'url' => $this->origin.'/guest#'.$token];
         });
@@ -169,7 +174,7 @@ final readonly class OpenLinks
                 $this->life->narrowLink($actor->owner, $id, []);
             } elseif (array_key_exists('removePermissions', $settings->data)) {
                 $removed = $this->catalog->kinds($settings->only('removePermissions'), 'removePermissions');
-                Fault::require($link['expires_at'] > time() && !$link['used_at'], 'link_expired', 410);
+                Fault::require(($link['expires_at'] === null || $link['expires_at'] > time()) && !$link['used_at'], 'link_expired', 410);
                 // Subtract from the current grant. A delayed editor cannot restore an earlier permission.
                 $scope = Json::decode($link['permissions']);
                 $remaining = $this->catalog->effective(array_diff($scope, $removed), $scope, true);
@@ -180,7 +185,7 @@ final readonly class OpenLinks
                 $enabled = $settings->flag('enabled');
                 $settings->only('enabled', ...($enabled ? ['safetyRevision'] : []));
                 $this->life->advanceSafety($actor->owner, $enabled ? $settings->integer('safetyRevision', 0, PHP_INT_MAX) : null);
-                Fault::require($link['expires_at'] > time() && !$link['used_at'], 'link_expired', 410);
+                Fault::require(($link['expires_at'] === null || $link['expires_at'] > time()) && !$link['used_at'], 'link_expired', 410);
                 $this->db->execute('UPDATE open_links SET enabled = ? WHERE id = ?', [$enabled, $id]);
                 $event = $enabled ? 'link_enabled' : 'link_disabled';
                 if (!$enabled) {
@@ -195,7 +200,7 @@ final readonly class OpenLinks
     private function checkAvailable(array $link): void
     {
         Fault::require(!$link['revoked_at'], 'link_revoked', 410);
-        Fault::require($link['expires_at'] > time(), 'link_expired', 410);
+        Fault::require($link['expires_at'] === null || $link['expires_at'] > time(), 'link_expired', 410);
         Fault::require(!$link['used_at'], 'link_used', 410);
         Fault::require($link['enabled'] && !$link['paused'] && !$link['links_suspended'], 'link_suspended', 403);
     }
@@ -249,7 +254,7 @@ final readonly class OpenLinks
             $this->checkVisitRate($link['id'], $now);
             $id = Secrets::id();
             $credential = Secrets::token('g');
-            $expires = min($now + 1800, $fresh['expires_at']);
+            $expires = min($now + 1800, $fresh['expires_at'] ?? PHP_INT_MAX);
             $this->db->execute('INSERT INTO guests (id, link_id, digest, created_at, expires_at) VALUES (?,?,?,?,?)',
                 [$id, $link['id'], Secrets::digest($credential), $now, $expires]);
             $this->db->audit($link['owner_id'], 'guest_joined', $link['id'], ['session' => $id]);

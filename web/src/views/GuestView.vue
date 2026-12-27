@@ -231,7 +231,8 @@ onBeforeUnmount(() => {
       {{ connected ? t('The receiving desktop is offline. Requests will be available when it reconnects.', 'Komputer odbiorcy jest offline. Wysyłanie będzie możliwe po ponownym połączeniu.') :
         t('Waiting for a secure connection. Sending is disabled.', 'Oczekiwanie na bezpieczne połączenie. Wysyłanie wyłączone.') }}
     </p>
-    <p v-if="panel.used" class="notice" role="status">{{ t('This single-use link has been used. You can still follow the request below.', 'Link został użyty. Poniżej możesz sprawdzić stan prośby.') }}</p>
+    <p v-if="panel.remainingUses !== null && !panel.singleUse" class="small">{{ t('Uses left', 'Pozostałe użycia') }} {{ panel.remainingUses }}</p>
+    <p v-if="panel.used" class="notice" role="status">{{ t('This link has been used. You can still follow the request below.', 'Link został użyty. Poniżej możesz sprawdzić stan prośby.') }}</p>
     <p v-else-if="active >= panel.maxConcurrent" class="notice" role="status">{{ t('Wait for a request to finish or cancel it below.', 'Poczekaj na zakończenie prośby lub anuluj ją poniżej.') }}</p>
     <p v-if="awaiting" class="notice" role="status">{{ t('Request sent. Waiting for the receiver.', 'Prośba wysłana. Poczekaj na odbiorcę.') }}</p>
     <RequestComposer v-if="!panel.used" :allowed="panel.permissions" :busy="sending" :error="error" :disabled="!canSend" @submit="send" />
