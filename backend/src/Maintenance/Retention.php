@@ -24,6 +24,8 @@ final readonly class Retention
             'sessions' => ['expires_at <= ?', $now],
             'account_codes' => ['expires_at <= ?', $now],
             'permissions' => ['expires_at <= ?', $now],
+            'group_grants' => ['expires_at <= ?', $now],
+            'invitation_links' => ['COALESCE(revoked_at, expires_at) <= ?', $history],
             'connections' => ['accepted_at IS NULL AND created_at <= ?', $history],
             'interactions' => ['NOT ('.Lifecycle::ACTIVE.') AND updated_at <= ?', $history],
             'flow_runs' => ["status <> 'running' AND updated_at <= ?", $history],

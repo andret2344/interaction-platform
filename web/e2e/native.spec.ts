@@ -15,8 +15,10 @@ function focus(window: string) {
 }
 const input = (value: string) => execFileSync('xdotool', ['type', '--delay', '12', '--file', '-'], { input: value })
 // xdotool search uses exit 1 for an empty result. A popup may disappear between polls.
-function windows(selector: '--name' | '--class', pattern: string) {
+function windows(selector: '--name' | '--class', pattern: string, retries = 2): string[] {
   const found = spawnSync('xdotool', ['search', '--onlyvisible', selector, pattern], { encoding: 'utf8' })
+  // X may destroy a popup between XQueryTree and XGetWindowAttributes. Get a fresh tree.
+  if (found.status !== 0 && retries && found.stderr?.includes('BadWindow')) return windows(selector, pattern, retries - 1)
   if (found.status === 1 && !found.stderr && !found.stdout) return []
   if (found.status !== 0) throw new Error('Could not inspect native windows')
   return found.stdout.trim().split(/\s+/).filter(Boolean)
@@ -114,7 +116,7 @@ test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore a
     // Restoring a window can change its screen position. Exercise that case deliberately.
     x('windowmove', '--sync', dashboard, '30', '44')
     focus(dashboard)
-    await expect.poll(() => containsText('^Interaction Platform$', 'sign in', '410x64+630+438'),
+    await expect.poll(() => containsText('^Interaction Platform$', 'welcome back', '410x64+630+100'),
       { message: 'Enrollment form ready before typing' }).toBe(true)
     inside(dashboard, 725, 188)
     input(user.handle)

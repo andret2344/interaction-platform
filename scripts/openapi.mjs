@@ -106,6 +106,31 @@ component('EditGrant', record({
 }, ['allowFlows']))
 component('TimedReceipt', record({ id, expiresAt: time }))
 
+const linkExpiry = nullable(int(60, 365 * 86400))
+const maxUses = nullable(int(1, 1000))
+const invitation = { kind: either('friend','group'), label, group: nullable(label), handle, displayName: label, expiresAt: nullable(time) }
+const issuedInvitation = component('Invitation', record({
+  ...invitation, id, groupId: nullable(id), state: either('active','revoked','expired','used'), uses: int(), maxUses, createdAt: time,
+}))
+component('InvitationPreview', record(invitation))
+component('InvitationSecret', record({ token: one(token('f'), token('j')) }))
+component('InvitationJoined', record({ kind: invitation.kind, joined: flag }))
+component('Invitations', record({ invitations: list(issuedInvitation, 300) }))
+component('NewInvitation', one(
+  record({ kind: either('friend'), label, expiresIn: linkExpiry, maxUses }, ['expiresIn','maxUses']),
+  record({ kind: either('group'), groupId: id, label, expiresIn: linkExpiry, maxUses }, ['expiresIn','maxUses']),
+))
+component('InvitationIssued', record({ invitation: issuedInvitation, url: { type:'string', format:'uri' } }))
+const groupRole = either('owner','admin','member')
+const groupMember = record({ id, role: groupRole, handle, displayName: label, self: flag, eligible: flag })
+const groupGrant = record({ ...schemas.Grant.properties, memberId: id, allowFlows: { const: false } })
+component('SharedGroups', record({ safetyRevision: int(), groups: list(record({
+  id, label, role: groupRole, members: list(groupMember, 10, 1), grants: list(groupGrant),
+}), 10) }))
+component('NewSharedGroup', record({ label }))
+component('ManageMember', record({ memberId: id, action: either('admin','member','remove') }))
+component('ShareWithGroup', record({ memberIds: unique(id, 9, 1), deviceId: id, permissions: scope, expiresIn, safetyRevision: int() }))
+
 const creationCursor = pattern('^[1-9][0-9]{0,11}[.][a-f0-9]{32}$')
 const guests = int(1, 30), requests = int(1, 20), parallel = int(1, 3)
 const link = component('OpenLink', record({
@@ -343,6 +368,17 @@ route('Groups', 'POST', '/groups', 'createGroup', 'Create a private group of fri
 route('Groups', 'PUT', '/groups/{id}', 'editGroup', 'Replace the group name and membership', member, 'EditGroup', 'IdReceipt')
 route('Groups', 'DELETE', '/groups/{id}', 'deleteGroup', 'Delete a private group', member, 'Empty', 'IdReceipt')
 route('Groups', 'POST', '/groups/{id}/requests', 'sendGroup', 'Submit one request per friend atomically', member, 'SendGroup', 'GroupReceipt', 201)
+route('Groups', 'GET', '/shared-groups', 'sharedGroups', 'List shared rosters and my directional permissions', member, null, 'SharedGroups')
+route('Groups', 'POST', '/shared-groups', 'newSharedGroup', 'Start a shared group as its owner', member, 'NewSharedGroup', 'IdReceipt', 201)
+route('Groups', 'PATCH', '/shared-groups/{id}', 'manageSharedGroup', 'Manage roles, remove a participant or leave', member, 'ManageMember', 'IdReceipt')
+route('Groups', 'DELETE', '/shared-groups/{id}', 'deleteSharedGroup', 'Delete a shared group and withdraw all its permissions', member, 'Empty', 'IdReceipt')
+route('Groups', 'PUT', '/shared-groups/{id}/permission', 'grantGroup', 'Replace grants to the selected current members on one computer', member, 'ShareWithGroup', 'IdReceipt')
+route('Groups', 'DELETE', '/group-permissions/{id}', 'revokeGroupGrant', 'Cancel the exact group grant and active deliveries', member, 'Empty', 'IdReceipt')
+route('Invitations', 'GET', '/invitations', 'invitations', 'List manageable invitations without secrets', member, null, 'Invitations')
+route('Invitations', 'POST', '/invitations', 'createInvitation', 'Issue a Friend or Group Link and reveal its URL once', member, 'NewInvitation', 'InvitationIssued', 201)
+route('Invitations', 'DELETE', '/invitations/{id}', 'revokeInvitation', 'Revoke an invitation URL', member, 'Empty', 'IdReceipt')
+route('Invitations', 'POST', '/invitations/preview', 'previewInvitation', 'Preview who invited you before signing in', '', 'InvitationSecret', 'InvitationPreview')
+route('Invitations', 'POST', '/invitations/accept', 'acceptInvitation', 'Join a group or make a friend without sharing access', member, 'InvitationSecret', 'InvitationJoined')
 route('Open Links', 'GET', '/links', 'listLinks', 'List current and previous links without secrets', member, null, 'OpenLinks', 200,
   'Default summary includes up to 200 rows with current links first. Current includes disabled links and used links with a live visit. All orders by creation time and ID, newest first, and returns next or null.')
 route('Open Links', 'POST', '/links', 'createLink', 'Create a scoped capability and reveal its URL once', member, 'NewOpenLink', 'OpenLinkIssued', 201)

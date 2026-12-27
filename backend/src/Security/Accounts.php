@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Interaction\Security;
 
 use Interaction\Delivery\{Catalog, Lifecycle};
+use Interaction\Sharing\SharedGroups;
 use Interaction\Support\{Database, Fault, Input, Json, Secrets};
 
 final readonly class Accounts
@@ -16,7 +17,8 @@ final readonly class Accounts
         private Limiter $limiter,
         private Catalog $catalog,
         private Lifecycle $life,
-        private AccountCodes $codes
+        private AccountCodes $codes,
+        private SharedGroups $groups,
     ) {}
 
     private function handle(Input $input): string
@@ -242,7 +244,7 @@ final readonly class Accounts
     {
         if (!$removed) return;
         $now = time();
-        foreach (['permissions', 'open_links'] as $table) {
+        foreach (['permissions', 'group_grants', 'open_links'] as $table) {
             $links = $table === 'open_links';
             $rows = $this->db->all(
                 "SELECT id, permissions FROM $table WHERE owner_id = ? AND expires_at > ?
@@ -257,11 +259,11 @@ final readonly class Accounts
                 if ($links) {
                     $this->life->narrowLink($owner, $id, $remaining);
                 } elseif ($remaining) {
-                    $this->db->execute('UPDATE permissions SET permissions = ? WHERE id = ?', [Json::encode($remaining), $id]);
+                    $this->db->execute("UPDATE $table SET permissions = ? WHERE id = ?", [Json::encode($remaining), $id]);
                     $this->db->audit($owner, 'permission_narrowed', $id);
                 } else {
                     $this->life->stop('grant_id = ?', [$id], 'permission_revoked');
-                    $this->db->execute('DELETE FROM permissions WHERE id = ?', [$id]);
+                    $this->db->execute("DELETE FROM $table WHERE id = ?", [$id]);
                     $this->db->audit($owner, 'permission_revoked', $id);
                 }
             }
@@ -372,6 +374,8 @@ final readonly class Accounts
         $this->db->execute('DELETE FROM sessions WHERE user_id = ?', [$owner]);
         $this->db->execute('DELETE FROM account_codes WHERE owner_id = ?', [$owner]);
         $this->db->execute('DELETE FROM permissions WHERE owner_id = ?', [$owner]);
+        $this->db->execute('DELETE FROM group_grants WHERE owner_id = ?', [$owner]);
+        $this->db->execute('UPDATE invitation_links SET revoked_at = ? WHERE owner_id = ? AND revoked_at IS NULL', [$now, $owner]);
         $this->db->execute("UPDATE devices SET generation = NULL, live_until = 0, permissions = JSON_ARRAY(),
             digest = CONCAT('retired-', id), expires_at = LEAST(expires_at, ?) WHERE owner_id = ?", [$now, $owner]);
         $this->db->execute("UPDATE open_links SET enabled = 0, revoked_at = COALESCE(revoked_at, ?),
@@ -386,6 +390,9 @@ final readonly class Accounts
             $this->lockVerified($user);
             $this->auth->current($actor);
             $this->life->stop('owner_id = ? OR sender_id = ?', [$actor->owner, $actor->owner], 'account_deleted');
+            foreach ($this->db->all('SELECT id FROM shared_groups WHERE owner_id = ?', [$actor->owner]) as $group) {
+                $this->groups->stopGrants($group['id']);
+            }
             $this->db->changed($actor->owner);
             $this->db->execute('DELETE FROM users WHERE id = ?', [$actor->owner]);
             return ['deleted' => true];

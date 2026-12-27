@@ -1621,6 +1621,526 @@
         }
       }
     },
+    "/shared-groups": {
+      "get": {
+        "tags": [
+          "Groups"
+        ],
+        "operationId": "sharedGroups",
+        "summary": "List shared rosters and my directional permissions",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedGroups"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Groups"
+        ],
+        "operationId": "newSharedGroup",
+        "summary": "Start a shared group as its owner",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewSharedGroup"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdReceipt"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/shared-groups/{id}": {
+      "patch": {
+        "tags": [
+          "Groups"
+        ],
+        "operationId": "manageSharedGroup",
+        "summary": "Manage roles, remove a participant or leave",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManageMember"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdReceipt"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Groups"
+        ],
+        "operationId": "deleteSharedGroup",
+        "summary": "Delete a shared group and withdraw all its permissions",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdReceipt"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/shared-groups/{id}/permission": {
+      "put": {
+        "tags": [
+          "Groups"
+        ],
+        "operationId": "grantGroup",
+        "summary": "Replace grants to the selected current members on one computer",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareWithGroup"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdReceipt"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/group-permissions/{id}": {
+      "delete": {
+        "tags": [
+          "Groups"
+        ],
+        "operationId": "revokeGroupGrant",
+        "summary": "Cancel the exact group grant and active deliveries",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdReceipt"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/invitations": {
+      "get": {
+        "tags": [
+          "Invitations"
+        ],
+        "operationId": "invitations",
+        "summary": "List manageable invitations without secrets",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invitations"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Invitations"
+        ],
+        "operationId": "createInvitation",
+        "summary": "Issue a Friend or Group Link and reveal its URL once",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewInvitation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationIssued"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/invitations/{id}": {
+      "delete": {
+        "tags": [
+          "Invitations"
+        ],
+        "operationId": "revokeInvitation",
+        "summary": "Revoke an invitation URL",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdReceipt"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/invitations/preview": {
+      "post": {
+        "tags": [
+          "Invitations"
+        ],
+        "operationId": "previewInvitation",
+        "summary": "Preview who invited you before signing in",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationSecret"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationPreview"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/invitations/accept": {
+      "post": {
+        "tags": [
+          "Invitations"
+        ],
+        "operationId": "acceptInvitation",
+        "summary": "Join a group or make a friend without sharing access",
+        "security": [
+          {
+            "member": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/client"
+          },
+          {
+            "$ref": "#/components/parameters/tab"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationSecret"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationJoined"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/links": {
       "get": {
         "tags": [
@@ -4379,6 +4899,539 @@
         "required": [
           "id",
           "expiresAt"
+        ]
+      },
+      "Invitation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "friend",
+              "group"
+            ]
+          },
+          "label": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "group": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Label"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "handle": {
+            "$ref": "#/components/schemas/Handle"
+          },
+          "displayName": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "expiresAt": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "groupId": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "revoked",
+              "expired",
+              "used"
+            ]
+          },
+          "uses": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "maxUses": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        },
+        "required": [
+          "kind",
+          "label",
+          "group",
+          "handle",
+          "displayName",
+          "expiresAt",
+          "id",
+          "groupId",
+          "state",
+          "uses",
+          "maxUses",
+          "createdAt"
+        ]
+      },
+      "InvitationPreview": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "friend",
+              "group"
+            ]
+          },
+          "label": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "group": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Label"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "handle": {
+            "$ref": "#/components/schemas/Handle"
+          },
+          "displayName": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "expiresAt": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "label",
+          "group",
+          "handle",
+          "displayName",
+          "expiresAt"
+        ]
+      },
+      "InvitationSecret": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^f_[A-Za-z0-9_-]{43}$",
+                "description": "Secret. Never log this value."
+              },
+              {
+                "type": "string",
+                "pattern": "^j_[A-Za-z0-9_-]{43}$",
+                "description": "Secret. Never log this value."
+              }
+            ]
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "InvitationJoined": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "friend",
+              "group"
+            ]
+          },
+          "joined": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "joined"
+        ]
+      },
+      "Invitations": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "invitations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Invitation"
+            },
+            "minItems": 0,
+            "maxItems": 300
+          }
+        },
+        "required": [
+          "invitations"
+        ]
+      },
+      "NewInvitation": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "friend"
+                ]
+              },
+              "label": {
+                "$ref": "#/components/schemas/Label"
+              },
+              "expiresIn": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 60,
+                    "maximum": 31536000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "maxUses": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "label"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "group"
+                ]
+              },
+              "groupId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "label": {
+                "$ref": "#/components/schemas/Label"
+              },
+              "expiresIn": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 60,
+                    "maximum": 31536000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "maxUses": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "groupId",
+              "label"
+            ]
+          }
+        ]
+      },
+      "InvitationIssued": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "invitation": {
+            "$ref": "#/components/schemas/Invitation"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          }
+        },
+        "required": [
+          "invitation",
+          "url"
+        ]
+      },
+      "SharedGroups": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "safetyRevision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "$ref": "#/components/schemas/Id"
+                },
+                "label": {
+                  "$ref": "#/components/schemas/Label"
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "owner",
+                    "admin",
+                    "member"
+                  ]
+                },
+                "members": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "id": {
+                        "$ref": "#/components/schemas/Id"
+                      },
+                      "role": {
+                        "type": "string",
+                        "enum": [
+                          "owner",
+                          "admin",
+                          "member"
+                        ]
+                      },
+                      "handle": {
+                        "$ref": "#/components/schemas/Handle"
+                      },
+                      "displayName": {
+                        "$ref": "#/components/schemas/Label"
+                      },
+                      "self": {
+                        "type": "boolean"
+                      },
+                      "eligible": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "role",
+                      "handle",
+                      "displayName",
+                      "self",
+                      "eligible"
+                    ]
+                  },
+                  "minItems": 1,
+                  "maxItems": 10
+                },
+                "grants": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "id": {
+                        "$ref": "#/components/schemas/Id"
+                      },
+                      "deviceId": {
+                        "$ref": "#/components/schemas/Id"
+                      },
+                      "label": {
+                        "$ref": "#/components/schemas/Label"
+                      },
+                      "direction": {
+                        "type": "string",
+                        "enum": [
+                          "send",
+                          "receive"
+                        ]
+                      },
+                      "permissions": {
+                        "$ref": "#/components/schemas/GrantedScope"
+                      },
+                      "allowed": {
+                        "$ref": "#/components/schemas/DeviceScope"
+                      },
+                      "allowFlows": {
+                        "const": false
+                      },
+                      "available": {
+                        "type": "boolean"
+                      },
+                      "expiresAt": {
+                        "$ref": "#/components/schemas/Timestamp"
+                      },
+                      "memberId": {
+                        "$ref": "#/components/schemas/Id"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "deviceId",
+                      "label",
+                      "direction",
+                      "permissions",
+                      "allowed",
+                      "allowFlows",
+                      "available",
+                      "expiresAt",
+                      "memberId"
+                    ]
+                  },
+                  "minItems": 0
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "role",
+                "members",
+                "grants"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 10
+          }
+        },
+        "required": [
+          "safetyRevision",
+          "groups"
+        ]
+      },
+      "NewSharedGroup": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "$ref": "#/components/schemas/Label"
+          }
+        },
+        "required": [
+          "label"
+        ]
+      },
+      "ManageMember": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "memberId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "member",
+              "remove"
+            ]
+          }
+        },
+        "required": [
+          "memberId",
+          "action"
+        ]
+      },
+      "ShareWithGroup": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "memberIds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "minItems": 1,
+            "maxItems": 9,
+            "uniqueItems": true
+          },
+          "deviceId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/GrantedScope"
+          },
+          "expiresIn": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 2592000,
+            "description": "In seconds. The credential of the target device may expire earlier."
+          },
+          "safetyRevision": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "memberIds",
+          "deviceId",
+          "permissions",
+          "expiresIn",
+          "safetyRevision"
         ]
       },
       "OpenLink": {

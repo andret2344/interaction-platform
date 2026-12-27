@@ -128,10 +128,18 @@ final readonly class State
              WHERE c.accepted_at IS NOT NULL AND (c.low_id = ? OR c.high_id = ?) ORDER BY c.id, d.id',
             [$now, $id, $now, $now, $id, $id]
         );
+        $groups = $this->db->all(
+            'SELECT m.id, m.role, u.display_name, u.paused, g.id permission_id, g.permissions,
+                d.label, d.live_until > ? online, u.rewards_enabled
+             FROM group_members me JOIN group_members m ON m.group_id = me.group_id JOIN users u ON u.id = m.user_id
+             LEFT JOIN group_grants g ON g.group_id = m.group_id AND g.owner_id = m.user_id AND g.sender_id = me.user_id
+                AND g.expires_at > ?
+             LEFT JOIN devices d ON d.id = g.device_id AND d.expires_at > ?
+             WHERE me.user_id = ? ORDER BY m.id, g.id', [$now, $now, $now, $id]);
         return [
             'paused' => (bool) $user['paused'], 'linksSuspended' => (bool) $user['links_suspended'],
             'safetyRevision' => (int) $user['safety_revision'],
-            'revision' => Secrets::digest(Json::encode([$user, $devices, $friends])),
+            'revision' => Secrets::digest(Json::encode([$user, $devices, $friends, $groups])),
         ];
     }
 }

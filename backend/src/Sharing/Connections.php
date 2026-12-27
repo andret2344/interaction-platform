@@ -110,6 +110,29 @@ final readonly class Connections
         return compact('connections', 'blocked', 'safetyRevision') + ['groups' => array_values($groups)];
     }
 
+    /** Both users are locked. Link acceptance can complete a pending invitation in either direction. */
+    public function befriend(string $owner, string $peer): bool
+    {
+        Fault::require($owner !== $peer && !$this->blockExists($owner, $peer), 'contact_unavailable', 404);
+        $pair = self::pair($owner, $peer);
+        $row = $this->db->one('SELECT id, accepted_at FROM connections WHERE low_id = ? AND high_id = ?', $pair);
+        if ($row && $row['accepted_at']) return false;
+        if ($row) {
+            $id = $row['id'];
+            $this->db->execute('UPDATE connections SET accepted_at = ? WHERE id = ?', [time(), $id]);
+        } else {
+            foreach ($pair as $user) {
+                $count = $this->db->value('SELECT COUNT(*) FROM connections WHERE low_id = ? OR high_id = ?', [$user, $user]);
+                Fault::require($count < 100, 'connection_limit', 409);
+            }
+            $id = Secrets::id();
+            $this->db->execute('INSERT INTO connections (id, low_id, high_id, inviter_id, created_at, accepted_at)
+                VALUES (?,?,?,?,?,?)', [$id, ...$pair, $owner, time(), time()]);
+        }
+        foreach ($pair as $user) $this->db->audit($user, 'invitation_accepted', $id);
+        return true;
+    }
+
     public function invite(Principal $actor, Input $input): array
     {
         $owner = $actor->owner;
@@ -179,6 +202,13 @@ final readonly class Connections
             $this->lock($actor, $peer);
             $id = $this->db->value('SELECT id FROM connections WHERE low_id = ? AND high_id = ?', self::pair($owner, $peer));
             if ($id) $this->remove($id, $owner, $peer);
+            // Group senders do not have to be friends. Unblocking must never revive their access.
+            $pair = [$owner, $peer, $peer, $owner];
+            $where = '(owner_id = ? AND sender_id = ?) OR (owner_id = ? AND sender_id = ?)';
+            $this->life->stop($where, $pair, 'blocked');
+            $this->db->execute("DELETE FROM group_grants WHERE $where", $pair);
+            foreach ([$owner, $peer] as $user) $this->life->advanceSafety($user);
+            $this->db->changed($peer);
             $this->db->execute(
                 'INSERT INTO blocks (owner_id, blocked_id, created_at) VALUES (?,?,?) ON DUPLICATE KEY UPDATE created_at = ?',
                 [$owner, $peer, time(), time()]

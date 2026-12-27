@@ -50,7 +50,9 @@ public sealed class LiveServiceTests
         using var owner = Session();
         using var guest = Session();
         using var api = new DeviceApi(origin);
-        using var timer = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        // The catalog case crosses the Windows/WSL boundary for over 70 HTTP operations.
+        // Preserve the production transport and heartbeat timeouts for each operation.
+        using var timer = new CancellationTokenSource(TimeSpan.FromSeconds(120));
         var ct = timer.Token;
         var handle = "cs_" + Guid.NewGuid().ToString("N")[..16];
         var password = Guid.NewGuid().ToString("N");

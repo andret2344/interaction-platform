@@ -91,6 +91,21 @@ final class HttpContractTest extends ApiCase
 
         $connection = $this->friends($sam, $alex);
         $target = ['deviceId'=>$deviceId, 'permissions'=>$permissions, 'expiresIn'=>900];
+        $shared = $this->send('POST', '/shared-groups', ['label'=>'Our club'], $a, 201)['id'];
+        $social = $this->send('POST', '/invitations', ['kind'=>'group', 'groupId'=>$shared, 'label'=>'Join'], $a, 201);
+        $secret = ['token'=>parse_url($social['url'], PHP_URL_FRAGMENT)];
+        $this->send('POST', '/invitations/preview', $secret);
+        $this->send('POST', '/invitations/accept', $secret, $s);
+        $this->send('GET', '/invitations', [], $a);
+        $roster = $this->send('GET', '/shared-groups', [], $a);
+        $participant = $roster['groups'][0]['members'][1]['id'];
+        $this->send('PATCH', "/shared-groups/$shared", ['memberId'=>$participant, 'action'=>'admin'], $a);
+        $this->send('PUT', "/shared-groups/$shared/permission", $target + ['memberIds'=>[$participant],
+            'safetyRevision'=>$roster['safetyRevision']], $a);
+        $groupGrant = $this->send('GET', '/shared-groups', [], $s)['groups'][0]['grants'][0]['id'];
+        $this->send('DELETE', "/group-permissions/$groupGrant", [], $a);
+        $this->send('DELETE', '/invitations/'.$social['invitation']['id'], [], $s);
+        $this->send('DELETE', "/shared-groups/$shared", [], $a);
         $grant = $this->send('PUT', "/connections/$connection/permission", $target + ['allowFlows'=>true, 'safetyRevision'=>$this->safetyVersion($a, '/connections')], $a)['id'];
         $group = ['label'=>'Reading club', 'connectionIds'=>[$connection]];
         $groupId = $this->send('POST', '/groups', $group, $s, 201)['id'];

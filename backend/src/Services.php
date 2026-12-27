@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Interaction;
 
 use Interaction\Delivery\{Access, Catalog, History, Lifecycle, Requests};
-use Interaction\Sharing\{Connections, Groups, OpenLinks};
+use Interaction\Sharing\{Connections, Groups, Invitations, OpenLinks, SharedGroups};
 use Interaction\Realtime\{State, Wakeups};
 use Interaction\Rewards\Rewards;
 use Interaction\Flows\{Flows, Graph, Runner};
@@ -27,6 +27,8 @@ final readonly class Services
     public OpenLinks $links;
     public Connections $connections;
     public Groups $groups;
+    public SharedGroups $shared;
+    public Invitations $invitations;
     public Access $access;
     public Requests $requests;
     public Rewards $rewards;
@@ -53,11 +55,13 @@ final readonly class Services
         $this->requests = new Requests($this->db, $this->auth, $this->catalog, $this->life, $this->access, $this->limits, $this->rewards);
         $this->connections = new Connections($this->db, $this->auth, $this->catalog, $this->life, $this->limits);
         $this->groups = new Groups($this->db, $this->auth, $this->catalog, $this->requests, $this->limits);
+        $this->shared = new SharedGroups($this->db, $this->auth, $this->catalog, $this->life, $this->limits);
+        $this->invitations = new Invitations($this->db, $this->auth, $this->limits, $this->connections, $this->shared, $config->origin);
         $this->flows = new Flows($this->db, $this->auth, $this->limits, new Graph($this->catalog), $this->access, $this->life);
         $this->runner = new Runner($this->db, $this->access, $this->life, $this->requests);
         $this->history = new History($this->db);
         $this->state = new State($this->db, $this->auth, $this->access, $this->history, $this->life);
         $this->codes = new AccountCodes($this->db, $this->auth, $this->limits);
-        $this->accounts = new Accounts($this->db, $this->auth, $this->limits, $this->catalog, $this->life, $this->codes);
+        $this->accounts = new Accounts($this->db, $this->auth, $this->limits, $this->catalog, $this->life, $this->codes, $this->shared);
     }
 }

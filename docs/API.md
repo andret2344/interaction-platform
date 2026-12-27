@@ -21,6 +21,16 @@ An Authorization header takes precedence over cookies. Never supply an empty one
 
 Native sign-up also accepts `locale` and an optional `displayName` which defaults to the normalized handle. The 201 response for either desktop operation contains a device token and no browser cookie. Sign-up uses the same rate limit and password rules as browser registration. A device scope alone grants no one access.
 
+## Invitations and shared groups
+
+Create a Friend Link with `POST /invitations` using `{kind: "friend", label}`. A Group Link needs kind `group` and `groupId` for a shared group you own or administer. Optional `expiresIn` is 60 to 31,536,000 seconds and `maxUses` is 1 to 1,000. Omit either value or send null to leave it unlimited. Capture the full URL once. Only its digest is stored. `GET /invitations` shows manageable entries. `DELETE /invitations/{id}` prevents future joins.
+
+Extract the secret fragment of `/invite` before routing. Use it in the JSON body `{token}` of `POST /invitations/preview` and, on explicit confirmation with an account, `POST /invitations/accept`. No GET consumes a use. A friend invitation can complete a pending request. Acceptance never grants an interaction. Unknown, expired, used and revoked links have separate errors.
+
+Use `POST /shared-groups` with `{label}` to start a shared group. `GET /shared-groups` returns the roster, your role, safety revision and directional device grants. Owners manage a participant via `PATCH /shared-groups/{id}` with `{memberId,action}` and one of `admin`, `member`, `remove`. Non-owners may remove themselves. Only an owner may delete the group. These are separate from private contact lists under `/groups`.
+
+`PUT /shared-groups/{id}/permission` replaces your selection for one device using `{memberIds,deviceId,permissions,expiresIn,safetyRevision}`. Membership IDs change on rejoin. Grant IDs work with `POST /requests`. Each party can withdraw one specific relationship with `DELETE /group-permissions/{id}`. Newly joined members have no access by default.
+
 ## Email verification and recovery
 
 Both registration endpoints accept an optional `email`. Existing members and enrolled computers can check `GET /me/email` for `verified` and `pending`, request a verification with `POST /me/email` and `{email, password}`, then use `POST /me/email/verify` with `{code}`. A replacement leaves the current recovery address in place until the new address has been verified. A verified address belongs to only one account.

@@ -75,6 +75,17 @@ final readonly class Api
         $this->route('PUT', '/groups/{id}', 'member', fn ($a, $b, $id) => $s->groups->save($a, $b, $id));
         $this->route('DELETE', '/groups/{id}', 'member', fn ($a, $b, $id) => $s->groups->delete($a, $id));
         $this->route('POST', '/groups/{id}/requests', 'member', fn ($a, $b, $id) => $s->groups->send($a, $id, $b), 201);
+        $this->route('GET', '/shared-groups', 'member', fn ($a) => $s->shared->list($a));
+        $this->route('POST', '/shared-groups', 'member', fn ($a, $b) => $s->shared->create($a, $b), 201);
+        $this->route('PATCH', '/shared-groups/{id}', 'member', fn ($a, $b, $id) => $s->shared->manage($a, $id, $b));
+        $this->route('DELETE', '/shared-groups/{id}', 'member', fn ($a, $b, $id) => $s->shared->delete($a, $id));
+        $this->route('PUT', '/shared-groups/{id}/permission', 'member', fn ($a, $b, $id) => $s->shared->grant($a, $id, $b));
+        $this->route('DELETE', '/group-permissions/{id}', 'member', fn ($a, $b, $id) => $s->shared->revoke($a, $id));
+        $this->route('GET', '/invitations', 'member', fn ($a) => $s->invitations->list($a));
+        $this->route('POST', '/invitations', 'member', fn ($a, $b) => $s->invitations->create($a, $b), 201);
+        $this->route('DELETE', '/invitations/{id}', 'member', fn ($a, $b, $id) => $s->invitations->revoke($a, $id));
+        $this->route('POST', '/invitations/preview', '', fn ($a, $b, $id, $ip) => $s->invitations->preview($b, $ip));
+        $this->route('POST', '/invitations/accept', 'member', fn ($a, $b, $id, $ip) => $s->invitations->accept($a, $b, $ip));
         $this->route('GET', '/links', 'member', fn ($a, $b, $id, $ip, Request $r) =>
             $s->links->list($a, new Input($r->query->all())));
         $this->route('POST', '/links', 'member', fn ($a, $b) => $s->links->create($a, $b), 201);

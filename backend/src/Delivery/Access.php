@@ -13,8 +13,10 @@ final readonly class Access
 
     public function target(string $grantId, bool $guest): array
     {
-        $table = $guest ? 'open_links' : 'permissions';
-        return $this->db->one("SELECT owner_id, device_id FROM $table WHERE id = ?", [$grantId])
+        $sql = $guest ? 'SELECT owner_id, device_id FROM open_links WHERE id = ?' :
+            'SELECT owner_id, device_id FROM permissions WHERE id = ? UNION ALL
+             SELECT owner_id, device_id FROM group_grants WHERE id = ?';
+        return $this->db->one($sql, $guest ? [$grantId] : [$grantId, $grantId])
             ?? throw new Fault('permission_denied', 403);
     }
 
@@ -45,6 +47,15 @@ final readonly class Access
                  AND ((c.low_id = s.id AND c.high_id = u.id) OR (c.high_id = s.id AND c.low_id = u.id))
                  AND NOT EXISTS (SELECT 1 FROM blocks WHERE (owner_id = s.id AND blocked_id = u.id)
                     OR (owner_id = u.id AND blocked_id = s.id))",
+                [$id, $senderId]
+            ) ?? $this->db->one(
+                "SELECT $device, p.permissions, p.expires_at, s.paused sender_paused, 0 allow_flows
+                 FROM group_grants p JOIN devices d ON d.id = p.device_id AND d.owner_id = p.owner_id
+                 JOIN users u ON d.owner_id = u.id JOIN users s ON s.id = p.sender_id
+                 JOIN group_members a ON a.group_id = p.group_id AND a.user_id = p.owner_id
+                 JOIN group_members b ON b.group_id = p.group_id AND b.user_id = p.sender_id
+                 WHERE p.id = ? AND p.sender_id = ? AND NOT EXISTS (SELECT 1 FROM blocks WHERE
+                    (owner_id = s.id AND blocked_id = u.id) OR (owner_id = u.id AND blocked_id = s.id))",
                 [$id, $senderId]
             ) ?? throw new Fault('permission_denied', 403);
             Fault::require(!$row['sender_paused'], 'paused', 403);
@@ -89,6 +100,15 @@ final readonly class Access
                  OR (owner_id = p.owner_id AND blocked_id = s.id))",
             [$device['id'], $device['owner_id'], $now]
         );
+        $rules = array_merge($rules, $this->db->all(
+            "SELECT p.id, p.permissions, p.expires_at, 'member' source, s.handle sender, 0 allow_flows
+             FROM group_grants p JOIN users s ON s.id = p.sender_id
+             JOIN group_members a ON a.group_id = p.group_id AND a.user_id = p.owner_id
+             JOIN group_members b ON b.group_id = p.group_id AND b.user_id = p.sender_id
+             WHERE p.device_id = ? AND p.owner_id = ? AND p.expires_at > ? AND s.paused = 0
+             AND NOT EXISTS (SELECT 1 FROM blocks WHERE (owner_id = s.id AND blocked_id = p.owner_id)
+                 OR (owner_id = p.owner_id AND blocked_id = s.id))", [$device['id'], $device['owner_id'], $now]
+        ));
         if (!$device['links_suspended']) {
             $rules = array_merge($rules, $this->db->all(
                 "SELECT id, permissions, expires_at, 'link' source, label sender FROM open_links

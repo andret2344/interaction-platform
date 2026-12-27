@@ -30,6 +30,7 @@ final readonly class RestoreQuarantine
             'users' => self::USER, 'sessions' => '1', 'permissions' => '1', 'connections' => 'accepted_at IS NULL',
             'interactions' => Lifecycle::ACTIVE, 'flow_runs' => "status = 'running'",
             'open_links' => self::LINK, 'account_codes' => '1',
+            'group_grants' => '1', 'invitation_links' => 'revoked_at IS NULL',
         ];
         $counts = [];
         foreach ($rules as $table => $where) {
@@ -67,6 +68,8 @@ final readonly class RestoreQuarantine
                 WHERE id = ? AND ('.self::USER.')', [$owner]);
             $changed += $db->execute('DELETE FROM sessions WHERE user_id = ?', [$owner]);
             $changed += $db->execute('DELETE FROM account_codes WHERE owner_id = ?', [$owner]);
+            $changed += $db->execute('DELETE FROM group_grants WHERE owner_id = ?', [$owner]);
+            $changed += $db->execute('UPDATE invitation_links SET revoked_at = ? WHERE owner_id = ? AND revoked_at IS NULL', [$now, $owner]);
             $changed += $db->execute('DELETE FROM permissions WHERE owner_id = ?', [$owner]);
             $changed += $db->execute('DELETE FROM connections WHERE accepted_at IS NULL AND (low_id = ? OR high_id = ?)',
                 [$owner, $owner]);
