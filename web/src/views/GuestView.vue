@@ -29,6 +29,9 @@ watch(stage, () => {
 }, { flush: 'post' })
 const panel = shallowRef<GuestPanel>()
 const reasonCode = ref('')
+const now = useClock()
+const retryAt = ref(0)
+const waiting = computed(() => now.value < retryAt.value)
 watch(reasonCode, reason => {
   if (reason === 'invalid_pin') pinField.value?.focus()
 }, { flush: 'post' })
@@ -37,6 +40,12 @@ const statusText = computed(() => {
     case '': return ''
     case 'left': return t('You left the session.', 'Sesja zakończona.')
     case 'unconfirmed': return t('You left locally. Server confirmation is unavailable.', 'Sesję zakończono lokalnie. Brak potwierdzenia serwera.')
+    case 'rate_limited': {
+      if (!retryAt.value) return errorText(reasonCode.value)
+      if (!waiting.value) return t('You can try again now.', 'Możesz już spróbować ponownie.')
+      const time = new Date(retryAt.value * 1000).toLocaleTimeString(t('en', 'pl'))
+      return t(`Too many attempts. Try again at ${time}.`, `Zbyt wiele prób. Spróbuj ponownie o ${time}.`)
+    }
     default: return errorText(reasonCode.value)
   }
 })
@@ -44,7 +53,6 @@ const pin = ref('')
 const busy = ref(false)
 const task = useTask()
 const { busy: sending, error } = task
-const now = useClock()
 const socket = shallowRef<ReturnType<typeof live>>()
 const connected = computed(() => socket.value?.connected.value ?? false)
 const sent = ref('')
@@ -73,10 +81,12 @@ function close(reason: string) {
 }
 function failure(e: unknown) {
   const code = e instanceof ApiError ? e.code : 'unavailable'
+  pin.value = ''
+  retryAt.value = e instanceof ApiError && code === 'rate_limited' && e.retryAfter
+    ? Math.ceil(Date.now() / 1000) + e.retryAfter : 0
   if (code === 'pin_required' || code === 'invalid_pin') {
     stage.value = 'pin'
     reasonCode.value = code === 'invalid_pin' ? code : ''
-    pin.value = ''
   } else if (['link_revoked', 'invalid_link', 'link_expired', 'link_used', 'unauthorized', 'invalid_input'].includes(code)) {
     close(code === 'unauthorized' ? 'link_expired' : code === 'invalid_input' ? 'invalid_link' : code)
   } else {
@@ -102,7 +112,7 @@ async function reload() {
   }
 }
 async function join() {
-  if (busy.value) return
+  if (busy.value || waiting.value) return
   const current = ++generation
   busy.value = true
   reasonCode.value = ''
@@ -196,7 +206,7 @@ onBeforeUnmount(() => {
       <span class="tile-icon"><ShieldOff /></span>
       <h1 ref="heading" tabindex="-1" aria-describedby="guest-reason">{{ title }}</h1>
       <p id="guest-reason">{{ statusText }}</p>
-      <button v-if="stage === 'retry'" class="primary" :disabled="busy" @click="join">{{ t('Try again', 'Spróbuj ponownie') }}</button>
+      <button v-if="stage === 'retry'" class="primary" :disabled="busy || waiting" @click="join">{{ t('Try again', 'Spróbuj ponownie') }}</button>
     </section>
   </main>
   <main v-else class="guest-content">

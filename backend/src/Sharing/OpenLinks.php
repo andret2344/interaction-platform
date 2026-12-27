@@ -200,6 +200,25 @@ final readonly class OpenLinks
         Fault::require($link['enabled'] && !$link['paused'] && !$link['links_suspended'], 'link_suspended', 403);
     }
 
+    /** Checked under the owner's lock. Leaving frees a seat but never resets the visit budget. */
+    private function checkVisitRate(string $link, int $now): void
+    {
+        $retry = 0;
+        foreach ([60 => 30, 3600 => 180] as $seconds => $limit) {
+            // Read only the boundary timestamp from the link_visit_page index, even for an old link.
+            $boundary = $this->db->value(
+                'SELECT created_at FROM guests WHERE link_id = ? AND created_at > ?
+                 ORDER BY created_at DESC LIMIT 1 OFFSET ?', [$link, $now - $seconds, $limit - 1]
+            );
+            if ($boundary !== false) {
+                $retry = max($retry, $boundary + $seconds - $now);
+            }
+        }
+        if ($retry > 0) {
+            throw new Fault('rate_limited', 429, retryAfter: $retry);
+        }
+    }
+
     public function exchange(Input $input, string $ip): array
     {
         $this->limits->take('exchange', $ip, 40);
@@ -222,15 +241,17 @@ final readonly class OpenLinks
             $this->db->lockUsers($link['owner_id']);
             $fresh = $this->db->one($query, $args) ?? throw new Fault('invalid_link', 404);
             $this->checkAvailable($fresh);
+            $now = time();
             $count = $this->db->value(
-                'SELECT COUNT(*) FROM guests WHERE link_id = ? AND expires_at > ? AND revoked_at IS NULL', [$link['id'], time()]
+                'SELECT COUNT(*) FROM guests WHERE link_id = ? AND expires_at > ? AND revoked_at IS NULL', [$link['id'], $now]
             );
             Fault::require($count < $fresh['max_guests'], 'guest_limit', 409);
+            $this->checkVisitRate($link['id'], $now);
             $id = Secrets::id();
             $credential = Secrets::token('g');
-            $expires = min(time() + 1800, $fresh['expires_at']);
+            $expires = min($now + 1800, $fresh['expires_at']);
             $this->db->execute('INSERT INTO guests (id, link_id, digest, created_at, expires_at) VALUES (?,?,?,?,?)',
-                [$id, $link['id'], Secrets::digest($credential), time(), $expires]);
+                [$id, $link['id'], Secrets::digest($credential), $now, $expires]);
             $this->db->audit($link['owner_id'], 'guest_joined', $link['id'], ['session' => $id]);
             return ['token' => $credential, 'sessionId' => $id, 'expiresAt' => $expires];
         });

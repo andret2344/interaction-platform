@@ -306,6 +306,53 @@ final class OpenLinksTest extends ApiCase
         $this->send('POST', '/requests', $this->message(), $guest, 410);
     }
 
+    public function testVisitLimitSurvivesDepartureAndDifferentSourcesWithoutBlockingWithdrawal(): void
+    {
+        $owner = $this->member();
+        $device = $this->enroll($owner);
+        [$id, $token] = $this->link($owner, $device, ['maxGuests' => 30]);
+        [, $other] = $this->link($owner, $device);
+        $visitors = [];
+        for ($i = 0; $i < 30; ++$i) {
+            $visitors[] = $this->join($token);
+        }
+        self::assertSame('guest_limit', $this->send('POST', '/guest/access', compact('token'), status: 409)['error']);
+        $this->send('DELETE', '/guest/session', [], $visitors[0]);
+        $reply = $this->call('POST', '/guest/access', compact('token'), headers: ['REMOTE_ADDR' => '192.0.2.35']);
+        self::assertSame(429, $reply->getStatusCode());
+        self::assertSame('rate_limited', Json::decode($reply->getContent())['error']);
+        self::assertGreaterThan(0, (int) $reply->headers->get('Retry-After'));
+        self::assertLessThanOrEqual(60, (int) $reply->headers->get('Retry-After'));
+        self::assertSame(30, $this->s->db->value('SELECT COUNT(*) FROM guests WHERE link_id = ?', [$id]));
+        self::assertSame(30, $this->s->db->value("SELECT COUNT(*) FROM audit WHERE subject_id = ? AND event = 'guest_joined'", [$id]));
+        $this->send('GET', '/guest/session', [], $visitors[1]);
+        $unaffected = $this->join($other);
+        $this->send('DELETE', "/links/$id", [], $owner['token']);
+        $this->send('GET', '/guest/session', [], $visitors[1], 410);
+        $this->send('GET', '/guest/session', [], $unaffected);
+    }
+
+    public function testBothRollingVisitWindowsMustHaveSpaceForANewVisit(): void
+    {
+        $owner = $this->member();
+        [$id, $token] = $this->link($owner, $this->enroll($owner));
+        $now = time();
+        for ($i = 0; $i < 179; ++$i) {
+            $at = $now - ($i < 150 ? 1800 : 20);
+            $this->s->db->execute('INSERT INTO guests (id, link_id, digest, created_at, expires_at, revoked_at)
+                VALUES (?, ?, ?, ?, ?, ?)', [Secrets::id(), $id, Secrets::digest(Secrets::id()), $at, $at + 1800, $at + 1]);
+        }
+        $this->send('DELETE', '/guest/session', [], $this->join($token));
+        $reply = $this->call('POST', '/guest/access', compact('token'));
+        self::assertSame(429, $reply->getStatusCode());
+        self::assertGreaterThan(1700, (int) $reply->headers->get('Retry-After'));
+        self::assertLessThanOrEqual(1800, (int) $reply->headers->get('Retry-After'));
+        $this->s->db->execute('UPDATE guests SET created_at = created_at - 60 WHERE link_id = ?', [$id]);
+        $this->send('POST', '/guest/access', compact('token'), status: 429);
+        $this->s->db->execute('UPDATE guests SET created_at = ? WHERE link_id = ? ORDER BY created_at LIMIT 1', [time() - 3600, $id]);
+        $this->join($token);
+    }
+
     public function testLiveRequestRemainsVisibleAheadOfHistoryAndGuestLists(): void
     {
         $owner = $this->member();

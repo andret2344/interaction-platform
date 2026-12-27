@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test'
 import { accessible, api, assertRevoked, button, guestToken, liveDevice, openGuest, register } from './support'
 
-// Keep this opt-in so the 27 exchanges fit in a normal fresh, isolated rate window.
+// Run in a fresh exchange window. Let the real admission limit expire without replaying the POST.
 test('a visit remains manageable from an older page of a reusable link', async ({ page, browser }) => {
-  test.setTimeout(90_000)
+  test.setTimeout(130_000)
   const user = await register(page)
   let receiver: Awaited<ReturnType<typeof liveDevice>> | undefined
   try {
@@ -16,10 +16,22 @@ test('a visit remains manageable from an older page of a reusable link', async (
     await expect(button(guest, 'Send request')).toBeEnabled()
     const token = await guestToken(guest)
     const link = new URL(shared.url).hash.slice(1)
-    for (let i = 0; i < 26; i++) {
+    for (let i = 0; i < 29; i++) {
       const other = await api(guest, '/guest/access', { token: link })
       await api(guest, '/guest/session', {}, 'DELETE', other.token)
     }
+    const waiting = await openGuest(browser, shared.url)
+    const retry = button(waiting, 'Try again')
+    await expect(retry).toBeDisabled()
+    await expect(waiting.getByText(/^Too many attempts\. Try again at /)).toBeVisible()
+    await button(waiting, 'EN · Switch to Polish').click()
+    await expect(waiting.getByText(/^Zbyt wiele prób\. Spróbuj ponownie o /)).toBeVisible()
+    await accessible(waiting)
+    await button(waiting, 'PL · Zmień na angielski').click()
+    let attempts = 0
+    waiting.on('request', request => {
+      if (new URL(request.url()).pathname === '/api/v1/guest/access') attempts++
+    })
     await page.setViewportSize({ width: 360, height: 760 })
     await page.goto('/links')
     await button(page, 'All links').press('Enter')
@@ -33,7 +45,7 @@ test('a visit remains manageable from an older page of a reusable link', async (
     const heading = modal.locator('.visit-heading')
     await expect(heading).toHaveText('Game night · Page 2')
     await expect(heading).toBeFocused()
-    await expect(ended).toHaveCount(1)
+    await expect(ended).toHaveCount(4)
     await expect(button(page, 'End session')).toHaveCount(1)
     await accessible(page)
     await button(guest, 'Send request').click()
@@ -54,6 +66,15 @@ test('a visit remains manageable from an older page of a reusable link', async (
     await expect(ended).toHaveCount(25)
     await expect(button(page, 'End session')).toHaveCount(0)
     await guest.context().close()
+    await expect(retry).toBeEnabled({ timeout: 67_000 })
+    await expect(waiting.getByText('You can try again now.')).toBeVisible()
+    expect(attempts).toBe(0)
+    await retry.press('Enter')
+    await expect(button(waiting, 'Send request')).toBeEnabled()
+    expect(attempts).toBe(1)
+    await button(waiting, 'Leave session').click()
+    await expect(waiting.getByText('You left the session.')).toBeVisible()
+    await waiting.context().close()
   } finally {
     receiver?.close()
     await user.cleanup()

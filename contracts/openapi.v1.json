@@ -1587,6 +1587,7 @@
         ],
         "operationId": "exchange",
         "summary": "Exchange the fragment token and optional PIN for guest access",
+        "description": "The active guest cap returns 409 guest_limit. Each link also admits at most 30 visits per rolling minute and 180 per rolling hour, including ended visits. On 429 rate_limited, wait for Retry-After before a manual retry.",
         "security": [],
         "parameters": [
           {

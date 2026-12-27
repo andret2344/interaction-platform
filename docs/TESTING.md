@@ -91,7 +91,7 @@ Choose a set that fits the registration limits. For example, run the protocol an
 | Full native | `./scripts/verify-tray` | Real browser, backend, tray icon, hidden receiver, OCR, disconnection, recovery, cancellation and process shutdown |
 | Debian | `./scripts/verify-debian` | Service templates, private PHP-FPM, nginx, headers, SPA fallback, cookie handling and authenticated device traffic. Run with the isolated gateway available and port 5173 free. |
 | Local concurrency | `./scripts/verify-debian -- node --test tests/pilot.mjs` | Requires `APP_ENV=test`. Measure bounded owner reads, Stop during traffic and withdrawal across multiple active receivers. |
-| Visit history | `cd web && IP_TEST_PAGED_HISTORY=1 npm run test:e2e -- e2e/history.spec.ts` | With a fresh guest exchange window, open 27 real visits and leave one active. On page two, browse its requests with the keyboard, then withdraw that visit. Uses one account. |
+| Visit history | `cd web && IP_TEST_PAGED_HISTORY=1 npm run test:e2e -- e2e/history.spec.ts` | With a fresh guest exchange window, open 30 real visits and leave one active. Check throttling in both languages and manage the active visit by keyboard from page two. Wait for the real one-minute limit to expire and confirm exactly one manual retry. Uses one account. |
 
 Before running the native rows, install the [Linux tray test dependencies](#live-guest-and-tray-acceptance).
 

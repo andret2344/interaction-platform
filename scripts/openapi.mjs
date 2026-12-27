@@ -333,7 +333,8 @@ route('Open Links', 'DELETE', '/links/{id}', 'revokeLink', 'Permanently revoke t
 route('Open Links', 'GET', '/links/{id}/visits', 'visits', 'Review anonymous access history', member, null, 'Visits', 200,
   'Default summary lists up to 100 visits. Current lists only open sessions. All pins every open session above each page of 25 ended visits ordered by creation time and ID, newest first. Only ended visits advance next.')
 route('Open Links', 'DELETE', '/guest-sessions/{id}', 'endVisit', 'End one guest session', member, 'Empty', 'IdReceipt')
-route('Guests', 'POST', '/guest/access', 'exchange', 'Exchange the fragment token and optional PIN for guest access', '', 'Exchange', 'GuestIssued', 201)
+route('Guests', 'POST', '/guest/access', 'exchange', 'Exchange the fragment token and optional PIN for guest access', '', 'Exchange', 'GuestIssued', 201,
+  'The active guest cap returns 409 guest_limit. Each link also admits at most 30 visits per rolling minute and 180 per rolling hour, including ended visits. On 429 rate_limited, wait for Retry-After before a manual retry.')
 route('Guests', 'GET', '/guest/session', 'guestSession', 'Read effective capabilities and the current guest’s own history', guest, null, 'GuestPanel')
 route('Guests', 'DELETE', '/guest/session', 'leaveGuest', 'Leave the current anonymous session', guest, 'Empty', 'IdReceipt')
 route('Interactions', 'POST', '/requests', 'sendRequest', 'Submit an invitation for local approval', 'member guest', 'SendRequest', 'RequestStatus', 201)

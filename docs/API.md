@@ -42,7 +42,7 @@ Wrong current passwords return 403. Reusing the current password or submitting a
 ```
 
 4. The creation response contains `link` and a one-time display of `url`. Share it through a trusted channel. Remove the fragment with history replacement before routing and exchange only the fragment value, without `#`, in `POST /guest/access` as `token`. If the response is `pin_required`, ask the visitor for the PIN and retry through the same endpoint. Keep the PIN out of the URL.
-5. The visitor receives an anonymous `sessionId`, `token` and `expiresAt`. Read `GET /guest/session` and subscribe with a fresh ticket. Respect `online`, `permissions`, `used` and the session deadline. The server authorizes each request again.
+5. The visitor receives an anonymous `sessionId`, `token` and `expiresAt`. Read `GET /guest/session` and subscribe with a fresh ticket. Respect `online`, `permissions`, `used` and the session deadline. The server authorizes each request again. Reuse an existing visit on reload. A full link returns `409 guest_limit`. Each link admits 30 new visits per rolling minute and 180 per rolling hour, including visits already ended. On `429 rate_limited`, observe `Retry-After` in seconds before a manual retry. IP and PIN limits also apply.
 6. Send a request using `POST /requests`. A member must include an active `grantId`. A guest must omit it. Here is a guest example with a synthetic submission ID.
 
 ```json

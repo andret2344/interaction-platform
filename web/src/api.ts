@@ -5,7 +5,8 @@ let expectedSession = ''
 export function bindSession(id = '') { expectedSession = id }
 
 export class ApiError extends Error {
-  constructor(public readonly code: string, public readonly status = 0, public readonly field?: string) {
+  constructor(public readonly code: string, public readonly status = 0, public readonly field?: string,
+    public readonly retryAfter?: number) {
     super(code)
   }
 }
@@ -33,7 +34,10 @@ export async function api<T>(path: string, method: Method = 'GET', body?: unknow
   if (!response.ok) {
     if (response.status === 401 && bound && expectedSession === bound)
       window.dispatchEvent(new Event('session-ended'))
-    throw new ApiError(result.error ?? 'unavailable', response.status, result.field)
+    // The v1 service issues whole seconds, with a maximum window of one hour.
+    const header = response.status === 429 ? response.headers.get('Retry-After') : null
+    const delay = header && /^[1-9]\d{0,3}$/.test(header) && Number(header) <= 3600 ? Number(header) : undefined
+    throw new ApiError(result.error ?? 'unavailable', response.status, result.field, delay)
   }
   return result
 }
