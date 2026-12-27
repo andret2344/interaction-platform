@@ -79,6 +79,7 @@ Set-InteractionOption 'Messages' $true
 Set-InteractionOption 'Reactions' $true
 Invoke-InteractionButton 'Connect desktop' $main
 Wait-InteractionState { Find-InteractionControl 'Review permissions' ([System.Windows.Automation.ControlType]::Button) $main } 'Enrollment failed.'
+if ((Get-InteractionPreference).encryptedDevice) { throw 'Device was remembered without opt-in.' }
 Confirm-Step 'enrolled'
 
 $null = Read-BrowserInput '^hide$'
@@ -121,9 +122,54 @@ Wait-InteractionState {
     Test-InteractionControls $app.MainWindowHandle @('Resume', 'Emergency stop', 'Exit application')
 } 'Restored dashboard did not show the paused state.'
 Confirm-Step 'restored'
+$null = Read-BrowserInput '^remember$'
+Invoke-InteractionButton 'Settings' $main
+Set-InteractionOption 'Remember on this PC' $true
+Wait-InteractionState {
+    $saved = Get-InteractionPreference
+    $saved.encryptedDevice -and $saved.safety.paused -and $saved.safety.linksOff -and !$saved.safety.pendingStop
+} 'Expected a protected enrollment and confirmed local Stop.'
+if (Get-InteractionStartup) { throw 'Remembering a device must not enable startup.' }
+Confirm-Step 'remembered'
 if (!$app.CloseMainWindow()) { throw 'Could not hide the receiver for tray Exit.' }
 Wait-InteractionState { ![Test.InteractionShell]::IsWindowVisible($main) } 'Dashboard remained visible before tray Exit.'
 Invoke-InteractionTray 'Exit application' 'Paused'
 if (!$app.WaitForExit(10000) -or $app.ExitCode -ne 0) { throw 'Tray Exit failed.' }
 Wait-InteractionState { ![Test.InteractionShell]::HasIconBounds($iconOwner) } 'Tray icon remained after Exit.'
 Confirm-Step 'exited'
+
+# The account will have resumed elsewhere. Only an explicit local choice can lift the veto.
+$null = Read-BrowserInput '^restart$'
+$app = Start-Process -FilePath $exe -PassThru
+Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -ne 0 } 'Missing remembered dashboard.'
+$main = $app.MainWindowHandle
+Wait-InteractionState {
+    (Test-InteractionControls $main @('Resume', 'Emergency stop', 'Exit application')) -and
+        (Find-InteractionControl 'Manage Open Links' ([System.Windows.Automation.ControlType]::Button) $main)
+} 'A remembered, connected receiver must retain local Stop.'
+if ((Find-Invitation) -ne [IntPtr]::Zero) { throw 'Invitation replayed after relaunch.' }
+Confirm-Step 'remembered-restart'
+
+$null = Read-BrowserInput '^cancelled$'
+if ((Find-Invitation) -ne [IntPtr]::Zero -or
+    !(Test-InteractionControls $main @('Resume', 'Emergency stop', 'Exit application'))) {
+    throw 'The local veto did not survive a fresh invitation.'
+}
+Confirm-Step 'vetoed'
+
+$null = Read-BrowserInput '^removed$'
+Wait-InteractionState {
+    $saved = Get-InteractionPreference
+    $saved -and !$saved.encryptedDevice -and $saved.safety.paused -and $saved.safety.linksOff -and
+        (Find-InteractionControl 'Reconnect' ([System.Windows.Automation.ControlType]::Button) $main)
+} 'Revocation must remove the remembered device and keep local Stop.'
+Exit-InteractionApp
+$app = Start-Process -FilePath $exe -PassThru
+Wait-InteractionState {
+    $app.Refresh()
+    $app.MainWindowHandle -ne 0 -and
+        (Test-InteractionControls $app.MainWindowHandle @('Resume', 'Emergency stop', 'Exit application')) -and
+        (Find-InteractionControl 'Connect desktop' ([System.Windows.Automation.ControlType]::Button) $app.MainWindowHandle)
+} 'Expected a fresh sign-in after removal.'
+Exit-InteractionApp
+Confirm-Step 'forgotten'

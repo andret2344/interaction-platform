@@ -388,7 +388,8 @@ try {
     }
 
     if ($Live) {
-        & (Join-Path $PSScriptRoot 'qa\guest-delivery.ps1')
+        # Keep the current process in this scope so finally also owns a relaunched receiver.
+        . (Join-Path $PSScriptRoot 'qa\guest-delivery.ps1')
         return
     }
 
