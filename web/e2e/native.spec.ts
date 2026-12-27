@@ -5,8 +5,14 @@ import { deviceNetwork } from './receiver'
 import { api, assertRevoked, button, createLink, guestToken, id, openGuest, register, revoke } from './support'
 
 // This X11 driver is only for scripts/verify-tray. It never uses the operator's display or desktop profile.
-const x = (...args: string[]) => execFileSync('xdotool', args, { encoding: 'utf8' }).trim()
+const x = (...args: string[]) => execFileSync('xdotool', args, { encoding: 'utf8', timeout: 5000 }).trim()
 const click = (left: number, top: number, mouse = 1) => x('mousemove', String(left), String(top), 'click', String(mouse))
+const inside = (window: string, left: number, top: number) =>
+  x('mousemove', '--window', window, String(left), String(top), 'click', '1')
+function focus(window: string) {
+  x('windowactivate', '--sync', window)
+  expect(x('getactivewindow')).toBe(window)
+}
 const input = (value: string) => execFileSync('xdotool', ['type', '--delay', '12', '--file', '-'], { input: value })
 // xdotool search uses exit 1 for an empty result. A popup may disappear between polls.
 function windows(selector: '--name' | '--class', pattern: string) {
@@ -103,20 +109,26 @@ test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore a
     expect(second.status).toBe(0)
     await expect.poll(main, { message: 'Second launch restores first process' }).toBe(true)
     expect(x('search', '--onlyvisible', '--name', '^Interaction Platform$')).toBe(dashboard)
-    await delay(350)
-    click(878, 363)
-    x('key', '--delay', '80', 'shift+Tab', 'ctrl+a')
+    // Restoring a window can change its screen position. Exercise that case deliberately.
+    x('windowmove', '--sync', dashboard, '30', '44')
+    focus(dashboard)
+    await expect.poll(() => containsText('^Interaction Platform$', 'connect desktop', '410x64+630+438'),
+      { message: 'Enrollment form ready before typing' }).toBe(true)
+    inside(dashboard, 820, 186)
+    x('key', '--delay', '80', 'ctrl+a')
     input(network.origin)
-    click(878, 363)
+    inside(dashboard, 725, 260)
     input(user.handle)
-    click(1079, 366)
+    inside(dashboard, 926, 260)
     input(user.password)
-    click(796, 505)
-    click(903, 507)
-    click(974, 580)
-    await expect(page.getByText('1 / 1 online')).toBeVisible()
+    inside(dashboard, 650, 400)
+    inside(dashboard, 756, 400)
+    inside(dashboard, 826, 470)
+    await expect(page.getByText('1 / 1 online')).toBeVisible({ timeout: 15000 })
+    expect((await api(page, '/me')).devices[0].permissions).toEqual(['message', 'reaction'])
     const url = await createLink(page)
-    click(1217, 93)
+    focus(dashboard)
+    x('key', '--clearmodifiers', 'alt+F4')
     await expect.poll(main).toBe(false)
     expect(tray()).toBe(true)
     const visitor = await openGuest(browser, url)
@@ -130,7 +142,7 @@ test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore a
     await expect.poll(invitation).toBe(true)
     expect(main()).toBe(false)
     await delay(800)
-    click(515, 482)
+    inside(x('search', '--onlyvisible', '--name', '^Invitation.*Interaction Platform$'), 70, 161)
     await expect(visitor.getByText('In progress')).toBeVisible()
     await expect.poll(displayed, { message: 'Message rendered inside the native window' }).toBe(true)
     await revoke(page)
@@ -180,7 +192,7 @@ test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore a
     await submit()
     await expect.poll(invitation).toBe(true)
     await delay(800)
-    click(515, 482)
+    inside(x('search', '--onlyvisible', '--name', '^Invitation.*Interaction Platform$'), 70, 161)
     await expect(resumed.getByText('In progress')).toBeVisible()
     await submit()
     await submit()
