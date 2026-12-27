@@ -108,7 +108,7 @@ def package(compiler=None):
         stage = work / 'windows'
         subprocess.run(['dotnet', 'publish', str(PROJECT), '-f', 'net10.0-windows', '-c', 'Release',
                         '--no-restore', '-r', 'win-x64', '--self-contained', 'true',
-                        '-p:DebugType=None', '-p:DebugSymbols=false', '-o', str(published)],
+                        '-p:InteractionReview=true', '-p:DebugType=None', '-p:DebugSymbols=false', '-o', str(published)],
                        cwd=DESKTOP, check=True, env=env)
         shutil.copytree(published, stage, ignore=shutil.ignore_patterns('*.pdb'))
         libraries = verify(stage, version)

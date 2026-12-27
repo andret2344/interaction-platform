@@ -83,10 +83,17 @@ public sealed partial class DeviceApi : IDeviceTransport, IDisposable
         return JsonSerializer.Deserialize<T>(bytes, Wire.Json) ?? throw new InvalidDataException("Empty response");
     }
 
-    public async Task<Enrollment> EnrollAsync(string handle, string password, string label,
-        string[] permissions, CancellationToken ct = default)
+    public Task<Enrollment> RegisterAsync(string handle, string password, string label, string[] permissions,
+        string locale, CancellationToken ct = default) =>
+        Authenticate("devices/register", new { handle, password, label, permissions, locale }, label, permissions, ct);
+
+    public Task<Enrollment> EnrollAsync(string handle, string password, string label,
+        string[] permissions, CancellationToken ct = default) =>
+        Authenticate("devices/enroll", new { handle, password, label, permissions }, label, permissions, ct);
+
+    private async Task<Enrollment> Authenticate(string route, object body, string label, string[] permissions, CancellationToken ct)
     {
-        var device = await Send<Enrollment>(HttpMethod.Post, "devices/enroll", new { handle, password, label, permissions }, null, ct)
+        var device = await Send<Enrollment>(HttpMethod.Post, route, body, null, ct)
             .ConfigureAwait(false);
         if (!device.IsValid(DateTimeOffset.UtcNow.ToUnixTimeSeconds()) || device.Label != label.Trim() ||
             !permissions.SequenceEqual(device.Permissions))

@@ -157,7 +157,7 @@ internal sealed partial class ShellWindow
                         "Usuniemy dane połączenia, powiązane linki i historię urządzenia. Kontynuować?")),
                     Row(8, _ui.Button(L("Remove", "Usuń"), () => _host.Run(() => _host.Disconnect(true)), "danger"),
                         _ui.Button(L("Cancel", "Anuluj"), () => confirm.Content = null))), "stop");
-            var device = Stack(10, _ui.Title(_host.Client?.Gate.ServerLabel ?? _host.Device.Label, 17), _ui.Note(_prefs.Origin));
+            var device = Stack(10, _ui.Title(_host.Client?.Gate.ServerLabel ?? _host.Device.Label, 17));
             if (Preferences.SupportsStartup && _host.Attached)
             {
                 var remember = _ui.Check(L("Remember on this PC", "Zapamiętaj na tym komputerze"), _prefs.EncryptedDevice != null);

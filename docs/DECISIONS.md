@@ -1,5 +1,12 @@
 # Decisions
 
+## Central service iteration
+
+* **Service identity.** [The official HTTPS origin](../contracts/service-origin.txt) is shared by the backend and compiled release receiver. Until a domain is selected it uses the reserved .invalid suffix. The browser uses same-origin requests. Unsigned review and Debug receivers select only loopback, with a test-only loopback proxy override to simulate outages. Legacy preferences cannot redirect a credential. The protected origin must match the running build.
+* **Desktop sign-up.** Native sign-up creates the account and its first desktop atomically. Both sign-in methods check the same account, password policy and limits. A native session never receives a browser cookie. Device scope starts empty unless the owner explicitly picks types. Windows stores a device credential in current-user DPAPI by default with an opt-out. Linux review builds remain memory-only.
+
+## Earlier decisions and continuing constraints
+
 * **One service domain and two process lifetimes.** Short HTTP requests and a persistent WebSocket/flow worker share PHP services. This avoids separate authorization implementations in a message broker. A single worker is the initial scaling target.
 * **Revocable opaque sessions.** SQL-backed digest lookup permits immediate cancellation. Socket tickets are short-lived and consumable once. Links are secrets shown at creation. Use the URL fragment to keep tokens out of ordinary request logs.
 * **Explicit local consent every time.** A grant permits requesting. The owner still accepts a request before its content can run. This adds a click and limits abuse.

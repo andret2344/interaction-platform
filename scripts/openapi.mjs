@@ -65,6 +65,8 @@ component('ChangePassword', record({ password, newPassword: { ...password, minLe
 component('PasswordChanged', record({ changed: { const: true } }))
 component('DeleteAccount', record({ password }))
 component('Enroll', record({ handle, password, label, permissions: policy }))
+component('RegisterDesktop', record({ handle, displayName: label, password: { ...password, minLength: 12 }, locale,
+  label, permissions: policy }, ['locale', 'displayName']))
 component('Enrollment', record({ id, label, permissions: policy, expires: time, token: token('d') }))
 component('DeviceEdit', one(
   { description: 'Member. Rename or reduce only.', ...record({ label, permissions: policy }) },
@@ -307,6 +309,7 @@ route('Accounts', 'PATCH', '/me/password', 'changePassword', 'Change the passwor
   'Requires the current password and a different 12–128 character password. Signs out all browsers, including this one. Device credentials and Open Links remain separately manageable.')
 route('Accounts', 'DELETE', '/me', 'deleteAccount', 'Confirm the password and erase the account', member, 'DeleteAccount', 'Deleted')
 route('Accounts', 'DELETE', '/sessions/{id}', 'revokeSession', 'Revoke an owned browser session', member, 'Empty', 'IdReceipt')
+route('Desktop', 'POST', '/devices/register', 'registerDesktop', 'Create an account and its first desktop without a browser session', '', 'RegisterDesktop', 'Enrollment', 201)
 route('Desktop', 'POST', '/devices/enroll', 'enroll', 'Enroll a named desktop with account credentials', '', 'Enroll', 'Enrollment', 201)
 route('Desktop', 'PATCH', '/devices/{id}', 'editDevice', 'Change the local policy or reduce it from a browser', owner, 'DeviceEdit', 'IdReceipt')
 route('Desktop', 'DELETE', '/devices/{id}', 'removeDevice', 'Remove an owned device or disconnect this device', owner, 'Empty', 'IdReceipt')

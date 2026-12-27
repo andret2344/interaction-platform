@@ -76,6 +76,29 @@ abstract class ApiCase extends TestCase
         return $creds + ['token' => $token, 'id' => $user['id'], 'session' => $user['sessionId']];
     }
 
+    protected function desktopMember(): array
+    {
+        $creds = ['handle' => 'desk_'.bin2hex(random_bytes(6)), 'password' => Secrets::token('p')];
+        $register = $creds + ['locale' => 'pl', 'label' => 'Laptop', 'permissions' => []];
+        $response = $this->call('POST', '/devices/register', $register);
+        self::assertSame(201, $response->getStatusCode());
+        self::assertSame([], $response->headers->getCookies());
+        $device = Json::decode($response->getContent());
+        self::assertSame([], $device['permissions']);
+        self::assertStringStartsWith('d_', $device['token']);
+        $this->send('GET', '/me', [], $device['token'], 403);
+        $login = $this->call('POST', '/auth/login', $creds);
+        self::assertSame(200, $login->getStatusCode());
+        $token = $login->headers->getCookies()[0]->getValue();
+        $user = $this->send('GET', '/me', [], $token);
+        $this->owners[] = $user['id'];
+        self::assertSame('pl', $user['locale']);
+        self::assertSame($creds['handle'], $user['displayName']);
+        self::assertSame([$device['id']], array_column($user['devices'], 'id'));
+        self::assertCount(1, $user['sessions']);
+        return $creds + ['token' => $token, 'id' => $user['id'], 'device' => $device];
+    }
+
     protected function friends(array $a, array $b): string
     {
         $id = $this->send('POST', '/connections', ['handle' => $b['handle']], $a['token'], 201)['id'];

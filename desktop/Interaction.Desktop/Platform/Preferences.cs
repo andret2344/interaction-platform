@@ -11,13 +11,12 @@ internal static class Brand
 {
     public const string Name = "Interaction Platform";
     public const string Key = "InteractionPlatform";
-    public const string DefaultOrigin = "http://127.0.0.1:5173";
     public static Uri Asset(string file) => new($"avares://Interaction.Desktop/Assets/{file}");
 }
 
 internal sealed class Preferences
 {
-    public string Locale { get; set; } = "en";
+    public string Locale { get; set; } = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "pl" ? "pl" : "en";
     public string Accent { get; set; } = "violet";
     public bool Dark { get; set; }
     public bool CloseToTray { get; set; } = true;
@@ -25,7 +24,6 @@ internal sealed class Preferences
     public bool Notifications { get; set; } = true;
     public bool ReducedMotion { get; set; }
     public bool Onboarded { get; set; }
-    public string Origin { get; set; } = Brand.DefaultOrigin;
     public string? EncryptedDevice { get; set; }
     public LocalSafety Safety { get; set; } = new();
     public string[] Permissions { get; set; } = [];
@@ -45,7 +43,6 @@ internal sealed class Preferences
             if (File.Exists(path + ".new")) throw new JsonException();
             var prefs = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(path), Wire.Json)
                 ?? throw new JsonException();
-            _ = DeviceApi.Origin(prefs.Origin);
             var safety = prefs.Safety;
             if (prefs.Locale is not ("en" or "pl") || prefs.Accent is not ("violet" or "ocean" or "forest") ||
                 prefs.Permissions.Length > 64 || prefs.Permissions.Any(string.IsNullOrWhiteSpace) ||
@@ -88,7 +85,7 @@ internal sealed class Preferences
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return false; }
     }
 
-    // The origin is inside the DPAPI payload. Editing plain preferences can never redirect a stored secret.
+    // The origin is only inside the DPAPI payload. Ignore the obsolete clear-text 0.1 preference.
     private sealed record Stored(string Server, Enrollment Device);
 
     public void Remember(Enrollment? device)
@@ -97,7 +94,7 @@ internal sealed class Preferences
 #if WINDOWS
         if (device != null)
         {
-            var raw = JsonSerializer.SerializeToUtf8Bytes(new Stored(Origin, device), Wire.Json);
+            var raw = JsonSerializer.SerializeToUtf8Bytes(new Stored(ServiceOrigin.Authority, device), Wire.Json);
             try
             {
                 EncryptedDevice = Convert.ToBase64String(ProtectedData.Protect(raw, null, DataProtectionScope.CurrentUser));
@@ -115,7 +112,7 @@ internal sealed class Preferences
         try
         {
             var stored = JsonSerializer.Deserialize<Stored>(raw, Wire.Json);
-            if (stored?.Server != Origin || !stored.Device.IsValid(DateTimeOffset.UtcNow.ToUnixTimeSeconds()))
+            if (stored?.Server != ServiceOrigin.Authority || !stored.Device.IsValid(DateTimeOffset.UtcNow.ToUnixTimeSeconds()))
                 throw new InvalidDataException("Device no longer valid");
             return stored.Device with { Permissions = Permissions };
         }

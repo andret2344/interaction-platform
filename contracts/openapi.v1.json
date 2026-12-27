@@ -480,6 +480,49 @@
         }
       }
     },
+    "/devices/register": {
+      "post": {
+        "tags": [
+          "Desktop"
+        ],
+        "operationId": "registerDesktop",
+        "summary": "Create an account and its first desktop without a browser session",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterDesktop"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Enrollment"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/devices/enroll": {
       "post": {
         "tags": [
@@ -3475,6 +3518,44 @@
             "maxLength": 128,
             "format": "password",
             "writeOnly": true
+          },
+          "label": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/DeviceScope"
+          }
+        },
+        "required": [
+          "handle",
+          "password",
+          "label",
+          "permissions"
+        ]
+      },
+      "RegisterDesktop": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "handle": {
+            "$ref": "#/components/schemas/Handle"
+          },
+          "displayName": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 12,
+            "maxLength": 128,
+            "format": "password",
+            "writeOnly": true
+          },
+          "locale": {
+            "type": "string",
+            "enum": [
+              "en",
+              "pl"
+            ]
           },
           "label": {
             "$ref": "#/components/schemas/Label"

@@ -6,6 +6,10 @@ Branch `develop/interaction-platform` from `a6bbb8d`. Use `git log -1 --oneline`
 
 ## Current review status
 
+The centralized service iteration starts at entry 94 after the 0.1.0 review. The previous Windows and browser evidence below belongs to 0.1.0. Recheck the new consent model, account flows, deep links, installer and desktop behavior before relying on any previous result. No production service has been selected or deployed.
+
+## 0.1.0 review history
+
 The latest numbered entry at the end of this file supersedes earlier to-do lists. Run `git status -sb` and `git log -1 --format='%H %s'` to identify the checkout. The hash of the preceding revision under each entry makes the record verifiable without embedding a commit's own hash in its contents.
 
 | Scope | Implementation and evidence |
@@ -807,3 +811,12 @@ The tested revision is `59fff5f` on `develop/interaction-platform`. The branch h
 * Both jobs in [Windows run 52082429839](https://github.com/andret2344/interaction-platform/actions/runs/52082429839) passed at `9d3fb75`. There were no later receiver or installer source changes. The [unsigned installer and portable ZIP](https://github.com/andret2344/interaction-platform/actions/runs/52082429839/artifacts/17965840021) and service artifact have seven-day retention. The source and rebuild instructions remain in Git.
 * Verified the clean source ZIP against all 304 tracked files, initialized separate extractions with PowerShell and the shell script twice, and checked Compose configuration, service contents, portable ZIP, documentation links, whitespace and workflow syntax. No application changes were needed.
 * Next complete the [human Windows acceptance matrix](TESTING.md#windows-10-and-11-acceptance), real mobile and accessibility review, and independent security and deployment checks in the [pilot roadmap](ROADMAP.md). No signing, release publication, licensing decision or external deployment has been performed.
+
+## 94 · Central service and native sign-up
+
+Previous checkpoint `cbe6c3d`.
+
+* Started the new centralized iteration on the dedicated development branch. Embedded a single production HTTPS origin, required the service to match it, removed endpoint fields and retained the encrypted origin check. Debug and unsigned review binaries are restricted to loopback. Updated the two installed-receiver drivers to select their disposable proxy at launch.
+* Added atomic account plus device registration without browser credentials, sign-in and registration in the same bilingual form, an editable computer name, OS language, default Windows DPAPI persistence and opt-out. Reused the password policy, rate limit and default-empty scope.
+* Both target builds passed. Linux ran 52 core tests and 11 preference tests, with 2 live and 4 Windows-only tests skipped. Verified the new form in an isolated X11 window. OpenAPI generation, validation, documentation and whitespace checks passed. The full PHP suite is running. Installed Windows and live authentication are still to be checked on this revision.
+* Next implement verified email, recovery, session revocation and shared invitations. Manual-approval grants from the earlier model will need fresh opt-in before automatic execution.

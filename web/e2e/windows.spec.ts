@@ -7,14 +7,14 @@ import { api, assertRevoked, button, createLink, guestToken, id, openGuest, orig
 
 // Only a fresh hosted machine may run setup. The helper owns the process and cleans
 // it up on EOF. Browser credentials, URLs and interaction text never enter argv.
-function installReceiver() {
+function installReceiver(relay: string) {
   const script = resolve('../packaging/windows/verify-install.ps1')
   const annotations = test.info().annotations
   // The service launcher runs in PowerShell 7. A Node child otherwise passes its
   // module search path to Windows PowerShell 5.1, including incompatible cmdlets.
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toLowerCase() !== 'psmodulepath'))
   const runner = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', script, '-Live'], {
-    env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
+    env: { ...env, IP_TEST_DESKTOP_ORIGIN: relay }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
   })
   const steps: string[] = []
   const report = (description: string) => annotations.push({ type: 'receiver', description })
@@ -60,10 +60,10 @@ test('installed Windows receiver accepts a browser guest in the tray, revokes, r
     throw new Error('Requires the disposable Windows package workflow')
   const user = await register(page)
   const network = await deviceNetwork()
-  const receiver = installReceiver()
+  const receiver = installReceiver(network.origin)
   try {
     await receiver.step('ready')
-    await receiver.step('enrolled', network.origin, user.handle, user.password)
+    await receiver.step('enrolled', user.handle, user.password)
     await expect(page.getByText('1 / 1 online')).toBeVisible()
     const device = (await api(page, '/me')).devices[0]
     expect(device.permissions).toEqual(['message', 'reaction'])

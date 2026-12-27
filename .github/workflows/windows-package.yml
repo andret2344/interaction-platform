@@ -5,6 +5,7 @@ on:
     paths:
       - 'desktop/**'
       - 'contracts/catalog.v1.json'
+      - 'contracts/service-origin.txt'
       - 'packaging/windows/**'
       - 'web/e2e/windows.spec.ts'
       - 'web/e2e/receiver.ts'
@@ -20,6 +21,7 @@ on:
     paths:
       - 'desktop/**'
       - 'contracts/catalog.v1.json'
+      - 'contracts/service-origin.txt'
       - 'packaging/windows/**'
       - 'web/e2e/windows.spec.ts'
       - 'web/e2e/receiver.ts'

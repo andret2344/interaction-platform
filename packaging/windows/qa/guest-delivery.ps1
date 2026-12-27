@@ -70,16 +70,17 @@ Wait-InteractionState {
 } 'Shell did not return this receiver icon.'
 $iconOwner = [Test.InteractionShell]::FindIconOwner($main, $app.Id)
 Confirm-Step 'ready'
-$origin = Read-BrowserInput '^http://127\.0\.0\.1:[0-9]{4,5}$'
+$origin = $env:IP_TEST_DESKTOP_ORIGIN
+if ($origin -cnotmatch '^http://127\.0\.0\.1:[0-9]{4,5}$') { throw 'Invalid relay.' }
 if (([uri]$origin).Port -lt 1024) { throw 'Invalid relay port.' }
-Set-ReceiverField 'Server address' $origin
+Set-InteractionOption 'Remember on this PC' $false
 Set-ReceiverField 'Handle' (Read-BrowserInput '^browser_[a-f0-9]{10}$')
 Set-ReceiverField 'Password' (Read-BrowserInput '^[a-f0-9]{32}$') $true
 Set-InteractionOption 'Messages' $true
 Set-InteractionOption 'Reactions' $true
-Invoke-InteractionButton 'Connect desktop' $main
+Invoke-InteractionButton 'Sign in' $main
 Wait-InteractionState { Find-InteractionControl 'Review permissions' ([System.Windows.Automation.ControlType]::Button) $main } 'Enrollment failed.'
-if ((Get-InteractionPreference).encryptedDevice) { throw 'Device was remembered without opt-in.' }
+if ((Get-InteractionPreference).encryptedDevice) { throw 'Device was remembered despite opting out.' }
 Confirm-Step 'enrolled'
 
 $null = Read-BrowserInput '^hide$'
@@ -169,7 +170,7 @@ Wait-InteractionState {
     $app.Refresh()
     $app.MainWindowHandle -ne 0 -and
         (Test-InteractionControls $app.MainWindowHandle @('Resume', 'Emergency stop', 'Exit application')) -and
-        (Find-InteractionControl 'Connect desktop' ([System.Windows.Automation.ControlType]::Button) $app.MainWindowHandle)
+        (Find-InteractionControl 'Sign in' ([System.Windows.Automation.ControlType]::Button) $app.MainWindowHandle)
 } 'Expected a fresh sign-in after removal.'
 Exit-InteractionApp
 Confirm-Step 'forgotten'

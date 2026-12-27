@@ -40,12 +40,16 @@ final readonly class Config
         if (($environment === 'restore') !== $offlineRestore || ($offlineRestore && PHP_SAPI !== 'cli')) {
             throw new \RuntimeException('Restore mode is reserved for offline recovery');
         }
-        $origin = $env('APP_ORIGIN');
+        $official = trim((string) file_get_contents(dirname(__DIR__, 3).'/contracts/service-origin.txt'));
+        $origin = $env('APP_ORIGIN', $official);
         $production = !in_array($environment, ['dev', 'test'], true);
         $secure = preg_match('~^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?$~D', $origin);
         $local = preg_match('~^http://(localhost|127\.0\.0\.1)(:[0-9]{1,5})?$~D', $origin);
         if (!$secure && ($production || !$local)) {
             throw new \RuntimeException('APP_ORIGIN must be an HTTPS origin or a local development origin');
+        }
+        if ($production && !$offlineRestore && $origin !== $official) {
+            throw new \RuntimeException('Service origin does not match the application build');
         }
         $host = $env('MYSQL_HOST', '127.0.0.1');
         $port = $env('MYSQL_PORT', '3306');

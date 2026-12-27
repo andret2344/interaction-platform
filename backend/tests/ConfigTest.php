@@ -16,7 +16,7 @@ final class ConfigTest extends TestCase
         $this->path = sys_get_temp_dir().'/ip-config-'.Secrets::id();
         mkdir($this->path, 0700);
         foreach ([
-            'APP_ENV' => 'prod', 'APP_ORIGIN' => 'https://service.example.invalid',
+            'APP_ENV' => 'prod', 'APP_ORIGIN' => trim(file_get_contents(dirname(__DIR__, 2).'/contracts/service-origin.txt')),
             'MYSQL_USER' => 'app', 'MYSQL_DATABASE' => 'example',
             'MYSQL_PASSWORD' => 'not-used', 'REDIS_URL' => 'not-used', 'CREDENTIALS_DIRECTORY' => $this->path,
         ] as $key => $value) {
@@ -56,6 +56,10 @@ final class ConfigTest extends TestCase
             putenv('APP_ORIGIN='.$origin);
             $this->checkRefusal('APP_ORIGIN must be an HTTPS origin or a local development origin');
         }
+        putenv('APP_ORIGIN=https://elsewhere.invalid');
+        $this->checkRefusal('Service origin does not match the application build');
+        putenv('APP_ORIGIN');
+        self::assertSame(trim(file_get_contents(dirname(__DIR__, 2).'/contracts/service-origin.txt')), Config::load()->origin);
         putenv('APP_ENV=dev');
         putenv('APP_ORIGIN=http://127.0.0.1:5173');
         self::assertFalse(Config::load()->production);

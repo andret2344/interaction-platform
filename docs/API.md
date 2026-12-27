@@ -13,11 +13,13 @@ The [OpenAPI 3.1 document](../contracts/openapi.v1.json) describes all paths, re
 | Credential | Obtain | Send |
 | --- | --- | --- |
 | Browser | `POST /auth/register` or `POST /auth/login` | Host-only HttpOnly `ip_session` cookie scoped to `/api/v1`. Also send `X-Interaction-Session` with the public `sessionId` held by this tab on protected requests. |
-| Desktop | `POST /devices/enroll` with handle, password, label and explicit permissions | `Authorization: Bearer <device-token>` with no ambient cookies. An owner can revoke each enrollment independently. |
+| Desktop | `POST /devices/register` or `POST /devices/enroll` with handle, password, label and explicit permissions | `Authorization: Bearer <device-token>` with no ambient cookies. An owner can revoke each enrollment independently. |
 | Guest | `POST /guest/access` with the secret fragment value and optional PIN | `Authorization: Bearer <guest-token>` without cookies. Never send the original link secret as this bearer. |
 | WebSocket | `POST /socket/ticket` using one of the above | Send the ticket in the first JSON frame at `/ws` within four seconds of connecting. Redemption is single-use. |
 
 An Authorization header takes precedence over cookies. Never supply an empty one. `GET /auth/session` returns `{"member":null}` for an unauthenticated browser. An authenticated response includes the profile in `member` and a `revision` that can be compared with the first member socket frame. Read the profile again if it differs. A successful registration returns HTTP 201 and a session expiry. Login returns 200. Read `GET /me` to obtain the profile, session IDs, per-device permission lists and safety revision. Handle `session_changed` by dropping the old workspace and awaiting a fresh sign-in.
+
+Native sign-up also accepts `locale` and an optional `displayName` which defaults to the normalized handle. The 201 response for either desktop operation contains a device token and no browser cookie. Sign-up uses the same rate limit and password rules as browser registration. A device scope alone grants no one access.
 
 ## Password and browser session management
 

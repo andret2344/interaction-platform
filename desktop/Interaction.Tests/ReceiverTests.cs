@@ -249,6 +249,19 @@ public sealed class ReceiverTests
     [InlineData("file:///C:/")]
     public void DisallowUntrustedServerUris(string uri) => Assert.Throws<ArgumentException>(() => DeviceApi.Origin(uri));
 
+    [Fact]
+    public void CompiledServiceUsesHttpsAndWebLinksStayOnTheSameOrigin()
+    {
+        Assert.Equal(Uri.UriSchemeHttps, ServiceOrigin.Production.Scheme);
+        Assert.False(ServiceOrigin.Production.IsLoopback);
+#if !DEBUG
+        Assert.Equal(ServiceOrigin.Production, ServiceOrigin.Current);
+#endif
+        Assert.Equal(ServiceOrigin.Authority + "/safety", ServiceOrigin.Web("/safety").AbsoluteUri);
+        foreach (var url in new[] { "//other.invalid", @"\/other.invalid", "https://other.invalid", "file:///etc" })
+            Assert.Throws<ArgumentException>(() => ServiceOrigin.Web(url));
+    }
+
     [Theory]
     [InlineData("http://127.0.0.1:5173")]
     [InlineData("http://localhost:5173/")]

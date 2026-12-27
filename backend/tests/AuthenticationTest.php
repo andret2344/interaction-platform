@@ -7,6 +7,24 @@ use Interaction\Support\{Fault, Secrets};
 
 final class AuthenticationTest extends ApiCase
 {
+    public function testNativeSignupAndBrowserUseOneAccountWithoutCredentialConfusion(): void
+    {
+        $member = $this->desktopMember();
+        $fields = ['handle' => $member['handle'], 'password' => $member['password'], 'label' => 'PC', 'permissions' => []];
+        $this->send('POST', '/devices/register', $fields, status: 409);
+        $next = ['handle' => 'next_'.bin2hex(random_bytes(5))] + $fields;
+        $this->send('POST', '/devices/register', ['permissions'=>['shell']] + $next, status: 422);
+        $this->send('POST', '/devices/register', ['password'=>'short'] + $next, status: 422);
+        $this->send('POST', '/devices/register', ['owner'=>$member['id']] + $next, status: 422);
+        $this->send('POST', '/devices/enroll', $next, status: 401);
+        $second = $this->enroll($member);
+        $first = $member['device'];
+        $this->send('DELETE', '/devices/'.$second['id'], [], $first['token'], 403);
+        $this->send('DELETE', '/devices/'.$first['id'], [], $member['token']);
+        $this->send('POST', '/socket/ticket', [], $first['token'], 401);
+        $this->send('POST', '/socket/ticket', [], $second['token']);
+    }
+
     public function testStaleTabCannotActOnTheReplacementBrowserSession(): void
     {
         $old = $this->member();

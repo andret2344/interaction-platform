@@ -96,7 +96,9 @@ test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore a
   expect(main()).toBe(false)
   const user = await register(page)
   const network = await deviceNetwork()
-  const processUnderTest = spawn(process.env.IP_NATIVE!, [], { stdio: 'ignore' })
+  const processUnderTest = spawn(process.env.IP_NATIVE!, [], {
+    stdio: 'ignore', env: { ...process.env, IP_TEST_DESKTOP_ORIGIN: network.origin },
+  })
   try {
     await expect.poll(main, { message: 'Native dashboard visible' }).toBe(true)
     await expect.poll(tray, { message: 'System tray registration' }).toBe(true)
@@ -112,12 +114,9 @@ test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore a
     // Restoring a window can change its screen position. Exercise that case deliberately.
     x('windowmove', '--sync', dashboard, '30', '44')
     focus(dashboard)
-    await expect.poll(() => containsText('^Interaction Platform$', 'connect desktop', '410x64+630+438'),
+    await expect.poll(() => containsText('^Interaction Platform$', 'sign in', '410x64+630+438'),
       { message: 'Enrollment form ready before typing' }).toBe(true)
-    inside(dashboard, 820, 186)
-    x('key', '--delay', '80', 'ctrl+a')
-    input(network.origin)
-    inside(dashboard, 725, 260)
+    inside(dashboard, 725, 188)
     input(user.handle)
     inside(dashboard, 926, 260)
     input(user.password)

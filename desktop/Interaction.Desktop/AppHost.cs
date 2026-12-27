@@ -80,7 +80,7 @@ internal sealed class AppHost
         try
         {
             if (Prefs.Restore() is { } device)
-                Attach(new DeviceApi(Prefs.Origin), device);
+                Attach(new DeviceApi(ServiceOrigin.Authority), device);
         }
         catch (Exception)
         {
@@ -182,11 +182,11 @@ internal sealed class AppHost
         ServiceException { Status: 429 } => L("Too many attempts. Try again later.", "Zbyt wiele prób. Spróbuj później."),
         ServiceException { Status: 422 } => L("Check the fields and permissions.", "Sprawdź pola i uprawnienia."),
         ServiceException { Status: 401 } => L("This device is no longer authorized.", "To urządzenie nie ma już dostępu."),
-        ArgumentException => L("Use an HTTPS server or a local development address.", "Użyj serwera HTTPS lub lokalnego adresu."),
+        ServiceException { Code: "conflict" } => L("That handle is already in use.", "Ta nazwa użytkownika jest już zajęta."),
         _ => L("Couldn’t complete that action. Check the connection and try again.", "Nie udało się ukończyć operacji. Sprawdź połączenie i spróbuj ponownie.")
     };
 
-    public async Task Enroll(string origin, string handle, string password, string label, string[] allowed, bool remember)
+    public async Task Enroll(bool register, string handle, string password, string label, string[] allowed, bool remember)
     {
         if (_busy) throw new ServiceException("device_busy", 409);
         if (Device != null) return;
@@ -194,11 +194,12 @@ internal sealed class AppHost
         DeviceApi? api = null;
         try
         {
-            api = new DeviceApi(origin);
-            var device = await api.EnrollAsync(handle, password, label, allowed);
+            api = new DeviceApi(ServiceOrigin.Authority);
+            var device = register
+                ? await api.RegisterAsync(handle, password, label, allowed, Prefs.Locale)
+                : await api.EnrollAsync(handle, password, label, allowed);
             if (Exiting) return;
             Alert(null);
-            Prefs.Origin = origin;
             Prefs.Safety = Prefs.Safety.ForNewEnrollment();
             Prefs.Permissions = allowed;
             try { Prefs.Remember(remember ? device : null); }

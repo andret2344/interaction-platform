@@ -232,69 +232,92 @@ internal sealed partial class ShellWindow : Window
         };
     }
 
-    private void Web(string path, string? server = null) => _host.Run(async () =>
+    private void Web(string path) => _host.Run(async () =>
     {
-        var root = DeviceApi.Origin(server ?? _prefs.Origin);
-        if (!await Launcher.LaunchUriAsync(new Uri(root, path)))
-            _host.Alert(L("Open the server address in your browser.", "Otwórz adres serwera w przeglądarce."));
+        if (!await Launcher.LaunchUriAsync(ServiceOrigin.Web(path)))
+            _host.Alert(L("Couldn’t open your browser.", "Nie udało się otworzyć przeglądarki."));
     });
+
+    private bool _register;
 
     private Control Connect()
     {
-        var address = new TextBox { Text = _prefs.Origin, MaxLength = 200 };
-        var name = new TextBox { Text = L("My desktop", "Mój komputer"), MaxLength = 60 };
-        var handle = new TextBox { PlaceholderText = L("Your handle", "Nazwa użytkownika"), MaxLength = 32 };
-        var password = new TextBox { PasswordChar = '●', MaxLength = 128 };
+        var register = _register;
+        var name = new TextBox { Text = L("My computer", "Mój komputer"), MaxLength = 60 };
+        var handle = new TextBox { MaxLength = 32, PlaceholderText = L("Your handle", "Nazwa użytkownika") };
+        var password = new TextBox { PasswordChar = '●', MaxLength = 128,
+            PlaceholderText = register ? L("At least 12 characters", "Co najmniej 12 znaków") : null };
         var messages = _ui.Check(L("Messages", "Wiadomości"), false);
         var reactions = _ui.Check(L("Reactions", "Reakcje"), false);
-        var remember = _ui.Check(L("Remember on this PC", "Zapamiętaj na tym komputerze"), false);
+        var remember = _ui.Check(L("Remember on this PC", "Zapamiętaj na tym komputerze"), true);
         remember.IsVisible = Preferences.SupportsStartup;
+        var action = register ? L("Create account", "Załóż konto") : L("Sign in", "Zaloguj się");
         Button submit = null!;
-        submit = _ui.Button(L("Connect desktop", "Połącz komputer"), () => _host.Run(async () =>
+        submit = _ui.Button(action, () => _host.Run(async () =>
         {
+            var username = handle.Text?.Trim() ?? "";
+            var secret = password.Text ?? "";
+            if (string.IsNullOrWhiteSpace(username) || secret.Length < (register ? 12 : 1) ||
+                string.IsNullOrWhiteSpace(name.Text))
+            {
+                _host.Alert(register ? L("Choose a handle and a password of at least 12 characters.",
+                    "Wybierz nazwę użytkownika i hasło o długości co najmniej 12 znaków.") :
+                    L("Fill in your sign-in details.", "Uzupełnij dane logowania."));
+                return;
+            }
             submit.IsEnabled = false;
-            submit.Content = L("Connecting…", "Łączenie…");
+            submit.Content = L("One moment…", "Chwileczkę…");
             var allowed = new List<string>();
             if (messages.IsChecked == true) allowed.Add("message");
             if (reactions.IsChecked == true) allowed.Add("reaction");
-            var secret = password.Text ?? "";
             password.Clear();
             try
             {
-                await _host.Enroll(address.Text?.Trim() ?? "", handle.Text?.Trim() ?? "", secret, name.Text?.Trim() ?? "",
-                    allowed.ToArray(), remember.IsChecked == true);
+                await _host.Enroll(register, username, secret, name.Text.Trim(), allowed.ToArray(), remember.IsChecked == true);
+                if (_host.Attached) _register = false;
             }
             finally
             {
                 submit.IsEnabled = true;
-                submit.Content = L("Connect desktop", "Połącz komputer");
+                submit.Content = action;
             }
         }), "primary");
         submit.IsDefault = true;
         submit.HorizontalAlignment = HorizontalAlignment.Stretch;
-        var login = _ui.Card(Stack(12,
-            _ui.Title(L("Connect this computer", "Połącz ten komputer"), 20),
-            _ui.Field(L("Server address", "Adres serwera"), address),
-            Columns("*,*", 10, _ui.Field(L("Handle", "Użytkownik"), handle), _ui.Field(L("Password", "Hasło"), password)),
-            _ui.Field(L("Device name", "Nazwa urządzenia"), name),
-            Stack(3, _ui.Text(L("Allow on this computer", "Zezwól na tym komputerze"), 13, _ui.Ink, FontWeight.SemiBold),
-                Row(15, messages, reactions),
-                _ui.Note(L("Start with none or pick a few. Change all 13 in Permissions.",
-                    "Możesz nie wybierać nic. Wszystkie 13 opcji znajdziesz w Uprawnieniach."))),
-            remember, submit, _ui.Button(L("Create an account in your browser", "Załóż konto w przeglądarce"),
-                () => Web("/register", address.Text?.Trim()), "flat", "arrow")));
+        var fields = Stack(12, _ui.Title(register ? L("Join Interaction", "Dołącz do Interaction") :
+            L("Welcome back", "Witaj ponownie"), 22));
+        if (register) fields.Children.Add(_ui.Note(L("Use 3–32 letters (a–z), digits or underscores for your handle.",
+            "Nazwa użytkownika może zawierać 3–32 litery (a–z), cyfry lub znaki podkreślenia.")));
+        fields.Children.Add(_ui.Field(L("Handle", "Użytkownik"), handle));
+        fields.Children.Add(_ui.Field(L("Password", "Hasło"), password));
+        fields.Children.Add(_ui.Field(L("Device name", "Nazwa urządzenia"), name));
+        fields.Children.Add(Stack(4, _ui.Text(L("Allow on this computer", "Zezwól na tym komputerze"), 13, _ui.Ink, FontWeight.SemiBold),
+            Row(15, messages, reactions),
+            _ui.Note(L("Optional. You’ll choose who can send them later.", "Opcjonalnie. Później wybierzesz, kto może je wysyłać."))));
+        fields.Children.Add(remember);
+        fields.Children.Add(submit);
+        fields.Children.Add(_ui.Button(register ? L("I already have an account", "Mam już konto") :
+            L("Create an account", "Załóż konto"), () =>
+        {
+            password.Clear();
+            _register = !register;
+            _host.Alert(null);
+            FillBody();
+        }, "flat"));
+        var login = _ui.Card(fields);
         login.VerticalAlignment = VerticalAlignment.Top;
         var welcome = Stack(19,
             _ui.Badge(L("Welcome", "Witaj")),
             _ui.Title(L("You choose what happens here.", "Ty decydujesz, co się dzieje."), 27),
-            Feature("shield", L("Every request is optional", "Każda prośba jest dobrowolna"),
-                L("Approve or decline each invitation. Emergency stop works offline.", "Przyjmuj lub odrzucaj zaproszenia. Zatrzymanie działa offline.")),
+            Feature("shield", L("You’re in control", "Masz kontrolę"),
+                L("Your friends need your permission to send interactions. Emergency stop works offline.",
+                  "Znajomi potrzebują Twojej zgody na wysyłanie interakcji. Zatrzymanie działa offline.")),
             Feature("desktop", L("Stays in your tray", "Działa w zasobniku"),
                 _host.TrayAvailable ?
-                    L("Minimize or close to keep receiving. Open the tray icon to return. Choose Exit to quit. Change this in Settings.",
-                      "Zminimalizuj lub zamknij, aby nadal odbierać. Wróć ikoną w zasobniku. Wybierz Zakończ, aby wyjść. Zmień to w Ustawieniach.") :
+                    L("Close the window to stay connected. Choose Exit in the tray to quit.",
+                      "Zamknij okno, aby utrzymać połączenie. Wybierz Zakończ w zasobniku, aby wyjść.") :
                     L("No tray detected. Closing will exit this app.", "Nie wykryto zasobnika. Zamknięcie zakończy aplikację.")),
-            _ui.Button(L("Try Playground offline", "Wypróbuj offline"), () => Navigate("play"), "primary", "play"),
+            _ui.Button(L("Try Playground offline", "Wypróbuj offline"), () => Navigate("play"), "accent", "play"),
             _ui.Button(L("Polski", "English"), () => { _prefs.Locale = L("pl", "en"); _host.RefreshAppearance(); }, "flat"));
         welcome.Margin = new Thickness(6, 14, 14, 0);
         return ResponsiveColumns("0.92*,1.12*", 20, 650, welcome, login);

@@ -24,14 +24,15 @@ public sealed class WindowsSettingsTests
     }
 
     [WindowsFact]
-    public void ProtectionIsOptInAndTheSerializedProfileDoesNotContainTheBearer()
+    public void SerializedProfileContainsNeitherBearerNorAnEditableOrigin()
     {
-        var prefs = new Preferences { Origin = "https://one.invalid", Permissions = ["message"] };
+        var prefs = new Preferences { Permissions = ["message"] };
         Assert.Null(prefs.Restore());
         var device = Example();
         prefs.Remember(device);
         var saved = JsonSerializer.Serialize(prefs, Wire.Json);
         Assert.False(saved.Contains(device.Token, StringComparison.Ordinal));
+        Assert.DoesNotContain("origin", saved, StringComparison.OrdinalIgnoreCase);
         var loaded = JsonSerializer.Deserialize<Preferences>(saved, Wire.Json)!;
         var restored = loaded.Restore();
         Assert.NotNull(restored);
@@ -46,11 +47,10 @@ public sealed class WindowsSettingsTests
     [WindowsFact]
     public void AChangedOriginOrInvalidStoredDeviceCannotSilentlyReconnect()
     {
-        var prefs = new Preferences { Origin = "https://one.invalid" };
-        prefs.Remember(Example());
-        prefs.Origin = "https://two.invalid";
+        var prefs = new Preferences();
+        var foreign = JsonSerializer.SerializeToUtf8Bytes(new { server = "https://other.invalid", device = Example() }, Wire.Json);
+        prefs.EncryptedDevice = Convert.ToBase64String(ProtectedData.Protect(foreign, null, DataProtectionScope.CurrentUser));
         Assert.Throws<InvalidDataException>(() => prefs.Restore());
-        prefs.Origin = "https://one.invalid";
         prefs.Remember(Example(-10));
         Assert.Throws<InvalidDataException>(() => prefs.Restore());
         prefs.Remember(Example() with { Token = "invalid" });

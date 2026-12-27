@@ -23,23 +23,25 @@ final readonly class Accounts
         return strtolower($input->pattern('handle', '/^[a-zA-Z0-9_]{3,32}$/D'));
     }
 
-    public function register(Input $input, string $ip): array
+    public function register(Input $input, string $ip, bool $desktop = false): array
     {
         $this->limiter->take('register', $ip, 8, 600);
-        $input->only('handle', 'displayName', 'locale', 'password');
+        $input->only('handle', 'displayName', 'locale', 'password', ...($desktop ? ['label', 'permissions'] : []));
         $handle = $this->handle($input);
-        $display = $input->string('displayName', 1, 60);
+        $display = $desktop && !isset($input->data['displayName']) ? $handle : $input->string('displayName', 1, 60);
         $locale = $input->enum('locale', ['en', 'pl'], 'en');
+        $label = $desktop ? $input->string('label', 1, 60) : null;
+        $permissions = $desktop ? $this->catalog->permissions($input, true) : [];
         $password = Secrets::password($input->string('password', 12, 128, false));
         $owner = Secrets::id();
-        return $this->db->transaction(function () use ($owner, $handle, $display, $locale, $password) {
+        return $this->db->transaction(function () use ($owner, $handle, $display, $locale, $password, $label, $permissions) {
             $this->db->execute(
                 'INSERT INTO users (id, handle, display_name, locale, password_hash, created_at) VALUES (?,?,?,?,?,?)',
                 [$owner, $handle, $display, $locale, $password, time()]
             );
             $this->db->execute('INSERT INTO activity_versions (owner_id) VALUES (?)', [$owner]);
             $this->db->audit($owner, 'registered');
-            return $this->session($owner, 'Browser');
+            return $label === null ? $this->session($owner, 'Browser') : $this->issueDevice($owner, $label, $permissions);
         });
     }
 
@@ -108,19 +110,23 @@ final readonly class Accounts
         $label = $input->string('label', 1, 60);
         $permissions = $this->catalog->permissions($input, true);
         return $this->db->transaction(function () use ($user, $label, $permissions) {
-            $owner = $this->lockVerified($user);
-            $count = $this->db->value('SELECT COUNT(*) FROM devices WHERE owner_id = ? AND expires_at > ?', [$owner, time()]);
-            Fault::require($count < 20, 'device_limit', 409);
-            $id = Secrets::id();
-            $token = Secrets::token('d');
-            $expires = time() + 90 * 86400;
-            $this->db->execute(
-                'INSERT INTO devices (id, owner_id, label, digest, permissions, created_at, expires_at) VALUES (?,?,?,?,?,?,?)',
-                [$id, $owner, $label, Secrets::digest($token), Json::encode($permissions), time(), $expires]
-            );
-            $this->db->audit($owner, 'device_enrolled', $id);
-            return compact('id', 'label', 'token', 'expires', 'permissions');
+            return $this->issueDevice($this->lockVerified($user), $label, $permissions);
         });
+    }
+
+    private function issueDevice(string $owner, string $label, array $permissions): array
+    {
+        $count = $this->db->value('SELECT COUNT(*) FROM devices WHERE owner_id = ? AND expires_at > ?', [$owner, time()]);
+        Fault::require($count < 20, 'device_limit', 409);
+        $id = Secrets::id();
+        $token = Secrets::token('d');
+        $expires = time() + 90 * 86400;
+        $this->db->execute(
+            'INSERT INTO devices (id, owner_id, label, digest, permissions, created_at, expires_at) VALUES (?,?,?,?,?,?,?)',
+            [$id, $owner, $label, Secrets::digest($token), Json::encode($permissions), time(), $expires]
+        );
+        $this->db->audit($owner, 'device_enrolled', $id);
+        return compact('id', 'label', 'token', 'expires', 'permissions');
     }
 
     public function profile(Principal $actor): array
