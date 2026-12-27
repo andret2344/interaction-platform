@@ -820,3 +820,11 @@ Previous checkpoint `cbe6c3d`.
 * Added atomic account plus device registration without browser credentials, sign-in and registration in the same bilingual form, an editable computer name, OS language, default Windows DPAPI persistence and opt-out. Reused the password policy, rate limit and default-empty scope.
 * Both target builds passed. Linux ran 52 core tests and 11 preference tests, with 2 live and 4 Windows-only tests skipped. Verified the new form in an isolated X11 window. OpenAPI generation, validation, documentation and whitespace checks passed. The full PHP suite is running. Installed Windows and live authentication are still to be checked on this revision.
 * Next implement verified email, recovery, session revocation and shared invitations. Manual-approval grants from the earlier model will need fresh opt-in before automatic execution.
+
+## 95 · Email verification and recovery across both clients
+
+Previous checkpoint `21ca802`.
+
+* Added optional recovery email on both registration paths, password-protected updates, purpose-bound single-use codes, rate limits, uniform recovery requests, password replacement and sign-out everywhere. The private development sink cannot send externally. Added service worker configuration, retention and restore quarantine. Removed the web guide’s obsolete server-address step.
+* The previous checkpoint passed PHP tests (71 tests, 7,669 assertions) and PHPStan. Applied migration 010 twice. New PHP suite passed (75 tests, 8,031 assertions) and PHPStan was clean. First logout test used an undeclared link input. Corrected its fixture and reran the full suite. Live .NET passed 54 tests including native registration, browser sign-in, device identity, real sockets and all modules. Web typecheck, production build and 53 Vitest tests passed. Real Chromium on loopback exercised account setup, isolated email verification, sign-out everywhere, recovery, new password login, Polish locale, mobile controls and accessibility. Checked OpenAPI, Compose, actionlint, local links and whitespace.
+* A real production mail domain and relay, Windows authentication and physical devices still require verification. No external messages or deployment. Next add Friend Links, shared groups and indefinite Open Links.

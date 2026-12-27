@@ -27,6 +27,9 @@ public sealed partial class DeviceApi : IDeviceTransport, IDisposable
     private readonly Uri _socket;
     private sealed record Problem(string Error);
     private sealed record DeviceReceipt(string Id);
+    private sealed record MailReceipt(bool Requested);
+    private sealed record ResetReceipt(bool Changed);
+    private sealed record LogoutReceipt(bool SignedOut);
 
     // Validate the literal address before Uri normalizes aliases, credentials or traversal segments.
     [GeneratedRegex(@"\A(?:https://[a-zA-Z0-9.-]+|http://(?:localhost|127\.0\.0\.1))(?::[0-9]{1,5})?/?\z",
@@ -64,7 +67,8 @@ public sealed partial class DeviceApi : IDeviceTransport, IDisposable
     {
         using var request = new HttpRequestMessage(method, route)
         {
-            Content = new StringContent(JsonSerializer.Serialize(payload, Wire.Json), System.Text.Encoding.UTF8, "application/json"),
+            Content = method == HttpMethod.Get ? null :
+                new StringContent(JsonSerializer.Serialize(payload, Wire.Json), System.Text.Encoding.UTF8, "application/json"),
         };
         if (token != null)
         {
@@ -84,8 +88,43 @@ public sealed partial class DeviceApi : IDeviceTransport, IDisposable
     }
 
     public Task<Enrollment> RegisterAsync(string handle, string password, string label, string[] permissions,
-        string locale, CancellationToken ct = default) =>
-        Authenticate("devices/register", new { handle, password, label, permissions, locale }, label, permissions, ct);
+        string locale, string? email = null, CancellationToken ct = default) =>
+        Authenticate("devices/register", string.IsNullOrWhiteSpace(email)
+            ? new { handle, password, label, permissions, locale }
+            : new { handle, password, label, permissions, locale, email }, label, permissions, ct);
+
+    public Task<EmailState> EmailAsync(Enrollment device, CancellationToken ct = default) =>
+        Send<EmailState>(HttpMethod.Get, "me/email", new { }, device.Token, ct);
+
+    public async Task RequestEmailAsync(Enrollment device, string email, string password, CancellationToken ct = default)
+    {
+        var result = await Send<MailReceipt>(HttpMethod.Post, "me/email", new { email, password }, device.Token, ct).ConfigureAwait(false);
+        if (!result.Requested) throw new InvalidDataException("Email request failed");
+    }
+
+    public async Task VerifyEmailAsync(Enrollment device, string code, CancellationToken ct = default)
+    {
+        var result = await Send<EmailState>(HttpMethod.Post, "me/email/verify", new { code }, device.Token, ct).ConfigureAwait(false);
+        if (!result.Verified || result.Pending) throw new InvalidDataException("Verification failed");
+    }
+
+    public async Task RecoverAsync(string email, CancellationToken ct = default)
+    {
+        var result = await Send<MailReceipt>(HttpMethod.Post, "auth/recover", new { email }, null, ct).ConfigureAwait(false);
+        if (!result.Requested) throw new InvalidDataException("Recovery request failed");
+    }
+
+    public async Task ResetAsync(string email, string code, string newPassword, CancellationToken ct = default)
+    {
+        var result = await Send<ResetReceipt>(HttpMethod.Post, "auth/reset", new { email, code, newPassword }, null, ct).ConfigureAwait(false);
+        if (!result.Changed) throw new InvalidDataException("Reset failed");
+    }
+
+    public async Task LogoutAllAsync(Enrollment device, string password, CancellationToken ct = default)
+    {
+        var result = await Send<LogoutReceipt>(HttpMethod.Post, "auth/logout-all", new { password }, device.Token, ct).ConfigureAwait(false);
+        if (!result.SignedOut) throw new InvalidDataException("Logout failed");
+    }
 
     public Task<Enrollment> EnrollAsync(string handle, string password, string label,
         string[] permissions, CancellationToken ct = default) =>

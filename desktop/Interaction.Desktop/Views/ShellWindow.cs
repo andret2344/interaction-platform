@@ -245,6 +245,7 @@ internal sealed partial class ShellWindow : Window
         var register = _register;
         var name = new TextBox { Text = L("My computer", "Mój komputer"), MaxLength = 60 };
         var handle = new TextBox { MaxLength = 32, PlaceholderText = L("Your handle", "Nazwa użytkownika") };
+        var email = new TextBox { MaxLength = 254 };
         var password = new TextBox { PasswordChar = '●', MaxLength = 128,
             PlaceholderText = register ? L("At least 12 characters", "Co najmniej 12 znaków") : null };
         var messages = _ui.Check(L("Messages", "Wiadomości"), false);
@@ -273,7 +274,8 @@ internal sealed partial class ShellWindow : Window
             password.Clear();
             try
             {
-                await _host.Enroll(register, username, secret, name.Text.Trim(), allowed.ToArray(), remember.IsChecked == true);
+                await _host.Enroll(register, username, secret, name.Text.Trim(), allowed.ToArray(), remember.IsChecked == true,
+                    register ? email.Text?.Trim() : null);
                 if (_host.Attached) _register = false;
             }
             finally
@@ -289,6 +291,7 @@ internal sealed partial class ShellWindow : Window
         if (register) fields.Children.Add(_ui.Note(L("Use 3–32 letters (a–z), digits or underscores for your handle.",
             "Nazwa użytkownika może zawierać 3–32 litery (a–z), cyfry lub znaki podkreślenia.")));
         fields.Children.Add(_ui.Field(L("Handle", "Użytkownik"), handle));
+        if (register) fields.Children.Add(_ui.Field(L("Recovery email (optional)", "E-mail do odzyskiwania konta (opcjonalnie)"), email));
         fields.Children.Add(_ui.Field(L("Password", "Hasło"), password));
         fields.Children.Add(_ui.Field(L("Device name", "Nazwa urządzenia"), name));
         fields.Children.Add(Stack(4, _ui.Text(L("Allow on this computer", "Zezwól na tym komputerze"), 13, _ui.Ink, FontWeight.SemiBold),
@@ -296,6 +299,12 @@ internal sealed partial class ShellWindow : Window
             _ui.Note(L("Optional. You’ll choose who can send them later.", "Opcjonalnie. Później wybierzesz, kto może je wysyłać."))));
         fields.Children.Add(remember);
         fields.Children.Add(submit);
+        if (!register) fields.Children.Add(_ui.Button(L("Forgot password?", "Nie pamiętasz hasła?"), () =>
+        {
+            password.Clear();
+            _host.Alert(null);
+            _body.Content = Recovery();
+        }, "flat"));
         fields.Children.Add(_ui.Button(register ? L("I already have an account", "Mam już konto") :
             L("Create an account", "Załóż konto"), () =>
         {

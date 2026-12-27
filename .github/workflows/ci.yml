@@ -77,6 +77,9 @@ jobs:
           php "$IP_TEST_RELEASE/backend/bin/migrate.php"
           PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8789 -t "$IP_TEST_RELEASE/backend/public" "$IP_TEST_RELEASE/backend/public/index.php" > /dev/null 2>&1 &
           php "$IP_TEST_RELEASE/backend/bin/realtime.php" start &
+          IP_MAILBOX=$(mktemp -d "$RUNNER_TEMP/ip-mail.XXXXXXXX")
+          export IP_MAILBOX
+          php "$IP_TEST_RELEASE/backend/bin/mail.php" --work &
           unset MYSQL_PASSWORD REDIS_URL
           curl --retry 8 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8789/api/v1/health
           node --test tests/realtime.mjs

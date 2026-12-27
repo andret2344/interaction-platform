@@ -53,6 +53,7 @@ public sealed record StateFrame(int V, string Type, long Seq, long ServerTime, D
 
 public sealed record Decision(string Id, string Status, long Deadline);
 public sealed record SafetyState(bool Paused, bool LinksSuspended, long SafetyRevision);
+public sealed record EmailState(bool Verified, bool Pending);
 public sealed record Invitation(Delivery Request, Grant Grant);
 public enum ReceiptStatus { Completed, Unconfirmed, Dismissed, Stopped }
 public sealed record Receipt(string Kind, ReceiptStatus Status, bool Local, DateTimeOffset Time);

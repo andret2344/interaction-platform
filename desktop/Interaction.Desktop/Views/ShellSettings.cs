@@ -150,8 +150,9 @@ internal sealed partial class ShellWindow
         var result = Stack(16, appearance, _ui.Card(system));
         if (_host.Device != null)
         {
+            if (_host.Attached) result.Children.Insert(0, AccountSecurity(_host.Device));
             var confirm = new ContentControl();
-            var remove = _ui.Button(L("Disconnect device", "Rozłącz urządzenie"), () =>
+            var remove = _ui.Button(L("Sign out", "Wyloguj się"), () =>
                 confirm.Content = Stack(10,
                     _ui.Note(L("This removes your desktop credentials, associated links and device history. Continue?",
                         "Usuniemy dane połączenia, powiązane linki i historię urządzenia. Kontynuować?")),

@@ -76,10 +76,22 @@ abstract class ApiCase extends TestCase
         return $creds + ['token' => $token, 'id' => $user['id'], 'session' => $user['sessionId']];
     }
 
-    protected function desktopMember(): array
+    protected function mailCode(string $email, string $purpose): string
+    {
+        $code = null;
+        $sent = $this->s->codes->dispatch(static function ($address, $kind, $value, $locale) use ($email, $purpose, &$code) {
+            if ($email === $address && $kind === $purpose && in_array($locale, ['en', 'pl'], true)) $code = $value;
+            return true;
+        });
+        self::assertTrue($sent && is_string($code) && strlen($code) === 16, 'Expected exactly one local delivery');
+        return $code;
+    }
+
+    protected function desktopMember(?string $email = null): array
     {
         $creds = ['handle' => 'desk_'.bin2hex(random_bytes(6)), 'password' => Secrets::token('p')];
         $register = $creds + ['locale' => 'pl', 'label' => 'Laptop', 'permissions' => []];
+        if ($email !== null) $register['email'] = $email;
         $response = $this->call('POST', '/devices/register', $register);
         self::assertSame(201, $response->getStatusCode());
         self::assertSame([], $response->headers->getCookies());

@@ -179,6 +179,7 @@ internal sealed class AppHost
         ServiceException { Code: "safety_changed" or "safety_pending" } => L("Wait for the latest safety status, then review your choice.",
             "Poczekaj na aktualny stan zabezpieczeń i sprawdź swój wybór."),
         ServiceException { Code: "invalid_credentials" } => L("Check your handle and password.", "Sprawdź nazwę i hasło."),
+        ServiceException { Code: "invalid_code" } => L("Check the code or request a new one.", "Sprawdź kod lub poproś o nowy."),
         ServiceException { Status: 429 } => L("Too many attempts. Try again later.", "Zbyt wiele prób. Spróbuj później."),
         ServiceException { Status: 422 } => L("Check the fields and permissions.", "Sprawdź pola i uprawnienia."),
         ServiceException { Status: 401 } => L("This device is no longer authorized.", "To urządzenie nie ma już dostępu."),
@@ -186,7 +187,7 @@ internal sealed class AppHost
         _ => L("Couldn’t complete that action. Check the connection and try again.", "Nie udało się ukończyć operacji. Sprawdź połączenie i spróbuj ponownie.")
     };
 
-    public async Task Enroll(bool register, string handle, string password, string label, string[] allowed, bool remember)
+    public async Task Enroll(bool register, string handle, string password, string label, string[] allowed, bool remember, string? email)
     {
         if (_busy) throw new ServiceException("device_busy", 409);
         if (Device != null) return;
@@ -196,7 +197,7 @@ internal sealed class AppHost
         {
             api = new DeviceApi(ServiceOrigin.Authority);
             var device = register
-                ? await api.RegisterAsync(handle, password, label, allowed, Prefs.Locale)
+                ? await api.RegisterAsync(handle, password, label, allowed, Prefs.Locale, email)
                 : await api.EnrollAsync(handle, password, label, allowed);
             if (Exiting) return;
             Alert(null);
@@ -207,7 +208,7 @@ internal sealed class AppHost
             Save();
             Attach(api, device with { Permissions = allowed });
             api = null;
-            Main.Navigate("home");
+            Main.Navigate(register && !string.IsNullOrEmpty(email) ? "settings" : "home");
             if (remember && Prefs.EncryptedDevice == null)
                 Alert(L("Connected for this session only. Windows credential storage is unavailable.",
                     "Połączono tylko na tę sesję. Magazyn poświadczeń Windows jest niedostępny."));
@@ -244,6 +245,10 @@ internal sealed class AppHost
             L("The result couldn’t be confirmed.", "Nie udało się potwierdzić wyniku."));
         Client.Start();
     }
+
+    public DeviceApi ApiFor(Enrollment displayed) =>
+        _api != null && Device == displayed && Attached && !Exiting && !_busy ? _api :
+            throw new ServiceException("device_changed", 409);
 
     public async Task ApplyPermissions(string[] selected)
     {

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { recoverAccount } from './recovery'
 import { accessible, api, assertRevoked, button, createLink, guestToken, id, openGuest, origin, register, revoke, socketUrl } from './support'
 
 // Only these two cases deliberately intercept specific requests. In WebKit, an active
@@ -6,7 +7,7 @@ import { accessible, api, assertRevoked, button, createLink, guestToken, id, ope
 test.use({ serviceWorkers: 'block' })
 
 test('sign-in, language, accessible responsive controls and session revocation', async ({ page, browser }) => {
-  test.setTimeout(85_000)
+  test.setTimeout(110_000)
   const pageErrors: string[] = []
   page.on('pageerror', e => pageErrors.push(e.name))
   await page.goto('/')
@@ -106,6 +107,7 @@ test('sign-in, language, accessible responsive controls and session revocation',
     await button(page,'Enable links').click()
     await expect(button(page,'Suspend all links')).toBeVisible()
     await page.goto('/settings')
+    if (process.env.IP_MAILBOX) password = await recoverAccount(page, user.handle, password)
     await button(page, 'Ocean').click()
     await page.getByLabel('Display name').fill('Ala')
     await page.getByLabel('Language').selectOption('pl')

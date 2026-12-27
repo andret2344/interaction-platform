@@ -47,6 +47,12 @@ final readonly class Api
         $this->route('POST', '/auth/register', '', fn ($a, $b, $id, $ip) => $this->session($account->register($b, $ip), 201));
         $this->route('POST', '/auth/login', '', fn ($a, $b, $id, $ip) => $this->session($account->login($b, $ip)));
         $this->route('POST', '/auth/logout', 'member', fn ($a) => $this->forget($account->revokeSession($a, $a->id)));
+        $this->route('POST', '/auth/logout-all', 'member device', fn ($a, $b) => $this->forget($account->logoutAll($a, $b)));
+        $this->route('POST', '/auth/recover', '', fn ($a, $b, $id, $ip) => $s->codes->recover($b, $ip));
+        $this->route('POST', '/auth/reset', '', fn ($a, $b, $id, $ip) => $account->resetPassword($b, $ip));
+        $this->route('GET', '/me/email', 'member device', fn ($a) => $s->codes->status($a));
+        $this->route('POST', '/me/email', 'member device', fn ($a, $b, $id, $ip) => $account->requestEmail($a, $b, $ip));
+        $this->route('POST', '/me/email/verify', 'member device', fn ($a, $b) => $s->codes->verify($a, $b));
         $this->route('GET', '/me', 'member', fn ($a) => $account->profile($a));
         $this->route('PATCH', '/me', 'member', fn ($a, $b) => $account->update($a, $b));
         $this->route('PATCH', '/me/password', 'member', fn ($a, $b) => $this->forget($account->changePassword($a, $b)));

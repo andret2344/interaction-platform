@@ -64,7 +64,14 @@ final class HttpContractTest extends ApiCase
         HttpContract::beginCoverage();
         $this->send('GET', '/health');
         $this->send('GET', '/auth/session');
-        $this->desktopMember();
+        $desk = $this->desktopMember();
+        $email = Secrets::id().'@example.invalid';
+        $this->send('GET', '/me/email', [], $desk['device']['token']);
+        $this->send('POST', '/me/email', ['email'=>$email, 'password'=>$desk['password']], $desk['device']['token']);
+        $this->send('POST', '/me/email/verify', ['code'=>$this->mailCode($email, 'verify')], $desk['token']);
+        $this->send('POST', '/auth/logout-all', ['password'=>$desk['password']], $desk['device']['token']);
+        $this->send('POST', '/auth/recover', compact('email'));
+        $this->send('POST', '/auth/reset', ['email'=>$email, 'code'=>$this->mailCode($email, 'reset'), 'newPassword'=>Secrets::token('p')]);
         $alex = $this->member();
         $sam = $this->member();
         $a = $alex['token'];

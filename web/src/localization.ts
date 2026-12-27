@@ -83,6 +83,7 @@ export function errorText(code: string): string {
     session_changed: ['Another tab switched accounts. Sign in again.', 'Konto zmieniono w innej karcie. Zaloguj się ponownie.'],
     invalid_snapshot: ['This session could not be verified. Reconnect before sending.', 'Nie udało się potwierdzić sesji. Połącz się ponownie przed wysłaniem prośby.'],
     same_password: ['Choose a different new password.', 'Wybierz inne nowe hasło.'],
+    invalid_code: ['Check the code or request a new one.', 'Sprawdź kod lub poproś o nowy.'],
     invalid_credentials: ['Check your handle and password.', 'Sprawdź nazwę użytkownika i hasło.'],
     unauthorized: ['Your session has ended. Sign in again.', 'Sesja się zakończyła. Zaloguj się ponownie.'],
     contact_unavailable: ['That account is unavailable. Check the handle.', 'To konto jest niedostępne. Sprawdź nazwę.'],

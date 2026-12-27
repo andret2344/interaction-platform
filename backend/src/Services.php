@@ -8,7 +8,7 @@ use Interaction\Sharing\{Connections, Groups, OpenLinks};
 use Interaction\Realtime\{State, Wakeups};
 use Interaction\Rewards\Rewards;
 use Interaction\Flows\{Flows, Graph, Runner};
-use Interaction\Security\{Accounts, Auth, Limiter};
+use Interaction\Security\{AccountCodes, Accounts, Auth, Limiter};
 use Interaction\Support\{Config, Database};
 use Predis\Client;
 
@@ -21,6 +21,7 @@ final readonly class Services
     public Auth $auth;
     public Limiter $limits;
     public Accounts $accounts;
+    public AccountCodes $codes;
     public Catalog $catalog;
     public Lifecycle $life;
     public OpenLinks $links;
@@ -56,6 +57,7 @@ final readonly class Services
         $this->runner = new Runner($this->db, $this->access, $this->life, $this->requests);
         $this->history = new History($this->db);
         $this->state = new State($this->db, $this->auth, $this->access, $this->history, $this->life);
-        $this->accounts = new Accounts($this->db, $this->auth, $this->limits, $this->catalog, $this->life);
+        $this->codes = new AccountCodes($this->db, $this->auth, $this->limits);
+        $this->accounts = new Accounts($this->db, $this->auth, $this->limits, $this->catalog, $this->life, $this->codes);
     }
 }

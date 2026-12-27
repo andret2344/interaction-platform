@@ -54,7 +54,16 @@ const profile = component('Member', record({
   id, handle, ...profileFields, ...safetyFields, sessionId: id, devices: list(deviceInfo), sessions: list(session),
 }))
 component('SessionStatus', one(record({ member: { type: 'null' } }), record({ member: profile, revision: version })))
-component('Register', record({ handle, displayName: label, password: { ...password, minLength: 12 }, locale }, ['locale']))
+const email = { ...str(3, 254), format: 'email', writeOnly: true }
+const code = { ...pattern('^[0-9A-Fa-f]{16}$'), writeOnly: true }
+component('Register', record({ handle, displayName: label, password: { ...password, minLength: 12 }, locale, email }, ['locale', 'email']))
+component('RequestEmail', record({ email, password }))
+component('Recover', record({ email }))
+component('VerifyEmail', record({ code }))
+component('ResetPassword', record({ email, code, newPassword: { ...password, minLength: 12 } }))
+component('MailRequested', record({ requested: { const: true } }))
+component('EmailStatus', record({ verified: flag, pending: flag }))
+component('SignedOut', record({ signedOut: { const: true } }))
 component('Login', record({ handle, password, label }, ['label']))
 component('EditProfile', one(
   record({ displayName: label, locale }),
@@ -66,7 +75,7 @@ component('PasswordChanged', record({ changed: { const: true } }))
 component('DeleteAccount', record({ password }))
 component('Enroll', record({ handle, password, label, permissions: policy }))
 component('RegisterDesktop', record({ handle, displayName: label, password: { ...password, minLength: 12 }, locale,
-  label, permissions: policy }, ['locale', 'displayName']))
+  label, permissions: policy, email }, ['locale', 'displayName', 'email']))
 component('Enrollment', record({ id, label, permissions: policy, expires: time, token: token('d') }))
 component('DeviceEdit', one(
   { description: 'Member. Rename or reduce only.', ...record({ label, permissions: policy }) },
@@ -281,7 +290,7 @@ function route(tag, method, path, operationId, summary, roles, input, output, st
   if (path === '/activity/requests') headers.push(param('filter'), param('visit'), param('earlierRequest'))
   if (path === '/activity/security') headers.push(param('earlierAudit'))
   const success = { description: status === 201 ? 'Created' : 'OK', content: body(ref(output)) }
-  if (output === 'BrowserSessionIssued' || ['logout', 'deleteAccount', 'changePassword'].includes(operationId)) {
+  if (output === 'BrowserSessionIssued' || ['logout', 'logoutAll', 'deleteAccount', 'changePassword'].includes(operationId)) {
     success.headers = { 'Set-Cookie': { description: 'Set or clear ip_session for /api/v1.', schema: { type: 'string' } } }
   }
   item[operation] = {
@@ -302,6 +311,12 @@ route('Accounts', 'POST', '/auth/register', 'register', 'Create an account and s
 route('Accounts', 'POST', '/auth/login', 'login', 'Start a browser session', '', 'Login', 'BrowserSessionIssued', 200,
   'At most 24 active sessions per account. A new login beyond that limit signs out the oldest browser session.')
 route('Accounts', 'POST', '/auth/logout', 'logout', 'End the current browser session', member, 'Empty', 'IdReceipt')
+route('Accounts', 'POST', '/auth/logout-all', 'logoutAll', 'End every session and revoke desktop access and Open Links', owner, 'DeleteAccount', 'SignedOut')
+route('Accounts', 'POST', '/auth/recover', 'recover', 'Request a password recovery code', '', 'Recover', 'MailRequested')
+route('Accounts', 'POST', '/auth/reset', 'resetPassword', 'Replace password and retire all sessions and devices', '', 'ResetPassword', 'PasswordChanged')
+route('Accounts', 'GET', '/me/email', 'emailStatus', 'Check recovery setup without returning the address', owner, null, 'EmailStatus')
+route('Accounts', 'POST', '/me/email', 'requestVerification', 'Confirm current password to add or change a recovery address', owner, 'RequestEmail', 'MailRequested')
+route('Accounts', 'POST', '/me/email/verify', 'verifyEmail', 'Verify a one-time email code', owner, 'VerifyEmail', 'EmailStatus')
 route('Accounts', 'GET', '/me', 'getProfile', 'Read the profile, safety state, sessions and devices', member, null, 'Member')
 route('Accounts', 'PATCH', '/me', 'editProfile', 'Update display preferences and reward participation', member, 'EditProfile', 'Member', 200,
   'Omit rewardsEnabled for display-only changes. Opt-in requires the last observed safetyRevision.')

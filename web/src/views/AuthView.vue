@@ -3,7 +3,8 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { AtSign, ArrowRight, Eye, EyeOff, LockKeyhole, ShieldCheck, UserRound } from '@lucide/vue'
 import { api, ApiError, message } from '../api'
-import { session } from '../state'
+import { notify, session } from '../state'
+import RecoveryForm from '../components/RecoveryForm.vue'
 import { language, t, usePageTitle } from '../localization'
 import { destination } from '../router'
 import Brand from '../components/Brand.vue'
@@ -16,11 +17,13 @@ const heading = ref<HTMLHeadingElement>()
 usePageTitle(() => register.value ? t('Create an account', 'Utwórz konto') : t('Sign in', 'Zaloguj się'))
 const handle = ref('')
 const displayName = ref('')
+const email = ref('')
+const recovering = ref(false)
 const password = ref('')
 const reveal = ref(false)
 const busy = ref(false)
 const error = ref('')
-watch(register, () => { error.value = ''; password.value = ''; reveal.value = false })
+watch(register, () => { error.value = email.value = password.value = ''; reveal.value = recovering.value = false })
 watch(register, () => heading.value?.focus({ preventScroll: true }), { flush: 'post' })
 
 async function submit() {
@@ -31,11 +34,15 @@ async function submit() {
   try {
     await api(path, 'POST', {
       handle: handle.value.trim(), password: password.value,
-      ...(register.value ? { displayName: displayName.value.trim(), locale: language.value } : {}),
+      ...(register.value ? { displayName: displayName.value.trim(), locale: language.value,
+        ...(email.value && { email: email.value }) } : {}),
     })
     password.value = ''
     await session()
-    await router.replace(destination(route.query.next))
+    const verify = register.value && !!email.value
+    email.value = ''
+    await router.replace(verify && !route.query.next ? '/settings' : destination(route.query.next))
+    if (verify) notify(t('Enter the code from your email in Account settings.', 'Wpisz kod z e-maila w ustawieniach konta.'))
   } catch (e) {
     error.value = e instanceof ApiError && e.code === 'conflict'
       ? t('That handle is taken. Please choose another.', 'Ta nazwa jest zajęta. Wybierz inną.') : message(e)
@@ -57,6 +64,11 @@ async function submit() {
     <div class="auth-main">
       <div class="auth-top"><Brand /><Preferences /></div>
       <section aria-labelledby="access-title" class="auth-form">
+        <template v-if="recovering">
+          <h2 id="access-title">{{ t('Recover access', 'Odzyskaj dostęp') }}</h2>
+          <RecoveryForm @close="recovering = false" />
+        </template>
+        <template v-else>
         <h2 id="access-title" ref="heading" tabindex="-1">{{ register ? t('Create an account', 'Utwórz konto') : t('Welcome back', 'Witaj ponownie') }}</h2>
         <p class="lead">{{ register ? t('Choose a name people can find you by.', 'Wybierz nazwę, po której inni Cię znajdą.') : t('Sign in to your interaction space.', 'Zaloguj się do swojej przestrzeni.') }}</p>
         <form @submit.prevent="submit">
@@ -68,6 +80,10 @@ async function submit() {
             {{ t('Handle', 'Nazwa użytkownika') }}
             <span class="input-with-icon"><AtSign /><input v-model="handle" autocomplete="username" autocapitalize="off" spellcheck="false" required maxlength="32" pattern="[a-zA-Z0-9_]{3,32}" :placeholder="t('Your handle', 'Twoja nazwa')" /></span>
             <small v-if="register">{{ t('3–32 letters, numbers or underscores. Use A–Z.', '3–32 znaki. Użyj liter A–Z, cyfr lub podkreślenia.') }}</small>
+          </label>
+          <label v-if="register" class="field">
+            {{ t('Recovery email (optional)', 'E-mail do odzyskiwania konta (opcjonalnie)') }}
+            <input v-model.trim="email" type="email" autocomplete="email" maxlength="254" />
           </label>
           <div class="field">
             <label for="password">{{ t('Password', 'Hasło') }}</label>
@@ -86,12 +102,16 @@ async function submit() {
             {{ register ? t('Create account', 'Utwórz konto') : t('Sign in', 'Zaloguj się') }} <ArrowRight />
           </button>
         </form>
+        <button v-if="!register" type="button" class="flat" :disabled="busy" @click="recovering = true; password = error = ''; reveal = false">
+          {{ t('Forgot password?', 'Nie pamiętasz hasła?') }}
+        </button>
         <div class="auth-switch">
           {{ register ? t('Already have an account?', 'Masz już konto?') : t('New here?', 'Pierwszy raz tutaj?') }}
           <RouterLink :to="{ path: register ? '/login' : '/register', query: route.query }">
             {{ register ? t('Sign in', 'Zaloguj się') : t('Create an account', 'Utwórz konto') }}
           </RouterLink>
         </div>
+        </template>
       </section>
       <p class="auth-foot"><ShieldCheck />{{ t('Every interaction starts with your consent.', 'Każda interakcja wymaga Twojej zgody.') }}</p>
     </div>

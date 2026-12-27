@@ -1,5 +1,11 @@
 # Running the service
 
+## Account mail transport
+
+The [mail worker](../backend/bin/mail.php) polls the same database independently of HTTP and delivery. A development Compose stack uses a private, local-only mailbox in the mail container at `/app/backend/var/mail`. For native dev or test runs set `IP_MAILBOX` to an absolute, private 0700 directory outside any web root and run `php backend/bin/mail.php --work` against the same isolated database. Read only the test recipient’s file locally. Never publish this directory or include it in support logs. The worker removes its development messages after 15 minutes. Use `--once` for one bounded batch.
+
+Before production, replace the reserved [official origin](../contracts/service-origin.txt) in the build and match it in the environment and TLS configuration. Configure the [mail service](../infra/debian/interaction-mail.service) with a locally restricted sendmail-compatible relay for the domain's no-reply address. The production worker refuses the .invalid placeholder, a development mailbox or PHP mail logging. Verify sender authentication, relay delivery, suppression, retention, privacy and systemd sandbox compatibility with an approved test domain before enabling the unit. This repository includes no external relay, credentials or live delivery evidence. Stop the mail worker before a restore and quarantine old codes before restarting it.
+
 Use the [README](../README.md) to start development. This guide describes a single-origin, single-gateway deployment. None of the workflows publishes or deploys a service. The examples below assume control of the host, DNS, a certificate and the service data. Run them only on a host designated for this purpose.
 
 ## Local containers

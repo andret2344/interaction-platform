@@ -54,9 +54,19 @@ public sealed class LiveServiceTests
         var ct = timer.Token;
         var handle = "cs_" + Guid.NewGuid().ToString("N")[..16];
         var password = Guid.NewGuid().ToString("N");
-        using var signUp = await owner.PostAsJsonAsync("auth/register", new { handle, password, displayName = "Sample" }, ct);
-        signUp.EnsureSuccessStatusCode();
-        try { await scenario(owner, guest, api, handle, password, ct); }
+        var first = await api.RegisterAsync(handle, password, "My computer", [], "en", ct: ct);
+        using var signIn = await owner.PostAsJsonAsync("auth/login", new { handle, password }, ct);
+        signIn.EnsureSuccessStatusCode();
+        try
+        {
+            var profile = await owner.GetFromJsonAsync<JsonElement>("me", ct);
+            Assert.Equal(first.Id, profile.GetProperty("devices")[0].GetProperty("id").GetString());
+            Assert.Equal(new EmailState(false, false), await api.EmailAsync(first, ct));
+            await api.RevokeAsync(first, ct);
+            var revoked = await Assert.ThrowsAsync<ServiceException>(() => api.EmailAsync(first, ct));
+            Assert.Equal(401, revoked.Status);
+            await scenario(owner, guest, api, handle, password, ct);
+        }
         finally
         {
             using var deletion = new HttpRequestMessage(HttpMethod.Delete, "me")

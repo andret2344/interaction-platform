@@ -11,6 +11,7 @@ import PasswordDialog from '../components/PasswordDialog.vue'
 import PermissionPicker from '../components/PermissionPicker.vue'
 import ScopeSummary from '../components/ScopeSummary.vue'
 import DeviceGuide from '../components/DeviceGuide.vue'
+import EmailSettings from '../components/EmailSettings.vue'
 
 const includesNotices = import.meta.env.PROD
 const router = useRouter()
@@ -27,7 +28,7 @@ const rewardsEnabled = computed({
 })
 const device = ref<Device>()
 const available = ref<Kind[]>([])
-const prompt = ref<'device' | 'session' | 'delete' | 'guide' | 'edit' | 'password' | ''>('')
+const prompt = ref<'device' | 'session' | 'delete' | 'guide' | 'edit' | 'password' | 'logoutAll' | ''>('')
 const session = ref<Session>()
 const password = ref('')
 const { busy, error, run } = useTask()
@@ -63,6 +64,14 @@ function select(d: Device, edit: boolean) {
 }
 function confirm() {
   void run(async () => {
+    if (prompt.value === 'logoutAll') {
+      try { await api('/auth/logout-all', 'POST', { password: password.value }) }
+      finally { password.value = '' }
+      reset()
+      await router.replace('/login')
+      notify(t('Signed out everywhere.', 'Wylogowano ze wszystkich urządzeń.'))
+      return
+    }
     if (prompt.value === 'delete') {
       await api('/me', 'DELETE', { password: password.value })
       password.value = ''
@@ -84,6 +93,7 @@ function confirm() {
 <template>
   <div v-if="member" class="page-stack">
     <h1>{{ t('Account settings', 'Ustawienia konta') }}</h1>
+    <EmailSettings />
     <div class="card-grid">
       <form class="panel form-stack" @submit.prevent="save">
         <div class="inline"><UserRound /><h2>{{ t('Profile', 'Profil') }}</h2></div>
@@ -153,6 +163,7 @@ function confirm() {
         <span v-if="s.id === member.sessionId" class="badge ok">{{ t('Current session', 'Bieżąca sesja') }}</span>
         <button v-else class="outline compact" @click="prompt = 'session'; session = s; error = ''">{{ t('End session', 'Zakończ sesję') }}</button>
       </div>
+      <button class="outline" @click="prompt = 'logoutAll'; error = ''">{{ t('Sign out everywhere', 'Wyloguj ze wszystkich urządzeń') }}</button>
     </section>
     <section class="panel split setting-row">
       <div class="stack"><h2>{{ t('Delete account', 'Usuń konto') }}</h2>
@@ -174,12 +185,13 @@ function confirm() {
         <button class="primary" :disabled="busy || !validScope(device.permissions)">{{ t('Save desktop', 'Zapisz komputer') }}</button>
       </form>
     </Modal>
-    <Modal v-else-if="prompt" :title="t('Confirm removal', 'Potwierdź usunięcie')" @close="close">
+    <Modal v-else-if="prompt" :title="prompt === 'logoutAll' ? t('Sign out everywhere', 'Wyloguj ze wszystkich urządzeń') : t('Confirm removal', 'Potwierdź usunięcie')" @close="close">
       <form class="form-stack" @submit.prevent="confirm">
         <p v-if="prompt === 'session'">{{ t('End the browser session', 'Zakończyć sesję przeglądarki') }} #{{ session?.id.slice(-6) }}?</p>
         <p v-else-if="prompt === 'device'">{{ device?.label }} · {{ t('This removes the device, its Open Links and permissions. You will need to connect it again.', 'Usuniesz urządzenie, jego linki i uprawnienia. Konieczne będzie ponowne połączenie.') }}</p>
         <template v-else>
-          <p class="warning">{{ t('This action is permanent. Enter your password to delete your account and personal data.', 'Tej operacji nie można cofnąć. Podaj hasło, aby usunąć konto i dane osobowe.') }}</p>
+          <p v-if="prompt === 'logoutAll'" class="warning">{{ t('This stops interactions, signs out every browser and computer, and revokes existing links and permissions.', 'Zatrzymasz interakcje, wylogujesz wszystkie przeglądarki i komputery oraz cofniesz linki i uprawnienia.') }}</p>
+          <p v-else class="warning">{{ t('This action is permanent. Enter your password to delete your account and personal data.', 'Tej operacji nie można cofnąć. Podaj hasło, aby usunąć konto i dane osobowe.') }}</p>
           <label class="field">{{ t('Password', 'Hasło') }}<input v-model="password" type="password" required autocomplete="current-password" maxlength="128" /></label>
         </template>
         <p v-if="error" class="error" role="alert">{{ error }}</p>

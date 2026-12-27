@@ -15,7 +15,8 @@ final readonly class Accounts
         private Auth $auth,
         private Limiter $limiter,
         private Catalog $catalog,
-        private Lifecycle $life
+        private Lifecycle $life,
+        private AccountCodes $codes
     ) {}
 
     private function handle(Input $input): string
@@ -26,21 +27,23 @@ final readonly class Accounts
     public function register(Input $input, string $ip, bool $desktop = false): array
     {
         $this->limiter->take('register', $ip, 8, 600);
-        $input->only('handle', 'displayName', 'locale', 'password', ...($desktop ? ['label', 'permissions'] : []));
+        $input->only('handle', 'displayName', 'locale', 'password', 'email', ...($desktop ? ['label', 'permissions'] : []));
+        $email = array_key_exists('email', $input->data) ? $this->codes->address($input, $ip, 'verify') : null;
         $handle = $this->handle($input);
-        $display = $desktop && !isset($input->data['displayName']) ? $handle : $input->string('displayName', 1, 60);
+        $display = $desktop && !array_key_exists('displayName', $input->data) ? $handle : $input->string('displayName', 1, 60);
         $locale = $input->enum('locale', ['en', 'pl'], 'en');
         $label = $desktop ? $input->string('label', 1, 60) : null;
         $permissions = $desktop ? $this->catalog->permissions($input, true) : [];
         $password = Secrets::password($input->string('password', 12, 128, false));
         $owner = Secrets::id();
-        return $this->db->transaction(function () use ($owner, $handle, $display, $locale, $password, $label, $permissions) {
+        return $this->db->transaction(function () use ($owner, $handle, $display, $locale, $password, $label, $permissions, $email) {
             $this->db->execute(
                 'INSERT INTO users (id, handle, display_name, locale, password_hash, created_at) VALUES (?,?,?,?,?,?)',
                 [$owner, $handle, $display, $locale, $password, time()]
             );
             $this->db->execute('INSERT INTO activity_versions (owner_id) VALUES (?)', [$owner]);
             $this->db->audit($owner, 'registered');
+            if ($email !== null) $this->codes->queue($owner, $email, 'verify');
             return $label === null ? $this->session($owner, 'Browser') : $this->issueDevice($owner, $label, $permissions);
         });
     }
@@ -319,10 +322,61 @@ final readonly class Accounts
             $this->lockVerified($user);
             $this->auth->current($actor);
             $this->db->execute('UPDATE users SET password_hash = ? WHERE id = ?', [$hash, $actor->owner]);
+            $this->db->execute('DELETE FROM account_codes WHERE owner_id = ?', [$actor->owner]);
             $this->db->execute('DELETE FROM sessions WHERE user_id = ?', [$actor->owner]);
             $this->db->audit($actor->owner, 'password_changed');
             return ['changed' => true];
         });
+    }
+
+    public function requestEmail(Principal $actor, Input $input, string $ip): array
+    {
+        $input->only('email', 'password');
+        $user = $this->confirmPassword($actor, $input->string('password', 1, 128, false));
+        $address = $this->codes->address($input, $ip, 'verify');
+        return $this->db->transaction(function () use ($actor, $user, $address) {
+            $owner = $this->lockVerified($user);
+            $this->auth->current($actor);
+            $this->codes->queue($owner, $address, 'verify');
+            $this->db->audit($owner, 'verification_requested');
+            return ['requested' => true];
+        });
+    }
+
+    public function logoutAll(Principal $actor, Input $input): array
+    {
+        $user = $this->confirmPassword($actor, $input->only('password')->string('password', 1, 128, false));
+        return $this->db->transaction(function () use ($actor, $user) {
+            $owner = $this->lockVerified($user);
+            $this->auth->current($actor);
+            $this->endAccess($owner, 'signed_out_all');
+            return ['signedOut' => true];
+        });
+    }
+
+    public function resetPassword(Input $input, string $ip): array
+    {
+        return $this->codes->reset($input, $ip, function (string $owner, string $hash): void {
+            $this->db->execute('UPDATE users SET password_hash = ? WHERE id = ?', [$hash, $owner]);
+            $this->endAccess($owner, 'password_reset');
+        });
+    }
+
+    /** Retire credentials and grants without deleting the user's activity history. */
+    private function endAccess(string $owner, string $reason): void
+    {
+        $now = time();
+        $this->life->advanceSafety($owner);
+        $this->life->stop('owner_id = ? OR sender_id = ?', [$owner, $owner], $reason);
+        $this->life->endLinks($owner, $reason);
+        $this->db->execute('DELETE FROM sessions WHERE user_id = ?', [$owner]);
+        $this->db->execute('DELETE FROM account_codes WHERE owner_id = ?', [$owner]);
+        $this->db->execute('DELETE FROM permissions WHERE owner_id = ?', [$owner]);
+        $this->db->execute("UPDATE devices SET generation = NULL, live_until = 0, permissions = JSON_ARRAY(),
+            digest = CONCAT('retired-', id), expires_at = LEAST(expires_at, ?) WHERE owner_id = ?", [$now, $owner]);
+        $this->db->execute("UPDATE open_links SET enabled = 0, revoked_at = COALESCE(revoked_at, ?),
+            digest = CONCAT('retired-', id), pin_hash = NULL WHERE owner_id = ?", [$now, $owner]);
+        $this->db->audit($owner, $reason);
     }
 
     public function delete(Principal $actor, Input $input): array

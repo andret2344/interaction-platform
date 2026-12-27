@@ -22,6 +22,7 @@ final readonly class Retention
         $history = $now - self::HISTORY_DAYS * 86400;
         $rules = [
             'sessions' => ['expires_at <= ?', $now],
+            'account_codes' => ['expires_at <= ?', $now],
             'permissions' => ['expires_at <= ?', $now],
             'connections' => ['accepted_at IS NULL AND created_at <= ?', $history],
             'interactions' => ['NOT ('.Lifecycle::ACTIVE.') AND updated_at <= ?', $history],

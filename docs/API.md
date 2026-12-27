@@ -21,6 +21,14 @@ An Authorization header takes precedence over cookies. Never supply an empty one
 
 Native sign-up also accepts `locale` and an optional `displayName` which defaults to the normalized handle. The 201 response for either desktop operation contains a device token and no browser cookie. Sign-up uses the same rate limit and password rules as browser registration. A device scope alone grants no one access.
 
+## Email verification and recovery
+
+Both registration endpoints accept an optional `email`. Existing members and enrolled computers can check `GET /me/email` for `verified` and `pending`, request a verification with `POST /me/email` and `{email, password}`, then use `POST /me/email/verify` with `{code}`. A replacement leaves the current recovery address in place until the new address has been verified. A verified address belongs to only one account.
+
+Use `POST /auth/recover` with `{email}`. A valid request returns `{requested: true}` for both known and unknown addresses. Only a verified address gets a code. Submit `{email, code, newPassword}` to `POST /auth/reset` then sign in again. Codes consist of 16 hexadecimal characters, expire in 15 minutes, and are single-use and bound to the purpose and account. A resend supersedes the older code.
+
+Members and devices may call `POST /auth/logout-all` with `{password}`. This action and successful recovery stop all active work, retire desktop credentials, revoke grants and links, and invalidate sessions, tickets and pending codes. Retired device entries remain visible until removal or routine cleanup. A password change while signed in keeps its independent device semantics below.
+
 ## Password and browser session management
 
 `PATCH /me/password` accepts exactly `password` and `newPassword` for the signed-in member. Use a different new password of 12–128 characters. Success returns `{"changed":true}`, clears the browser cookie and ends all browser sessions on the account. Sign in again. Enrolled desktops, Open Links and existing grants are independent. If access may be compromised, use Emergency stop and review these separately.

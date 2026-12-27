@@ -6,7 +6,7 @@ x-php: &php
   # A stopped dependency loses its Docker DNS record. Bound lookups separately from
   # socket I/O to keep resolution delays within the gateway's heartbeat budget.
   dns_opt: ["timeout:1", "attempts:1"]
-  environment:
+  environment: &service-env
     PHP_CLI_SERVER_WORKERS: '4'
     APP_ENV: dev
     APP_ORIGIN: ${APP_ORIGIN:?run scripts/init-env}
@@ -61,6 +61,14 @@ services:
     depends_on: &ready
       migrate: { condition: service_completed_successfully }
       cache: { condition: service_healthy }
+  mail:
+    <<: *php
+    command: ["php", "bin/mail.php", "--work"]
+    environment:
+      <<: *service-env
+      IP_MAILBOX: /app/backend/var/mail
+    depends_on: *ready
+    restart: on-failure
   realtime:
     <<: *php
     command: ["php", "bin/realtime.php", "start"]
