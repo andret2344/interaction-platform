@@ -199,8 +199,13 @@ function Install-InteractionApp([switch] $OptOut) {
     $install = Start-Process -FilePath $setup -Wait -PassThru -ArgumentList $options
     if ($install.ExitCode -ne 0 -or !(Test-Path $exe) -or !(Test-Path $menu)) { throw 'Setup or shortcut creation failed.' }
     $version = ([xml](Get-Content (Join-Path $PSScriptRoot '..\..\desktop\Interaction.Desktop\Interaction.Desktop.csproj') -Raw)).Project.PropertyGroup.Version
-    if ((Get-Item $exe).VersionInfo.FileVersion -ne "$version.0" -or
-        (Get-Item $setup).VersionInfo.FileVersion -ne "$version.0") { throw 'Version mismatch.' }
+    foreach ($artifact in $exe, $setup) {
+        $info = (Get-Item $artifact).VersionInfo
+        $numeric = ($info.FileMajorPart, $info.FileMinorPart, $info.FileBuildPart, $info.FilePrivatePart) -join '.'
+        if ($numeric -ne "$version.0" -or $info.FileVersion -ne "$version.0") {
+            throw "Unexpected version of $([IO.Path]::GetFileName($artifact)). Expected $version.0, found $numeric ($($info.FileVersion))."
+        }
+    }
 }
 $app = $null
 try {

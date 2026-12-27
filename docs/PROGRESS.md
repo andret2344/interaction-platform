@@ -931,3 +931,10 @@ Previous checkpoint `094312c`.
 * Marked the desktop and web review build 0.2.0. Inno Setup now discloses a checked sign-in task in English and Polish. The application starts in the tray for Windows sign-in. Ordinary launch behavior is independent. Settings and uninstall recognize only the owned executable command. Reinstall uses the current startup state. Portable copies require an explicit choice.
 * Updated both installed Windows scenarios. Check the version and Start menu shortcut, startup on and off, protected settings across in-place reinstall, sign-in startup, resumed sessions, persistent Stop and owned cleanup. This supersedes the earlier requirement to leave startup off on a fresh install.
 * Both target builds passed with zero warnings. All 18 portable preference checks and real tray restart tests at all five scales passed. Four Windows-specific tests skipped here. Both PowerShell drivers parse. Both hosted checks passed on cdf2c9f including installed window DPI awareness and restored position. The updated installer and shortcut tests await Windows CI. Next add short-lived invitation handoffs.
+
+## 109 · Explicit Windows version resources
+
+Previous checkpoint `dd56680`.
+
+* Windows CI built the new setup and found a mismatch comparing the file version strings before exercising startup. Define both numeric and text setup versions explicitly. Check both numeric resource fields and displayed text for setup and the installed executable. Report the individual file and actual version on failure.
+* Verified 0.2.0.0 in the compiled application assembly and project-derived PowerShell expectation. The driver parses. The prior hosted installer on cdf2c9f passed. This new check and the remaining Windows steps need a fresh run.
