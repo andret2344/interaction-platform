@@ -892,3 +892,10 @@ Previous checkpoint `3450a11`.
 
 * Added private, revision-checked templates with no relationship to active grants. Web Settings manages them. Grant editors for friends, selected group members and Open Links copy available types into a draft and require another deliberate save. The API accepts only explicit scopes. Reporting a received interaction records a reason without its content and stops only the relevant guest visit, flow or request. Reports expire with the retained record.
 * Migrated both test schemas twice. Passed 87 PHP tests (10,404 assertions), PHPStan, 55 Vitest tests, typecheck, production build and three Chromium scenarios. Verified creation and use of one template for all three targets, stale edits, separate grants, reporting and visit isolation. Both hosted checks passed on f3598bd including the installed Windows tray smoke test. Next integrate the same contracts into the native dashboard.
+
+## 104 · Native account transport
+
+Previous checkpoint `c612d6d`.
+
+* Added validated native views of the account, sessions, grants, shared groups, visits, invitations, presets and activity. Kept routes fixed and verified that returned invitation URLs match the expected service, exact fragment type and route. User-provided identifiers cannot change API routes. The control client cannot use an account credential as a delivery token.
+* Core built without warnings. Six targeted tests passed including URL rejection, redirects, authorization receipts and a live native scenario. The real client created a group, issued and revoked invitations, shared a permanent Open Link and verified that editing a preset did not change it. Next use the transport in the desktop shell.

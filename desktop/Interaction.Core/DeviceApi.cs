@@ -58,13 +58,13 @@ public sealed partial class DeviceApi : IDeviceTransport, IDisposable
         {
             BaseAddress = new Uri(root, "api/v1/"),
             Timeout = TimeSpan.FromSeconds(6),
-            MaxResponseContentBufferSize = 131072,
+            MaxResponseContentBufferSize = 2 * 1024 * 1024,
         };
         _http.DefaultRequestHeaders.Add("X-Interaction-Client", "1");
         _socket = new UriBuilder(root) { Path = "/ws", Scheme = root.Scheme == "https" ? "wss" : "ws", Port = root.Port }.Uri;
     }
 
-    private async Task<T> Send<T>(HttpMethod method, string route, object payload, string? token, CancellationToken ct)
+    private async Task<T> Send<T>(HttpMethod method, string route, object payload, string? token, CancellationToken ct, char credential = 'd')
     {
         using var request = new HttpRequestMessage(method, route)
         {
@@ -73,11 +73,12 @@ public sealed partial class DeviceApi : IDeviceTransport, IDisposable
         };
         if (token != null)
         {
-            if (!Wire.ValidToken(token, 'd')) throw new InvalidDataException("Invalid device credential");
+            if (!Wire.ValidToken(token, credential)) throw new InvalidDataException("Invalid credential");
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         }
         using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
         var bytes = await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
+        if (credential != 'a' && bytes.Length > 131072) throw new InvalidDataException("Oversized response");
         if (!response.IsSuccessStatusCode)
         {
             string code;

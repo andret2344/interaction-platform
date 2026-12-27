@@ -30,6 +30,18 @@ public sealed class DeviceTransportTests
         Assert.DoesNotContain(Device.Token, Device.ToString());
     }
 
+    [Fact]
+    public void SharingRejectsExternalHostAliasesMixedSecretsAndCommandParameters()
+    {
+        var root = new Uri("https://service.example.invalid/");
+        var body = new string('A', 43);
+        var url = new Uri(root, "invite#f_" + body).AbsoluteUri;
+        Assert.True(DeviceApi.CheckShareUrl(root, url, 'f') == url);
+        foreach (var invalid in new[] { url.Replace("service.", "thirdparty."), url.Replace("https:", "http:"),
+            url.Replace("/invite#", "/guest#"), url.Replace("#f_", "#j_"), url + " ", url + "?next=other", url + "\n" })
+            Assert.Throws<InvalidDataException>(() => DeviceApi.CheckShareUrl(root, invalid, 'f'));
+    }
+
     private static TcpListener Listen()
     {
         var listener = new TcpListener(IPAddress.Loopback, 0);

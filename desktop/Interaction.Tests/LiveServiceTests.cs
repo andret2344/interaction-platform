@@ -91,6 +91,29 @@ public sealed class LiveServiceTests
             await api.UpdateAsync(device, ["message", "quiz"], device.Permissions, ct);
             var conflict = await Assert.ThrowsAsync<ServiceException>(() => api.UpdateAsync(device, [], device.Permissions, ct));
             Assert.Equal(409, conflict.Status);
+            var profileData = await api.ProfileAsync(device, ct);
+            Assert.Equal(handle, profileData.Handle);
+            Assert.Empty((await api.ContactsAsync(device, ct)).Connections);
+            Assert.NotEmpty((await api.ActivityAsync(device, ct)).Audit);
+            var presetId = await api.SavePresetAsync(device, null, "Simple", ["message"], ct);
+            var preset = Assert.Single((await api.PresetsAsync(device, ct)).Presets);
+            Assert.Equal(presetId, preset.Id);
+            var groupId = await api.CreateGroupAsync(device, "Team", ct);
+            Assert.Equal(groupId, Assert.Single((await api.GroupsAsync(device, ct)).Groups).Id);
+            var url = await api.IssueInvitationAsync(device, groupId, "Join", null, 2, ct);
+            Assert.True(new Uri(url).AbsolutePath == "/invite");
+            var invitation = Assert.Single((await api.InvitationsAsync(device, ct)).Invitations);
+            await api.RemoveAsync(device, AccountItem.Invitation, invitation.Id, ct);
+            await api.RemoveAsync(device, AccountItem.Group, groupId, ct);
+            var links = await api.LinksAsync(device, ct);
+            var guestUrl = await api.IssueOpenLinkAsync(device, "Office", preset.Permissions, links.SafetyRevision, null, null, ct: ct);
+            Assert.True(new Uri(guestUrl).AbsolutePath == "/guest");
+            var permanent = Assert.Single((await api.LinksAsync(device, ct)).Links);
+            Assert.Null(permanent.ExpiresAt);
+            await api.SavePresetAsync(device, preset, "Quizzes", ["quiz"], ct);
+            Assert.Equal(["message"], Assert.Single((await api.LinksAsync(device, ct)).Links).Permissions);
+            await api.RemoveAsync(device, AccountItem.Preset, presetId, ct);
+            await api.RemoveAsync(device, AccountItem.Link, permanent.Id, ct);
             using var share = await owner.PostAsJsonAsync("links", new
             {
                 delivery = "automatic", safetyRevision = (await owner.GetFromJsonAsync<JsonElement>("me", ct)).GetProperty("safetyRevision").GetInt64(),
@@ -98,9 +121,9 @@ public sealed class LiveServiceTests
             }, ct);
             share.EnsureSuccessStatusCode();
             var link = new Uri((await share.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("url").GetString()!);
-        Assert.True(new Uri(owner.BaseAddress!, "/guest").GetLeftPart(UriPartial.Path) == link.GetLeftPart(UriPartial.Path)
+            Assert.True(new Uri(owner.BaseAddress!, "/guest").GetLeftPart(UriPartial.Path) == link.GetLeftPart(UriPartial.Path)
             && link.Query.Length == 0, "The service returned a link outside the expected guest route");
-        var token = link.Fragment[1..];
+            var token = link.Fragment[1..];
             using var join = await guest.PostAsJsonAsync("guest/access", new { token }, ct);
             join.EnsureSuccessStatusCode();
             guest.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",

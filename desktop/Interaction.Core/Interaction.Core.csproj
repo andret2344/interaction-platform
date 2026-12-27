@@ -3,6 +3,7 @@
     <DefineConstants>$(DefineConstants);INTERACTION_REVIEW</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Interaction.Tests" />
     <EmbeddedResource Include="../../contracts/service-origin.txt" LogicalName="service-origin.txt" />
     <EmbeddedResource Include="../../contracts/catalog.v1.json" Link="catalog.v1.json" />
   </ItemGroup>
