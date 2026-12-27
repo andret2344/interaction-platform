@@ -202,7 +202,8 @@ function Install-InteractionApp([switch] $OptOut) {
     foreach ($artifact in $exe, $setup) {
         $info = (Get-Item $artifact).VersionInfo
         $numeric = ($info.FileMajorPart, $info.FileMinorPart, $info.FileBuildPart, $info.FilePrivatePart) -join '.'
-        if ($numeric -ne "$version.0" -or $info.FileVersion -ne "$version.0") {
+        # Inno Setup pads the fixed-width text resource with spaces. Verify both values independently.
+        if ($numeric -ne "$version.0" -or $info.FileVersion.TrimEnd() -ne "$version.0") {
             throw "Unexpected version of $([IO.Path]::GetFileName($artifact)). Expected $version.0, found $numeric ($($info.FileVersion))."
         }
     }

@@ -938,3 +938,9 @@ Previous checkpoint `dd56680`.
 
 * Windows CI built the new setup and found a mismatch comparing the file version strings before exercising startup. Define both numeric and text setup versions explicitly. Check both numeric resource fields and displayed text for setup and the installed executable. Report the individual file and actual version on failure.
 * Verified 0.2.0.0 in the compiled application assembly and project-derived PowerShell expectation. The driver parses. The prior hosted installer on cdf2c9f passed. This new check and the remaining Windows steps need a fresh run.
+
+## 110 · Verify padded setup version fields
+
+Previous checkpoint `be772ca`.
+
+* Hosted Windows verified that both numeric resources equal 0.2.0.0. The comparison failed on trailing spaces in Inno Setup's fixed-width FileVersion text. Ignore trailing padding and retain strict comparisons of all four numeric parts and the complete displayed value. PowerShell syntax passed. The rest of the installer checks must run again.
