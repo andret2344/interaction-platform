@@ -2,11 +2,13 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { member, session } from './state'
 import { ref } from 'vue'
 import AuthView from './views/AuthView.vue'
+import { forgetInvitation } from './invitations'
 
 export const unavailable = ref(false)
 const routes = [
   { path: '/login', component: AuthView },
   { path: '/register', component: AuthView },
+  { path: '/invite', component: () => import('./views/InvitationView.vue') },
   { path: '/', component: () => import('./views/HomeView.vue') },
   { path: '/connections', component: () => import('./views/ConnectionsView.vue') },
   { path: '/interactions', component: () => import('./views/InteractionsView.vue') },
@@ -32,6 +34,8 @@ router.beforeEach(async to => {
     }
   }
   const publicRoute = ['/login', '/register'].includes(to.path)
+  if (to.path === '/invite') return
+  if (!publicRoute || to.query.next !== '/invite') forgetInvitation()
   if (member.value && publicRoute) return '/'
   if (!member.value && !publicRoute) return { path: '/login', query: to.path === '/' ? {} : { next: to.path } }
 })

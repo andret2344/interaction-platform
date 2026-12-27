@@ -18,7 +18,7 @@ const reload = () => window.location.reload()
     <button class="primary" @click="reload">{{ t('Retry', 'Spróbuj ponownie') }}</button>
   </main>
   <MemberShell v-else-if="member" :key="member.sessionId"><RouterView /></MemberShell>
-  <RouterView v-else-if="route.path === '/login' || route.path === '/register'" />
+  <RouterView v-else-if="['/login','/register','/invite'].includes(route.path)" />
   <main v-else class="centered-page"><span class="spinner" role="status">{{ t('Loading…', 'Ładowanie…') }}</span></main>
   <Transition name="fade">
     <div v-if="toast" :role="toastError ? 'alert' : 'status'" class="toast" :class="{ 'toast-error': toastError }">

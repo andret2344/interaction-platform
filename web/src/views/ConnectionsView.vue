@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { ArrowDownLeft, ArrowUpRight, AtSign, Ban, Check, Plus, Send, ShieldCheck, UserRoundPlus, UsersRound, X } from '@lucide/vue'
 import { api, useTask } from '../api'
 import { date, t } from '../localization'
@@ -11,18 +12,21 @@ import GrantDialog from '../components/GrantDialog.vue'
 import GroupDialog from '../components/GroupDialog.vue'
 import ScopeSummary from '../components/ScopeSummary.vue'
 import BlockList from '../components/BlockList.vue'
+import SharedGroupsPanel from '../components/SharedGroupsPanel.vue'
+import InviteDialog from '../components/InviteDialog.vue'
+import InvitationList from '../components/InvitationList.vue'
 
 const { data, contacts, friends, now, failure, reload } = useContacts()
 const { busy, error, run } = useTask()
 const handle = ref('')
-const tab = ref<'people' | 'groups' | 'blocked'>('people')
-const modal = ref<'invite' | 'permission' | 'group' | 'confirm' | ''>('')
+const tab = ref<'people' | 'groups' | 'invitations' | 'blocked'>(useRoute().query.tab === 'groups' ? 'groups' : 'people')
+const modal = ref<'invite' | 'permission' | 'group' | 'confirm' | 'link' | ''>('')
 const selected = ref<{ contact: Contact, revision: number }>()
 const device = ref<string>()
 const editing = ref<Group>()
 const pending = computed(() => contacts.value.filter(c => c.status !== 'friends'))
 const titles = computed(() => ({
-  people: t('People', 'Osoby'), groups: t('Groups', 'Grupy'), blocked: t('Blocked', 'Zablokowani'),
+  people: t('People', 'Osoby'), groups: t('Groups', 'Grupy'), invitations: t('Invitation links', 'Zaproszenia'), blocked: t('Blocked', 'Zablokowani'),
 }))
 const contact = (id: string) => friends.value.find(f => f.id === id)
 const confirmation = ref<{ title: string, detail: string, perform: () => Promise<unknown> }>()
@@ -76,8 +80,10 @@ function block(person: Contact) {
         <h1>{{ t('Your connections', 'Twoje znajomości') }}</h1>
         <p>{{ t('Accepting an invitation shares desktop presence. Permissions start empty.', 'Przyjęcie zaproszenia udostępnia stan online komputera. Na początku nie ma uprawnień.') }}</p>
       </div>
-      <button v-if="tab === 'groups' && friends.length" class="primary" @click="group()"><Plus />{{ t('New group','Nowa grupa') }}</button>
-      <button v-else-if="tab !== 'blocked'" class="primary" @click="modal = 'invite'; error = ''"><UserRoundPlus />{{ t('Invite a friend','Zaproś znajomego') }}</button>
+      <div v-if="tab === 'people' || tab === 'invitations'" class="actions">
+        <button class="primary" @click="modal = 'link'"><UserRoundPlus />{{ t('Friend Link','Link do znajomych') }}</button>
+        <button v-if="tab === 'people'" class="outline" @click="modal = 'invite'; error = ''"><AtSign />{{ t('Invite a friend','Zaproś znajomego') }}</button>
+      </div>
     </div>
     <div class="segments">
       <button v-for="(label,key) in titles" :key="key" :aria-pressed="tab === key" @click="tab = key">{{ label }}</button>
@@ -148,10 +154,15 @@ function block(person: Contact) {
       </div>
     </template>
     <template v-else-if="data && tab === 'groups'">
+      <SharedGroupsPanel />
+      <div class="split toolbar">
+        <h2>{{ t('Private lists','Prywatne listy') }}</h2>
+        <button v-if="friends.length" class="outline" @click="group()"><Plus />{{ t('New private list','Nowa lista prywatna') }}</button>
+      </div>
       <section v-if="!data.groups.length" class="panel empty hero-empty">
         <span class="tile-icon"><UsersRound /></span>
         <h2>{{ t('Bring friends together', 'Zbierz znajomych') }}</h2>
-        <p>{{ t('Create a private group of up to five friends to send a request to everyone at once. Each friend can accept or decline.', 'Utwórz prywatną grupę do pięciu osób i wyślij prośbę wszystkim naraz. Każda osoba może przyjąć lub odrzucić prośbę.') }}</p>
+        <p>{{ t('Send to up to five friends together. Each person grants permission separately.', 'Wyślij interakcję wspólnie do pięciu znajomych. Każda osoba nadaje uprawnienia osobno.') }}</p>
       </section>
       <div class="card-grid">
         <article v-for="entry in data.groups" :key="entry.id" class="panel form-stack person-card">
@@ -168,7 +179,9 @@ function block(person: Contact) {
         </article>
       </div>
     </template>
+    <InvitationList v-else-if="data && tab === 'invitations'" />
     <BlockList v-else-if="data" :blocked="data.blocked" @changed="reload" />
+    <InviteDialog v-if="modal === 'link'" @close="close" />
     <Modal v-if="modal === 'invite'" :title="t('Invite a friend', 'Zaproś znajomego')" @close="close">
       <form class="form-stack" @submit.prevent="invite">
         <label class="field">{{ t('Friend’s handle', 'Nazwa znajomego') }}

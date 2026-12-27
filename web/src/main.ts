@@ -1,4 +1,5 @@
 import { guestRevision } from './guestSecret'
+import { captureInvitations } from './invitations'
 import '@fontsource-variable/manrope'
 import './styles/base.css'
 import './styles/shell.css'
@@ -19,6 +20,7 @@ async function mount() {
   })
   createApp(App).use(router).mount('#app')
 }
+captureInvitations()
 void mount().catch(() => {
   const root = document.getElementById('app')!
   root.setAttribute('role','alert')

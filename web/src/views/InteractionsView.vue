@@ -7,13 +7,20 @@ import { date, t } from '../localization'
 import { member, notify } from '../state'
 import { newId, type History, type Interaction } from '../models'
 import { intersection, useContacts, type Target } from '../connections'
+import type { SharedGroups } from '../invitations'
 import { useResource } from '../resources'
 import RequestList from '../components/RequestList.vue'
 import RequestComposer from '../components/RequestComposer.vue'
 import LoadState from '../components/LoadState.vue'
 
 const route = useRoute()
-const { data, failure, friends, targets, reload } = useContacts()
+const { data, failure, friends, targets, now, reload } = useContacts()
+const shared = useResource<SharedGroups>('/shared-groups')
+const groupTargets = computed(() => shared.data.value?.groups.flatMap(entry =>
+  entry.grants.filter(g => g.direction === 'send' && g.expiresAt > now.value).flatMap(grant => {
+    const contact = entry.members.find(m => m.id === grant.memberId)
+    return contact ? [{ ...grant, contact, groupName: entry.label }] : []
+  })) ?? [])
 const history = useResource<History>('/activity')
 const { busy, error, run } = useTask()
 const selected = ref('')
@@ -28,7 +35,7 @@ const person = (id: string) => friends.value.find(c => c.id === id)
 const options = (id: string) => targets.value.filter(target => target.contact.id === id)
 const recipients = computed(() => group.value ?
   group.value.connectionIds.map(id => options(id).find(g => g.id === choices.value[id])).filter((g): g is Target => !!g)
-  : targets.value.filter(g => g.id === selected.value))
+  : [...targets.value, ...groupTargets.value].filter(g => g.id === selected.value))
 const complete = computed(() => !!recipients.value.length && (!group.value || recipients.value.length === group.value.connectionIds.length))
 const allowed = computed(() => complete.value ? intersection(recipients.value) : [])
 const available = computed(() => complete.value && !member.value?.paused && recipients.value.every(g => g.available))
@@ -57,7 +64,8 @@ function send(input: Interaction) {
       <p>{{ t('Choose a friend’s desktop or a private group. Everyone decides for themselves.', 'Wybierz komputer znajomego lub prywatną grupę. Każdy decyduje za siebie.') }}</p>
     </div>
     <LoadState :loaded="!!data" :failure="failure" @retry="reload" />
-    <section v-if="data && !targets.length && !data.groups.length" class="panel empty hero-empty">
+    <LoadState :loaded="!!shared.data.value" :failure="shared.failure.value" @retry="shared.reload" />
+    <section v-if="data && !targets.length && !data.groups.length && !groupTargets.length" class="panel empty hero-empty">
       <span class="tile-icon"><Send /></span>
       <h2>{{ t('Waiting for permission', 'Oczekiwanie na zgodę') }}</h2>
       <p>{{ t('Ask a friend to choose Allow requests on your connection. Their desktop will appear here.', 'Poproś znajomego o wybór opcji Zezwól na prośby przy Waszej znajomości. Jego komputer pojawi się tutaj.') }}</p>
@@ -72,7 +80,12 @@ function send(input: Interaction) {
               @{{ target.contact.handle }} · {{ target.label }} · {{ target.available ? t('Ready', 'Gotowy') : t('Unavailable', 'Niedostępny') }}
             </option>
           </optgroup>
-          <optgroup v-if="data.groups.length" :label="t('Groups','Grupy')">
+          <optgroup v-if="groupTargets.length" :label="t('Shared groups','Wspólne grupy')">
+            <option v-for="target in groupTargets" :key="target.id" :value="target.id">
+              {{ target.groupName }} · @{{ target.contact.handle }} · {{ target.label }} · {{ target.available ? t('Ready', 'Gotowy') : t('Unavailable', 'Niedostępny') }}
+            </option>
+          </optgroup>
+          <optgroup v-if="data.groups.length" :label="t('Private lists','Prywatne listy')">
             <option v-for="entry in data.groups" :key="entry.id" :value="entry.id">{{ entry.label }} ({{ entry.connectionIds.length }})</option>
           </optgroup>
         </select>
