@@ -59,7 +59,9 @@ install -d -o root -g root -m 0755 /srv/interaction-platform/releases
 install -d -o root -g root -m 0700 /etc/interaction-platform
 ```
 
-Allocate memory for PHP-FPM concurrency and the database. Each concurrent password operation uses 64 MiB in Argon2id alone. The sample pool has at most six workers. Size it from actual latency and memory measurements. Confirm that OPcache is running in FPM itself. It caches PHP bytecode independently of the browser and the CLI.
+Allocate memory for PHP-FPM concurrency and the database. Each concurrent password operation uses 64 MiB in Argon2id alone. The sample caps the regular pool at six workers and reserves a separate queue with up to two more workers for withdrawal and receiver decisions. Include both pools in the database connection and memory budgets. Size them from actual latency and memory measurements. Confirm that OPcache is running in FPM itself. It caches PHP bytecode independently of the browser and the CLI.
+
+The nginx map sends safety changes, blocks, logout, guest exit, request decisions and cancellation, flow termination, scope changes and individual revocations to the withdrawal socket. An unavailable socket can fall back to the regular one on connection error. Both use the same PHP entry point, configuration and authorization. Password and PIN checks, signup, enrollment, account deletion and routine reads use regular workers. This limits queueing behind password verification. Both pools still share CPU, storage and locks. Protect both sockets and monitor them separately. Apply the FPM and nginx files together when upgrading or rolling back.
 
 The [local concurrency check](TESTING.md#live-suites) exercises foreground Stop during overlapping reads. Monitor the FPM listen queue, warnings about the worker limit, process memory, DB connections, Redis latency and socket cut-off time together. A single busy interval can be a transient burst. Sustained queues or delays on withdrawal require lower admission or more tested capacity. Reserve memory for simultaneous Argon2id work, the database, gateway and OS before increasing the worker count. Avoid response caching on private routes.
 
@@ -91,7 +93,7 @@ mkdir -m 0755 "$release"
 tar --no-same-owner --same-permissions -xzf "$bundle" -C "$release"
 cd "$release/infra/debian"
 install -m 0644 interaction-*.service interaction-prune.timer /etc/systemd/system/
-install -m 0644 php-fpm.conf /etc/interaction-platform/
+install -m 0644 php-fpm.conf php-worker.inc /etc/interaction-platform/
 install -m 0644 interaction-platform.nginx /etc/nginx/sites-available/interaction-platform
 ```
 
@@ -103,7 +105,7 @@ On first installation create `/etc/interaction-platform/service.env` from `servi
 | `migration-password` | Schema migration user's separate password |
 | `redis-url` | Full private Redis URL, for example `redis://127.0.0.1:6379/0` for a local isolated test |
 
-systemd mounts these with `LoadCredential`. Only the migration unit receives the schema user's password. The API master's group is `www-data` so nginx can reach its mode 0660 socket. PHP-FPM clears the general environment and allows only the settings listed in `php-fpm.conf`. The gateway writes runtime files to its private directory in `/run`. Do not use verbose FPM config dumps in logs.
+systemd mounts these with `LoadCredential`. Only the migration unit receives the schema user's password. The API master's group is `www-data` so nginx can reach both mode 0660 sockets. PHP-FPM clears the general environment and allows only the settings listed in `php-worker.inc`. The gateway writes runtime files to its private directory in `/run`. Do not use verbose FPM config dumps in logs.
 
 Replace every instance of `interactions.example.invalid` in nginx with the same hostname as `APP_ORIGIN`. Supply a valid full certificate chain and its protected private key at the configured paths. Check the renewal and reload procedure before enabling HSTS. A dedicated origin keeps unrelated scripts out of the service worker's scope. Use a separate rejecting default virtual host for other names. Adjust IPv6 listeners if unavailable. No inbound Forwarded or X-Forwarded-For value supplies client identity here. With a trusted edge, explicitly restrict nginx real-IP handling to that edge's addresses.
 
@@ -118,6 +120,8 @@ systemctl daemon-reload
 systemd-analyze verify /etc/systemd/system/interaction-*.service /etc/systemd/system/interaction-prune.timer
 systemctl start interaction-migrate.service
 systemctl enable --now interaction-api.service interaction-realtime.service
+test -S /run/interaction-platform-api/api.sock
+test -S /run/interaction-platform-api/withdrawal.sock
 ln -s /etc/nginx/sites-available/interaction-platform /etc/nginx/sites-enabled/interaction-platform
 nginx -t
 systemctl reload nginx

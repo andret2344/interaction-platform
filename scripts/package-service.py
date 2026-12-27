@@ -54,7 +54,8 @@ with tempfile.TemporaryDirectory(prefix='ip-service-') as name_tmp:
                      'backend/bin/prune.php', 'backend/bin/quarantine-restore.php',
                      'backend/public/index.php', 'contracts/catalog.v1.json', 'web/dist/index.html',
                      'web/dist/sw.js', 'web/dist/third-party-notices.txt',
-                     'infra/debian/interaction-platform.nginx', 'REVISION']:
+                     'infra/debian/interaction-platform.nginx', 'infra/debian/php-fpm.conf',
+                     'infra/debian/php-worker.inc', 'REVISION']:
             if file not in present:
                 raise SystemExit(f'Missing {file} in service archive')
     with archive.open('rb') as stream:

@@ -3,6 +3,27 @@
 limit_conn_zone $binary_remote_addr zone=interaction_ws:10m;
 limit_req_zone $binary_remote_addr zone=interaction_handshake:10m rate=2r/s;
 
+# A missing withdrawal socket must not disable Stop while ordinary FPM is available.
+# Try the primary socket on each new request, including immediately after recovery.
+upstream interaction_withdrawal {
+    server unix:/run/interaction-platform-api/withdrawal.sock max_fails=0;
+    server unix:/run/interaction-platform-api/api.sock backup;
+}
+
+# Select a private worker queue by method and normalized path only. Both queues
+# run the same front controller and enforce the same authentication and policy.
+map "$request_method:$uri" $interaction_api {
+    default unix:/run/interaction-platform-api/api.sock;
+    POST:/api/v1/safety interaction_withdrawal;
+    POST:/api/v1/blocks interaction_withdrawal;
+    POST:/api/v1/auth/logout interaction_withdrawal;
+    DELETE:/api/v1/guest/session interaction_withdrawal;
+    "~^POST:/api/v1/requests/[a-f0-9]{32}/(cancel|decision)$" interaction_withdrawal;
+    "~^POST:/api/v1/flow-runs/[a-f0-9]{32}/stop$" interaction_withdrawal;
+    "~^PATCH:/api/v1/(devices|links)/[a-f0-9]{32}$" interaction_withdrawal;
+    "~^DELETE:/api/v1/(sessions|connections|permissions|devices|links|guest-sessions)/[a-f0-9]{32}$" interaction_withdrawal;
+}
+
 server {
     listen 80;
     listen [::]:80;
@@ -45,7 +66,9 @@ server {
         fastcgi_param SCRIPT_FILENAME /srv/interaction-platform/current/backend/public/index.php;
         fastcgi_param HTTP_AUTHORIZATION $http_authorization if_not_empty;
         fastcgi_param HTTP_PROXY "";
-        fastcgi_pass unix:/run/interaction-platform-api/api.sock;
+        fastcgi_pass $interaction_api;
+        fastcgi_next_upstream error;
+        fastcgi_next_upstream_tries 2;
         fastcgi_read_timeout 35s;
         fastcgi_cache off;
         fastcgi_max_temp_file_size 0;

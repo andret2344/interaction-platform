@@ -9,7 +9,8 @@ const origin = process.env.IP_TEST_ORIGIN ?? 'http://127.0.0.1:5173'
 assert.ok(['http://127.0.0.1:5173', 'https://127.0.0.1:5173'].includes(origin))
 const { request, connect } = localClient(origin + '/api/v1', origin.replace(/^http/, 'ws') + '/ws')
 const id = () => randomBytes(16).toString('hex')
-const paths = ['/me', '/links', '/connections', '/activity', '/flows', '/activity/requests?filter=guests', '/activity/security']
+const paths = ['/me', '/links?view=current', '/links?view=all', '/connections', '/activity', '/flows',
+  '/activity/requests?filter=guests', '/activity/security']
 const ms = n => n.toFixed(1) + ' ms'
 
 test('loopback reads and emergency stop with a live receiver', { timeout: 90000 }, async t => {
@@ -49,7 +50,7 @@ test('loopback reads and emergency stop with a live receiver', { timeout: 90000 
     t.diagnostic('Reads at concurrency ' + width + ' (n=' + sample.length + ') p50 ' + p(.5) + ', p95 ' + p(.95) + ', max ' + p(1))
   }
 
-  for (const width of [1, 6, 9]) {
+  for (const width of [1, 6, 9, 'enroll']) {
     const guest = (await request('POST', '/guest/access', { token }, null, 201)).token
     const session = () => request('GET', '/guest/session', undefined, guest)
     await until(session, data => data.online, 'online presence')
@@ -60,18 +61,23 @@ test('loopback reads and emergency stop with a live receiver', { timeout: 90000 
       await request('POST', '/requests/' + sent.id + '/decision', { action, generation: desktop.first.generation }, device.token)
     await desktop.wait(data => data.requests?.some(r => r.id === sent.id && r.status === 'executing'), 'active request')
     seen = null
-    const reads = burst(width)
+    // Six legitimate enrollments occupy up to six normal PHP workers with password verification.
+    // Including the four active receivers, this stays within the ten per-handle proofs.
+    const traffic = width === 'enroll' ? Promise.all(Array.from({ length: 6 }, (_, index) =>
+      request('POST', '/devices/enroll', { ...account, label: 'Idle ' + index, permissions: [] }, null, 201)
+    )) : burst(width)
+    const label = width === 'enroll' ? 'six parallel enrollments' : width + ' overlapping reads'
     const start = performance.now()
     const [stopped] = await Promise.all([
       request('POST', '/safety', { action: 'emergency_stop' }, cookie).then(state => ({ ...state, at: performance.now() })),
-      reads,
+      traffic,
       desktop.wait(data => data.paused && data.linksSuspended && !data.requests.length, 'receiver cut-off'),
     ])
     assert.ok(stopped.paused && stopped.linksSuspended && seen !== null)
     await request('POST', '/requests', message(), guest, 410)
     const history = await request('GET', '/activity', undefined, cookie)
     assert.equal(history.interactions.find(row => row.id === sent.id)?.status, 'cancelled')
-    t.diagnostic('Stop with ' + width + ' overlapping reads, HTTP ' + ms(stopped.at - start) + ', receiver snapshot ' + ms(seen - start))
+    t.diagnostic('Stop with ' + label + ', HTTP ' + ms(stopped.at - start) + ', receiver snapshot ' + ms(seen - start))
     const resume = await request('POST', '/safety', { action: 'resume', safetyRevision: stopped.safetyRevision }, cookie)
     await request('POST', '/safety', { action: 'enable_links', safetyRevision: resume.safetyRevision }, cookie)
     await desktop.wait(data => !data.paused && !data.linksSuspended && !data.requests.length, 'empty resume')

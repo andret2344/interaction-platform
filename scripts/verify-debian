@@ -82,8 +82,11 @@ access_log off;
 }}
 ''')
     pool = (debian / 'php-fpm.conf').read_text().replace('/run/interaction-platform-api', str(tmp))
+    common = (debian / 'php-worker.inc').read_text()
+    (tmp / 'php-worker.inc').write_text(common.replace('php_admin_value[error_log] = syslog',
+                                                       'php_admin_value[error_log] = /dev/stderr'))
     (tmp / 'fpm.conf').write_text(pool.replace('error_log = syslog', 'error_log = /dev/stderr')
-                                 .replace('php_admin_value[error_log] = syslog', 'php_admin_value[error_log] = /dev/stderr'))
+                                 .replace('/etc/interaction-platform/php-worker.inc', str(tmp / 'php-worker.inc')))
 
 
 @contextmanager
@@ -101,7 +104,7 @@ def process(args, env):
                     child.terminate()
 
 
-def verify_session(conn):
+def verify_session(conn, tmp):
     # A missing FastCGI header must remain absent. In particular an empty
     # Authorization header takes precedence over a valid browser cookie.
     def send(method, path, status, payload=None, **extra):
@@ -129,6 +132,36 @@ def verify_session(conn):
         send('POST', '/socket/ticket', 403, {}, Cookie=cookie, Origin='https://other.invalid')
         device, _ = send('POST', '/devices/enroll', 201, {**account, 'label': 'Test', 'permissions': []})
         send('POST', '/socket/ticket', 200, {}, Authorization='Bearer ' + device['token'])
+        # Detach only the disposable regular socket. Confirm ordinary reads cannot reach
+        # FPM, then require real authenticated withdrawal through the other queue.
+        regular = tmp / 'api.sock'
+        held = regular.rename(tmp / 'detached.sock')
+        try:
+            conn.request('GET', '/api/v1/health')
+            unreachable = conn.getresponse()
+            unreachable.read()
+            require(unreachable.status == 502, 'Regular queue unexpectedly available')
+            stop = {'action': 'emergency_stop'}
+            send('POST', '/safety', 401, stop)
+            state, _ = send('POST', '/safety', 200, stop, Authorization='Bearer ' + device['token'])
+            require(state['paused'] and state['linksSuspended'], 'Stop failed on the withdrawal queue')
+            send('DELETE', '/devices/' + device['id'], 200, {}, Cookie=cookie)
+        finally:
+            held.rename(regular)
+        profile, _ = send('GET', '/me', 200, Cookie=cookie)
+        require(profile['paused'] and profile['linksSuspended'] and not profile['devices'],
+                'Withdrawal was not reflected after restoring the regular socket')
+        print('Authenticated Stop and device removal passed with the regular FPM socket detached.', flush=True)
+        withdrawal = tmp / 'withdrawal.sock'
+        held = withdrawal.rename(tmp / 'detached.sock')
+        try:
+            fallback, _ = send('POST', '/safety', 200, stop, Cookie=cookie)
+            require(fallback['paused'] and fallback['linksSuspended']
+                    and fallback['safetyRevision'] == profile['safetyRevision'] + 1,
+                    'Stop failed or ran twice during withdrawal socket fallback')
+        finally:
+            held.rename(withdrawal)
+        print('Authenticated Stop passed via fallback with the withdrawal socket detached.', flush=True)
     finally:
         send('DELETE', '/me', 200, {'password': account['password']}, Cookie=cookie)
     send('GET', '/me', 401, Cookie=cookie)
@@ -171,7 +204,7 @@ def verify_tls():
     print('Loopback TLS certificate, Host, secure cookie and WebSocket origin checks passed.', flush=True)
 
 
-def verify(nginx, fpm):
+def verify(nginx, fpm, tmp):
     end = monotonic() + 8
     while True:
         require(nginx.poll() is None and fpm.poll() is None, 'Test server exited during startup')
@@ -203,7 +236,7 @@ def verify(nginx, fpm):
                         and b'SIL Open Font License' in body and b'@xyflow/vue' in body, 'Missing dependency notices')
             if path.endswith('/health'):
                 require(json.loads(body) == {'version': 1, 'status': 'ready'}, 'Service unavailable')
-        verify_session(conn)
+        verify_session(conn, tmp)
     if tls:
         verify_tls()
     print('Debian unit syntax, PHP-FPM, nginx, routing, headers, sessions and device auth passed.', flush=True)
@@ -271,11 +304,11 @@ with tempfile.TemporaryDirectory(prefix='ip-fpm-') as name:
     with process([binaries['php-fpm8.4'], '-F', '-y', temp / 'fpm.conf'],
                  {**env, 'CREDENTIALS_DIRECTORY': str(creds)}) as fpm:
         end = monotonic() + 5
-        while not (temp / 'api.sock').is_socket():
-            require(fpm.poll() is None and monotonic() < end, 'Missing PHP-FPM socket')
+        while not all((temp / path).is_socket() for path in ('api.sock', 'withdrawal.sock')):
+            require(fpm.poll() is None and monotonic() < end, 'Missing regular or withdrawal PHP-FPM socket')
             sleep(.05)
         with process([binaries['nginx'], '-e', 'stderr', '-p', temp, '-c', temp / 'nginx.conf'], env) as nginx:
-            verify(nginx, fpm)
+            verify(nginx, fpm, temp)
             if args:
                 # The review checkout owns the test dependencies. Only the server
                 # binaries, PHP dependencies and web assets come from a release.
