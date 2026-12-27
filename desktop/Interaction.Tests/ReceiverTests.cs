@@ -17,7 +17,7 @@ public sealed class ReceiverTests
     private static readonly Delivery Request = new(RequestId, "message", JsonSerializer.SerializeToElement(new { text = "Hi" }),
         10, false, GrantId, Generation, "link", "requested", Now, Now + 30, Now + 100);
     private static readonly DeviceSnapshot State = new("device", Device, Generation, Now + 500, false, false,
-        ["message"], [new Grant(GrantId, "link", "Label", Now + 200, ["message"])], [Request], 0, "Receiver");
+        ["message"], [new Grant(GrantId, "link", "Label", Now + 200, ["message"])], [Request], 0, "Receiver", Wire.DeviceProtocol);
 
     private static StateFrame Frame(DeviceSnapshot state, long seq = 1) => new(1, "state", seq, Now, state);
 
@@ -216,19 +216,22 @@ public sealed class ReceiverTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task StopOrDismissBeforeDelayedAcceptanceCannotStart(bool emergency)
+    public async Task StopOrDismissBeforeDelayedAutomaticClaimCannotStart(bool emergency)
     {
         var transport = new DelayedTransport();
         var enrollment = new Enrollment(Device, "Mine", "test", Now + 500, ["message"]);
         await using var receiver = new Receiver(transport, enrollment, Catalog, new LocalSafety(), new ManualClock());
         receiver.Start();
         Assert.Single(receiver.Gate.Active);
-        var accepting = receiver.AcceptAsync(Request);
+        Assert.Contains("claim", transport.Actions);
         if (emergency) receiver.EmergencyStop();
         else receiver.Dismiss(Request);
         Assert.Empty(receiver.Gate.Active);
+        var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        receiver.Changed += () => changed.TrySetResult();
         transport.Accepted.SetResult(new Decision(RequestId, "accepted", Now + 6));
-        Assert.Null(await accepting.WaitAsync(TimeSpan.FromSeconds(2)));
+        await changed.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Empty(receiver.Running);
         Assert.DoesNotContain("start", transport.Actions);
         if (emergency) Assert.True(receiver.Safety.PendingStop);
     }
@@ -468,17 +471,20 @@ public sealed class ReceiverTests
     }
 
     [Fact]
-    public async Task DelayedAcceptanceAfterHeartbeatLossCannotStartAnInteraction()
+    public async Task DelayedAutomaticClaimAfterHeartbeatLossCannotStartAnInteraction()
     {
         var clock = new ManualClock();
         var transport = new DelayedTransport();
         var enrollment = new Enrollment(Device, "Mine", "test", Now + 500, ["message"]);
         await using var receiver = new Receiver(transport, enrollment, Catalog, new LocalSafety(), clock);
         receiver.Start();
-        var accepting = receiver.AcceptAsync(Request);
+        Assert.Contains("claim", transport.Actions);
         clock.Adjust(5, 5);
+        var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        receiver.Changed += () => changed.TrySetResult();
         transport.Accepted.SetResult(new Decision(RequestId, "accepted", Now + 6));
-        Assert.Null(await accepting.WaitAsync(TimeSpan.FromSeconds(2)));
+        await changed.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Empty(receiver.Running);
         Assert.DoesNotContain("start", transport.Actions);
         await Assert.ThrowsAsync<ServiceException>(() => receiver.ResumeAsync(false));
     }
@@ -519,6 +525,55 @@ public sealed class ReceiverTests
         public void Adjust(long elapsed, long wall) { _ticks += elapsed; _utc += wall; }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task StartsOnceWithoutInputOnlyAfterReceiptAndExecutingSnapshot(bool stop)
+    {
+        var frames = new TaskCompletionSource<DeviceSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var transport = new DelayedTransport { Next = frames };
+        transport.Accepted.SetResult(new Decision(RequestId, "accepted", Now + 6));
+        var enrollment = new Enrollment(Device, "Mine", "test", Now + 500, ["message"]);
+        await using var receiver = new Receiver(transport, enrollment, Catalog, new LocalSafety(), new ManualClock());
+        var visible = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        receiver.Changed += () => { if (receiver.Running.Any()) visible.TrySetResult(); };
+        receiver.Start();
+        Assert.Equal(["claim", "start"], transport.Actions);
+        Assert.Empty(receiver.Running);
+        var live = Request with { Status = "executing", Deadline = Now + 13 };
+        frames.SetResult(State with { Requests = [live] });
+        await visible.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(RequestId, Assert.Single(receiver.Running).Request.Id);
+        if (stop) receiver.EmergencyStop();
+        else receiver.Gate.Apply(Frame(State with { Grants = [], Requests = [] }, 3), Now);
+        Assert.Empty(receiver.Running);
+        Assert.False(await receiver.CompleteAsync(live, new { }));
+        Assert.Equal(["claim", "start"], transport.Actions);
+    }
+
+    [Fact]
+    public async Task NoAutomaticDeliveryForUnknownProtocolMissingConsentOrMalformedReceipt()
+    {
+        foreach (var protocol in new[] { 1, 3 })
+        {
+            var gate = new ConsentGate(Catalog, Device, State.ExpiresAt, ["message"], new ManualClock());
+            Assert.Throws<InvalidDataException>(() => gate.Apply(Frame(State with { Protocol = protocol }), Now));
+        }
+        foreach (var state in new[] { State with { Grants = [] }, State with { Paused = true },
+            State with { Requests = [Request with { Kind = "unsupported" }] }, State })
+        {
+            var transport = new DelayedTransport { First = state };
+            transport.Accepted.SetResult(new Decision(RequestId, "accepted", Now + 99));
+            await using var receiver = new Receiver(transport, new Enrollment(Device, "Mine", "test", Now + 500,
+                ["message"]), Catalog, new LocalSafety(), new ManualClock());
+            receiver.Start();
+            Assert.Equal(state == State, transport.Actions.Contains("claim"));
+            Assert.DoesNotContain("start", transport.Actions);
+            Assert.Empty(receiver.Running);
+            Assert.Empty(receiver.Gate.Active);
+        }
+    }
+
     private sealed class DelayedTransport : IDeviceTransport
     {
         public readonly TaskCompletionSource<Decision> Accepted = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -533,6 +588,8 @@ public sealed class ReceiverTests
         public Task<SafetyState>? PendingSafety { get; init; }
         public readonly List<(string Action, long? Revision)> SafetyActions = [];
         public bool FillReplaySet { get; init; }
+        public DeviceSnapshot First { get; init; } = State;
+        public TaskCompletionSource<DeviceSnapshot>? Next { get; init; }
         public int Opened { get; private set; }
         public int Offered { get; private set; }
 
@@ -547,7 +604,15 @@ public sealed class ReceiverTests
                     yield return Frame(State with { Requests = [Request with { Id = seq.ToString("x32") }] }, seq);
                 }
             }
-            else yield return Frame(State);
+            else
+            {
+                yield return Frame(First);
+                if (Next is not null)
+                {
+                    var second = await Next.Task.WaitAsync(ct);
+                    yield return Frame(second, 2);
+                }
+            }
             await Task.Delay(Timeout.Infinite, ct);
         }
 
@@ -561,9 +626,13 @@ public sealed class ReceiverTests
             CancellationToken ct = default)
         {
             Actions.Add(action);
-            return action == "accept"
-                ? Accepted.Task
-                : Task.FromResult(new Decision(request.Id, "cancelled", Now));
+            return action switch
+            {
+                "claim" => Accepted.Task,
+                "start" => Task.FromResult(new Decision(request.Id, "executing", Now + 13)),
+                "complete" => Task.FromResult(new Decision(request.Id, "completed", Now + 13)),
+                _ => Task.FromResult(new Decision(request.Id, "cancelled", Now)),
+            };
         }
     }
 }

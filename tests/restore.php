@@ -53,18 +53,20 @@ function seed(Services $s): array
     $s->connections->respond($friend, $invitation['id'], new Input(['accept' => true]));
     $s->connections->invite($owner, new Input(['handle' => $users['invited']['handle']]));
     $grant = $s->connections->grant($owner, $invitation['id'], new Input([
-        'deviceId' => $device['id'], 'permissions' => $kinds, 'allowFlows' => true, 'expiresIn' => 600,
+        'deviceId' => $device['id'], 'permissions' => $kinds, 'delivery' => 'automatic', 'allowFlows' => true, 'expiresIn' => 600,
         'safetyRevision' => $s->life->safetyRevision($owner->owner),
     ]));
     $saved = $s->flows->save($friend, new Input(['label' => 'Water break',
         'definition' => Json::decode(file_get_contents(dirname(__DIR__).'/contracts/examples/water-break.json'))]));
     $link = $s->links->create($owner, new Input([
         'label' => 'Sample', 'deviceId' => $device['id'], 'permissions' => ['message'],
+        'delivery' => 'automatic', 'safetyRevision' => $s->life->safetyRevision($owner->owner),
         'singleUse' => false, 'expiresIn' => 600, 'pin' => (string) random_int(100000, 999999),
     ]));
     $url = parse_url($link['url'], PHP_URL_FRAGMENT);
     $second = $s->links->create($owner, new Input([
         'label' => 'Guest', 'deviceId' => $device['id'], 'permissions' => ['message'],
+        'delivery' => 'automatic', 'safetyRevision' => $s->life->safetyRevision($owner->owner),
         'singleUse' => false, 'expiresIn' => 600,
     ]));
     $visit = $s->links->exchange(new Input(['token' => parse_url($second['url'], PHP_URL_FRAGMENT)]), IP);
@@ -77,7 +79,7 @@ function seed(Services $s): array
     $request = $s->requests->send($s->auth->identify($visit['token']), new Input([
         'kind' => 'message', 'config' => ['text' => Secrets::id()], 'duration' => 60, 'requestId' => Secrets::id(),
     ]));
-    foreach (['accept', 'start'] as $action) {
+    foreach (['claim', 'start'] as $action) {
         $s->requests->decision($desktop, $request['id'], new Input(compact('generation', 'action')));
     }
     return compact('users', 'url') + [

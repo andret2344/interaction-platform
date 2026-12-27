@@ -17,7 +17,7 @@ export const api = async (page: Page, path: string, data?: unknown, method = dat
 }
 export async function liveDevice(page: Page, user: {handle: string, password: string}, permissions = ['message']) {
   const desktop = await api(page, '/devices/enroll', { handle: user.handle, password: user.password, label: 'Workstation', permissions })
-  const { ticket } = await api(page, '/socket/ticket', {}, 'POST', desktop.token)
+  const { ticket } = await api(page, '/socket/ticket', { protocol: 2 }, 'POST', desktop.token)
   const socket = new WebSocket(socketUrl)
   let generation = ''
   let requests: {id:string, kind:string, status:string}[] = []

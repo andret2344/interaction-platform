@@ -25,6 +25,7 @@ test('loopback reads and emergency stop with a live receiver', { timeout: 90000 
   })
   const device = await request('POST', '/devices/enroll', { ...account, label: 'Sample', permissions: ['message'] }, null, 201)
   const shared = await request('POST', '/links', {
+    delivery: 'automatic', safetyRevision: (await request('GET', '/me', null, cookie)).safetyRevision,
     label: 'Check', deviceId: device.id, expiresIn: 600, singleUse: false, permissions: ['message'],
   }, cookie, 201)
   const token = new URL(shared.url).hash.slice(1)
@@ -57,7 +58,7 @@ test('loopback reads and emergency stop with a live receiver', { timeout: 90000 
     const message = () => ({ requestId: id(), kind: 'message', config: { text: 'Sample' }, duration: 30 })
     const sent = await request('POST', '/requests', message(), guest, 201)
     await desktop.wait(data => data.requests?.some(r => r.id === sent.id), 'new request')
-    for (const action of ['accept', 'start'])
+    for (const action of ['claim', 'start'])
       await request('POST', '/requests/' + sent.id + '/decision', { action, generation: desktop.first.generation }, device.token)
     await desktop.wait(data => data.requests?.some(r => r.id === sent.id && r.status === 'executing'), 'active request')
     seen = null

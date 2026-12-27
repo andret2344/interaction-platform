@@ -115,7 +115,7 @@ final class InvitationTest extends ApiCase
         $device = $this->enroll($owner);
         $gen = $this->online($device);
         $member = $this->group($sender)['members'][1]['id'];
-        $policy = ['deviceId'=>$device['id'], 'permissions'=>['message'], 'memberIds'=>[$member],
+        $policy = ['delivery'=>'automatic', 'deviceId'=>$device['id'], 'permissions'=>['message'], 'memberIds'=>[$member],
             'safetyRevision'=>0, 'expiresIn'=>600];
         $path = "/shared-groups/$group/permission";
         $this->send('PUT', $path, ['permissions'=>['sound']] + $policy, $owner['token'], 403);
@@ -129,7 +129,7 @@ final class InvitationTest extends ApiCase
         $id = $this->send('POST','/requests',$payload,$sender['token'], 201)['id'];
         $snapshot = $this->s->state->snapshot($this->s->auth->identify($device['token']), $gen);
         self::assertSame([$grant['id']], array_column($snapshot['grants'], 'id'));
-        $this->command($id, $device, $gen, 'accept');
+        $this->command($id, $device, $gen, 'claim');
         $this->command($id, $device, $gen, 'start');
         $this->send('PATCH',"/shared-groups/$group", ['action'=>'remove','memberId'=>$member], $sender['token']);
         self::assertSame('cancelled', $this->s->db->value('SELECT status FROM interactions WHERE id = ?', [$id]));

@@ -101,7 +101,8 @@ component('Directory', record({
 }))
 component('ContactByHandle', record({ handle }))
 component('EditGroup', record({ label, connectionIds: unique(id, 5, 1) }))
-component('EditGrant', record({
+const delivery = { const: 'automatic', description: 'Consent to automatic execution of the selected interactions.' }
+component('EditGrant', record({ delivery,
   deviceId: id, permissions: scope, expiresIn, safetyRevision: int(), allowFlows: { ...flag, default: false },
 }, ['allowFlows']))
 component('TimedReceipt', record({ id, expiresAt: time }))
@@ -129,7 +130,7 @@ component('SharedGroups', record({ safetyRevision: int(), groups: list(record({
 }), 10) }))
 component('NewSharedGroup', record({ label }))
 component('ManageMember', record({ memberId: id, action: either('admin','member','remove') }))
-component('ShareWithGroup', record({ memberIds: unique(id, 9, 1), deviceId: id, permissions: scope, expiresIn, safetyRevision: int() }))
+component('ShareWithGroup', record({ delivery, memberIds: unique(id, 9, 1), deviceId: id, permissions: scope, expiresIn, safetyRevision: int() }))
 
 const creationCursor = pattern('^[1-9][0-9]{0,11}[.][a-f0-9]{32}$')
 const guests = int(1, 30), requests = int(1, 20), parallel = int(1, 3)
@@ -142,7 +143,7 @@ const link = component('OpenLink', record({
 component('NewOpenLink', {
   description: 'One use by default. In single-use mode all three limits are one. maxRequests counts requests per minute.',
   ...record({
-    deviceId: id, label, permissions: scope, expiresIn: linkExpiry, maxUses, pin, singleUse: flag,
+    deviceId: id, label, permissions: scope, delivery, safetyRevision: int(), expiresIn: linkExpiry, maxUses, pin, singleUse: flag,
     maxGuests: { ...guests, default: 5 }, maxRequests: { ...requests, default: 5 }, maxConcurrent: { ...parallel, default: 1 },
   }, ['pin', 'singleUse', 'maxGuests', 'maxRequests', 'maxConcurrent', 'maxUses', 'expiresIn']),
 })
@@ -185,7 +186,7 @@ const summaryFields = {
 const summary = component('RequestStatus', record(summaryFields))
 component('GroupReceipt', record({ requests: list(record({ ...summaryFields, connectionId: id }), 5, 1) }))
 component('Decision', one(
-  record({ generation: id, action: either('accept', 'start', 'decline', 'cancel') }),
+  record({ generation: id, action: either('claim', 'start', 'reject', 'cancel') }),
   record({ generation: id, action: { const: 'complete' }, result: inputResult }),
 ))
 component('GuestPanel', record({
@@ -253,6 +254,7 @@ const totals = { balance: int(), earned: int() }
 component('Rewards', record({ ...totals, ...page, rewards: list(reward, 100) }))
 component('Ledger', record(page))
 component('Totals', record(totals))
+component('TicketRequest', { oneOf: [record({}), record({ protocol: { const: 2 } })], description: 'Device receivers require protocol 2. Members and guests send an empty object.' })
 component('Ticket', record({ ticket: token('t'), expiresIn: { const: 15 }, version: { const: 1 } }))
 component('Health', record({ version: { const: 1 }, status: { const: 'ready' } }))
 component('Deleted', record({ deleted: { const: true } }))
@@ -416,7 +418,7 @@ route('Interactions', 'GET', '/activity', 'activity', 'Read recent incoming and 
 route('Interactions', 'GET', '/activity/requests', 'requestPage', 'Browse retained requests by creation time and participant role', member, null, 'RequestPage')
 route('Interactions', 'GET', '/activity/security', 'securityPage', 'Browse the signed-in member’s security events', member, null, 'SecurityPage')
 route('Interactions', 'GET', '/activity/{id}', 'requestHistory', 'Read the ordered request timeline as its recipient or sending member', member, null, 'RequestHistory')
-route('Service', 'POST', '/socket/ticket', 'ticket', 'Issue a fifteen-second, one-use socket ticket', all, 'Empty', 'Ticket')
+route('Service', 'POST', '/socket/ticket', 'ticket', 'Issue a fifteen-second, one-use socket ticket', all, 'TicketRequest', 'Ticket')
 
 const document = {
   openapi: '3.1.0',

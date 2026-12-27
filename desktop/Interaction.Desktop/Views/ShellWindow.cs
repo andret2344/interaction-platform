@@ -186,8 +186,8 @@ internal sealed partial class ShellWindow : Window
                     "Ostatnia zmiana na koncie nie jest potwierdzona. Sprawdź Bezpieczeństwo w przeglądarce."), 13), 12, _ui.DangerSoft));
         if (_host.Client?.Status == ConnectionStatus.RestartRequired)
             notices.Children.Add(_ui.Card(_ui.Text(L(
-                "This session reached its invitation limit. After any pending Stop is confirmed, choose Exit and reopen the app to receive again.",
-                "Osiągnięto limit zaproszeń w tej sesji. Poczekaj na potwierdzenie ewentualnego zatrzymania, wybierz Zakończ i ponownie otwórz aplikację."), 13), 12, _ui.Tint));
+                "This session reached its interaction limit. After any pending Stop is confirmed, choose Exit and reopen the app to receive again.",
+                "Osiągnięto limit interakcji w tej sesji. Poczekaj na potwierdzenie ewentualnego zatrzymania, wybierz Zakończ i ponownie otwórz aplikację."), 13), 12, _ui.Tint));
         if (_host.Notice is { } message)
             notices.Children.Add(_ui.Card(Columns("*,Auto", 8, _ui.Text(message, 13),
                 _ui.Button(L("Dismiss", "Zamknij"), () => _host.Alert(null), "flat")), 10, _ui.Tint));
@@ -349,9 +349,9 @@ internal sealed partial class ShellWindow : Window
             _ui.Text(L("THIS COMPUTER", "TEN KOMPUTER"), 11, _ui.Accent, FontWeight.Bold),
             _ui.Title(_host.Client?.Gate.ServerLabel ?? device.Label, 28),
             _ui.Text(_host.Paused
-                ? L("New invitations are paused.", "Nowe zaproszenia są wstrzymane.")
-                : L("Only approved requests can run. Choose what to allow or try an interaction locally.",
-                    "Działają tylko zaakceptowane prośby. Wybierz uprawnienia lub wypróbuj interakcję lokalnie.")),
+                ? L("Incoming interactions are paused.", "Interakcje przychodzące są wstrzymane.")
+                : L("Allowed interactions start automatically. You can stop them at any time.",
+                    "Dozwolone interakcje uruchamiają się automatycznie. Możesz je w każdej chwili zatrzymać.")),
             ResponsiveColumns("Auto,Auto", 10, 372, primary, _ui.Button(L("Playground", "Plac zabaw"), () => Navigate("play"), "soft", "play"))), 25, _ui.Tint);
         var permissions = _ui.Card(Stack(9, _ui.Title(L("Allowed interactions", "Dozwolone interakcje"), 16),
             _ui.Note(L($"{_host.EffectivePermissions.Length} of 13 allowed locally", $"Lokalnie dozwolone: {_host.EffectivePermissions.Length} z 13")),

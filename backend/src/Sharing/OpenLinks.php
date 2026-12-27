@@ -119,7 +119,9 @@ final readonly class OpenLinks
     public function create(Principal $actor, Input $input): array
     {
         $this->limits->take('link-create', $actor->owner, 20, 600);
-        $input->only('label', 'deviceId', 'permissions', 'expiresIn', 'singleUse', 'pin', 'maxGuests', 'maxRequests', 'maxConcurrent', 'maxUses');
+        $input->only('label', 'deviceId', 'permissions', 'expiresIn', 'singleUse', 'pin', 'maxGuests', 'maxRequests', 'maxConcurrent', 'maxUses', 'delivery', 'safetyRevision');
+        $input->enum('delivery', ['automatic']);
+        $revision = $input->integer('safetyRevision', 0, PHP_INT_MAX);
         $label = $input->string('label', 1, 60);
         $deviceId = $input->id('deviceId');
         $permissions = $this->catalog->permissions($input);
@@ -133,9 +135,10 @@ final readonly class OpenLinks
         $concurrent = $input->integer('maxConcurrent', 1, 3, 1);
         $guests = $input->integer('maxGuests', 1, 30, 5);
         $pinHash = array_key_exists('pin', $input->data) ? Secrets::password($input->pattern('pin', '/^[0-9]{4,10}$/D')) : null;
-        return $this->db->transaction(function () use ($actor, $label, $deviceId, $permissions, $expires, $single, $requests, $concurrent, $guests, $pinHash, $cap) {
+        return $this->db->transaction(function () use ($actor, $label, $deviceId, $permissions, $expires, $single, $requests, $concurrent, $guests, $pinHash, $cap, $revision) {
             $this->db->lockUsers($actor->owner);
             $this->auth->current($actor);
+            $this->life->advanceSafety($actor->owner, $revision);
             $device = $this->db->one(
                 'SELECT d.permissions, d.expires_at, u.rewards_enabled FROM devices d JOIN users u ON u.id = d.owner_id
                  WHERE d.id = ? AND d.owner_id = ? AND d.expires_at > ?', [$deviceId, $actor->owner, time()]

@@ -57,8 +57,8 @@ onMounted(() => title.value?.focus())
       <section class="panel path-summary stack">
         <span class="eyebrow"><ListChecks />{{ t('This path','Ta ścieżka') }}</span>
         <h2>{{ label.trim() || t('Untitled flow','Scenariusz bez nazwy') }}</h2>
-        <p>{{ t('Try an answer or a decline. This preview sends no invitations and awards no points.',
-          'Wypróbuj odpowiedź lub odmowę. Podgląd nie wysyła zaproszeń ani nie przyznaje punktów.') }}</p>
+        <p>{{ t('Try an answer or stop a step. This preview sends no interactions and awards no points.',
+          'Wypróbuj odpowiedź lub zatrzymaj krok. Podgląd nie wysyła interakcji ani nie przyznaje punktów.') }}</p>
         <dl aria-live="polite" aria-atomic="true">
           <div><dt>{{ t('Invitations','Zaproszenia') }}</dt><dd>{{ preview.invitations }}</dd></div>
           <div><dt>{{ t('Scheduled delays','Zaplanowane opóźnienia') }}</dt><dd>{{ wait }} s</dd></div>
@@ -81,11 +81,11 @@ onMounted(() => title.value?.focus())
                 <button v-for="(answer,index) in row.options" :key="index" class="outline compact" :aria-pressed="row.selected === index"
                   @click="choose(row.step.id, index)"><Check v-if="row.selected === index" />{{ answer }}</button>
               </div>
-              <p v-if="row.declined" class="decline-note" role="status">{{ t('Declined. The flow would stop here.', 'Odmowa zatrzymałaby tutaj scenariusz.') }}</p>
+              <p v-if="row.declined" class="decline-note" role="status">{{ t('The flow stops here.', 'Tutaj scenariusz się kończy.') }}</p>
               <button class="compact ghost try-decline" :aria-pressed="!!row.declined"
                 @click="declined = row.declined ? '' : row.step.id">
                 <component :is="row.declined ? RotateCcw : CircleStop" />
-                {{ row.declined ? t('Undo decline','Cofnij odmowę') : t('Try a decline','Wypróbuj odmowę') }}
+                {{ row.declined ? t('Undo stop','Cofnij zatrzymanie') : t('Try stopping','Wypróbuj zatrzymanie') }}
                 <span class="sr">{{ t('at step','w kroku') }} {{ row.index + 1 }}</span>
               </button>
             </template>
@@ -95,8 +95,8 @@ onMounted(() => title.value?.focus())
       <section class="panel path-access stack">
         <h2 class="inline"><ShieldCheck />{{ t('Required permissions','Wymagane uprawnienia') }}</h2>
         <ScopeSummary :permissions="validated.required" />
-        <small>{{ t('A single desktop permission must cover every branch and allow flows. Each invitation still needs approval.',
-          'Uprawnienie na jednym komputerze musi obejmować wszystkie ścieżki i zezwalać na scenariusze. Każde zaproszenie wymaga osobnej zgody.') }}</small>
+        <small>{{ t('A single desktop permission must cover every branch and allow flows. Allowed steps start automatically.',
+          'Uprawnienie na jednym komputerze musi obejmować wszystkie ścieżki i zezwalać na scenariusze. Dozwolone kroki wykonują się automatycznie.') }}</small>
         <small>{{ t('Longest planned path with decision time','Najdłuższa ścieżka z czasem na decyzje') }} · <strong>{{ Math.floor(validated.maxSeconds / 60) }} min {{ validated.maxSeconds % 60 }} s</strong></small>
       </section>
     </div>

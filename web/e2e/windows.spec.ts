@@ -53,7 +53,7 @@ function installReceiver(relay: string) {
   }
 }
 
-test('installed Windows receiver accepts a browser guest in the tray, revokes, reconnects and stops', async ({ page, browser }) => {
+test('installed Windows receiver runs authorized browser interactions automatically in the tray, revokes, reconnects and stops', async ({ page, browser }) => {
   test.setTimeout(180_000)
   if (process.platform !== 'win32' || process.env.IP_WINDOWS_TRAY !== '1' || process.env.GITHUB_ACTIONS !== 'true' ||
       process.env.RUNNER_ENVIRONMENT !== 'github-hosted' || origin !== 'http://127.0.0.1:5173')
@@ -81,12 +81,11 @@ test('installed Windows receiver accepts a browser guest in the tray, revokes, r
       return {
         guest,
         token,
-        async approve(step: string) {
+        async deliver(step: string) {
           const message = id()
           await guest.getByLabel('Your message').fill(message)
           await guest.getByLabel('Duration in seconds').fill('90')
           await button(guest, 'Send request').click()
-          await expect(guest.getByText('Awaiting approval', { exact: true })).toBeVisible()
           await receiver.step(step, message)
           await expect(guest.getByText('In progress', { exact: true })).toBeVisible()
         },
@@ -97,14 +96,14 @@ test('installed Windows receiver accepts a browser guest in the tray, revokes, r
       }
     }
     const original = await visit(first)
-    await original.approve('displayed')
+    await original.deliver('displayed')
     await revoke(page)
     await receiver.step('revoked')
     await original.checkClosed()
 
     // Narrow an executing request without evicting the visitor or granting any new kind.
     const limited = await visit(await createLink(page, '', false, ['Message', 'Reaction']), true)
-    await limited.approve('before-cut')
+    await limited.deliver('before-cut')
     await button(page, 'Limit access').click()
     const dialog = page.getByRole('dialog')
     await dialog.locator('label.scope').filter({ hasText: 'Message' }).click()
@@ -123,14 +122,14 @@ test('installed Windows receiver accepts a browser guest in the tray, revokes, r
     await button(limited.guest, 'Reaction').click()
     await limited.guest.getByLabel('Duration in seconds').fill('6')
     await button(limited.guest, 'Send request').click()
-    await expect(limited.guest.getByText('Awaiting approval', { exact: true })).toBeVisible()
-    await receiver.step('declined', 'decline')
-    await expect(limited.guest.getByText('Declined', { exact: true })).toBeVisible()
+    await expect(limited.guest.getByText('In progress', { exact: true })).toBeVisible()
+    await receiver.step('dismissed', 'dismiss')
+    await expect(limited.guest.getByText('Cancelled', { exact: true })).toHaveCount(2)
     await revoke(page)
     await limited.checkClosed()
 
     const resumed = await visit(await createLink(page))
-    await resumed.approve('before-loss')
+    await resumed.deliver('before-loss')
     network.cut()
     await receiver.step('offline')
     await expect(resumed.guest.getByText('Desktop offline', { exact: true })).toBeVisible()
@@ -139,7 +138,7 @@ test('installed Windows receiver accepts a browser guest in the tray, revokes, r
     await expect(button(resumed.guest, 'Send request')).toBeEnabled({ timeout: 20_000 })
     await expect(resumed.guest.getByText('Cancelled', { exact: true })).toBeVisible()
     await receiver.step('no-replay', 'reconnected')
-    await resumed.approve('after-recovery')
+    await resumed.deliver('after-recovery')
     await receiver.step('stopped', 'stop')
     await resumed.checkClosed()
     await expect.poll(async () => (await api(page, '/me')).paused).toBe(true)
@@ -162,6 +161,7 @@ test('installed Windows receiver accepts a browser guest in the tray, revokes, r
     expect(restored.devices).toHaveLength(1)
     expect(restored.devices[0]).toMatchObject({ id: device.id, online: true })
     const fresh = await api(page, '/links', {
+      delivery: 'automatic', safetyRevision: (await api(page,'/me')).safetyRevision,
       label: 'After restart', deviceId: device.id, permissions: ['message'], singleUse: false, expiresIn: 600,
     })
     const blocked = await visit(fresh.url)

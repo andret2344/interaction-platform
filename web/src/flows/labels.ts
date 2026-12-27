@@ -28,5 +28,5 @@ export const templateName = (name: TemplateName) => ({
   water: t('Water break', 'Łyk wody'), quiz: t('Quick quiz', 'Szybki quiz'), reward: t('Task bonus', 'Premia za zadanie'),
   blank: t('New flow', 'Nowy scenariusz'),
 })[name]
-export const taskNote = () => t('Wait up to 10 minutes for the next task you send manually to this same desktop using the same permission. A completion starts this flow. A decline or cancellation ends it.',
+export const taskNote = () => t('Wait up to 10 minutes for the next task you send manually to this same desktop using the same permission. A completion starts this flow. Stopping the task ends the flow.',
   'Czeka do 10 minut na kolejne zadanie wysłane ręcznie na ten sam komputer z tymi samymi uprawnieniami. Wykonanie uruchamia scenariusz. Odmowa lub anulowanie kończy go.')

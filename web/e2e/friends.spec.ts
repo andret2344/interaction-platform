@@ -104,7 +104,7 @@ test('two members grant per desktop, use a private group, then block from either
     await expect(button(page, 'Task')).toHaveCount(0)
     await page.getByLabel('Your message').fill('Coffee?')
     await button(page, 'Send request').click()
-    await expect(page.getByText('Awaiting approval')).toBeVisible()
+    await expect(page.getByText('Delivering')).toBeVisible()
     await expect.poll(() => receiver!.requests().length).toBe(1)
     await accessible(page)
     await button(peer, 'Block').click()

@@ -19,7 +19,7 @@ For review, open a successful GitHub Actions run on the development branch. **Ch
 | **Playground** | Run all 13 interaction types offline using the desktop's real controls and bundled effects. No account required. |
 | **Open Links** | Pick a desktop, allowed types, lifetime, optional PIN and use limits. Remove individual permissions, end one visit, disable or revoke a link, or suspend them all. |
 | **Connections** | Invite a friend, grant access in either direction, see presence, form a private group or block a member. Friendship alone grants no interaction access. |
-| **Flows** | Connect a manual or task trigger to delays, decisions, requests and rewards. Preview alternate paths and declines. Validate, save, import, export, run and stop a graph. Each action needs current permission and local approval. |
+| **Flows** | Connect a manual or task trigger to delays, decisions, requests and rewards. Preview alternate paths and stopping points. Validate, save, import, export, run and stop a graph. Each authorized step starts automatically and can be stopped. |
 | **Rewards** | Opt in to personal points, redemptions and one-time achievements. Review the ledger. Opting out also removes point permissions. |
 | **Safety Center** | Review sessions and activity, pause, stop requests and runs, and withdraw access. Desktop Stop works offline. |
 
@@ -87,7 +87,7 @@ Minimize and **X** normally hide the main window in the tray. Requests can still
 1. On the desktop enter the local origin, account handle, password and a device name. Enable **Messages** and choose **Connect desktop**. Check for an online device in the web dashboard.
 2. In web **Open Links**, create a short-lived link for that device and select **Message**. Copy the full URL while it is visible. The service cannot show its secret again.
 3. Close the desktop window with **X**. Leave the receiver's icon in the tray. Open the URL in a private browser window on the same machine. Send a test message.
-4. Choose **Accept** on the receiving computer. The message should appear in a dismissible window. Revoke the link from the owner browser while it is displayed. The window and guest session should close.
+4. The message should appear automatically on the receiving computer in a dismissible window. Revoke the link from the owner browser while it is displayed. The window and guest session should close.
 5. For an immediate local stop, use **Emergency stop** in the tray or app. An offline stop must reach the service before it can affect other devices. Check the browser Safety Center. Resuming interactions and enabling links are separate actions.
 6. Double-click the icon to restore the window. Choose **Exit application** when finished. See [the complete acceptance scenario](docs/TESTING.md#live-guest-and-tray-acceptance).
 

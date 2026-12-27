@@ -234,7 +234,7 @@ onBeforeUnmount(() => {
     <p v-if="panel.remainingUses !== null && !panel.singleUse" class="small">{{ t('Uses left', 'Pozostałe użycia') }} {{ panel.remainingUses }}</p>
     <p v-if="panel.used" class="notice" role="status">{{ t('This link has been used. You can still follow the request below.', 'Link został użyty. Poniżej możesz sprawdzić stan prośby.') }}</p>
     <p v-else-if="active >= panel.maxConcurrent" class="notice" role="status">{{ t('Wait for a request to finish or cancel it below.', 'Poczekaj na zakończenie prośby lub anuluj ją poniżej.') }}</p>
-    <p v-if="awaiting" class="notice" role="status">{{ t('Request sent. Waiting for the receiver.', 'Prośba wysłana. Poczekaj na odbiorcę.') }}</p>
+    <p v-if="awaiting" class="notice" role="status">{{ t('Request sent. Connecting to the desktop.', 'Wysłano. Łączenie z komputerem.') }}</p>
     <RequestComposer v-if="!panel.used" :allowed="panel.permissions" :busy="sending" :error="error" :disabled="!canSend" @submit="send" />
     <section class="panel">
       <h2>{{ t('Your requests', 'Twoje prośby') }}</h2>

@@ -3669,7 +3669,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Empty"
+                "$ref": "#/components/schemas/TicketRequest"
               }
             }
           }
@@ -4857,6 +4857,10 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "delivery": {
+            "const": "automatic",
+            "description": "Consent to automatic execution of the selected interactions."
+          },
           "deviceId": {
             "$ref": "#/components/schemas/Id"
           },
@@ -4879,6 +4883,7 @@
           }
         },
         "required": [
+          "delivery",
           "deviceId",
           "permissions",
           "expiresIn",
@@ -5400,6 +5405,10 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "delivery": {
+            "const": "automatic",
+            "description": "Consent to automatic execution of the selected interactions."
+          },
           "memberIds": {
             "type": "array",
             "items": {
@@ -5427,6 +5436,7 @@
           }
         },
         "required": [
+          "delivery",
           "memberIds",
           "deviceId",
           "permissions",
@@ -5548,6 +5558,14 @@
           "permissions": {
             "$ref": "#/components/schemas/GrantedScope"
           },
+          "delivery": {
+            "const": "automatic",
+            "description": "Consent to automatic execution of the selected interactions."
+          },
+          "safetyRevision": {
+            "type": "integer",
+            "minimum": 0
+          },
           "expiresIn": {
             "oneOf": [
               {
@@ -5603,7 +5621,9 @@
         "required": [
           "deviceId",
           "label",
-          "permissions"
+          "permissions",
+          "delivery",
+          "safetyRevision"
         ]
       },
       "OpenLinkIssued": {
@@ -6627,9 +6647,9 @@
               "action": {
                 "type": "string",
                 "enum": [
-                  "accept",
+                  "claim",
                   "start",
-                  "decline",
+                  "reject",
                   "cancel"
                 ]
               }
@@ -8132,6 +8152,29 @@
           "balance",
           "earned"
         ]
+      },
+      "TicketRequest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {},
+            "required": []
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "protocol": {
+                "const": 2
+              }
+            },
+            "required": [
+              "protocol"
+            ]
+          }
+        ],
+        "description": "Device receivers require protocol 2. Members and guests send an empty object."
       },
       "Ticket": {
         "type": "object",

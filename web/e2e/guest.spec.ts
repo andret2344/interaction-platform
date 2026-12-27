@@ -160,7 +160,7 @@ test('PIN and mobile guest, live device, modified payload, acceptance and revoca
     await visitor.reload()
     await expect(visitor.getByText('Guest panel', { exact: true })).toBeVisible()
     const guest = await guestToken(visitor)
-    const { ticket } = await api(page, '/socket/ticket', {}, 'POST', desktop.token)
+    const { ticket } = await api(page, '/socket/ticket', { protocol: 2 }, 'POST', desktop.token)
     socket = new WebSocket(socketUrl)
     let generation = ''
     socket.onopen = () => socket!.send(JSON.stringify({ v: 1, type: 'auth', ticket }))
@@ -202,15 +202,15 @@ test('PIN and mobile guest, live device, modified payload, acceptance and revoca
     try {
       await button(visitor, 'Send request').click()
       await expect.poll(() => captured).toBe(true)
-      await expect(visitor.getByText('Awaiting approval')).toBeVisible()
+      await expect(visitor.getByText('Delivering')).toBeVisible()
       const cancel = button(visitor, 'Cancel request')
-      await expect(cancel).toHaveAccessibleDescription(/Message.*Awaiting approval/)
+      await expect(cancel).toHaveAccessibleDescription(/Message.*Delivering/)
       await cancel.press('Enter')
       await expect(visitor.getByText('Cancelled', { exact: true })).toBeVisible()
       // Count even a transient reappearance before the next heartbeat could mask it.
       await visitor.evaluate(() => {
         const observer = new MutationObserver(() => {
-          if (document.querySelector('.item-list')?.textContent?.includes('Awaiting approval'))
+          if (document.querySelector('.item-list')?.textContent?.includes('Delivering'))
             document.body.dataset.staleRequest = 'true'
         })
         observer.observe(document.body, { childList: true, subtree: true, characterData: true })
@@ -223,11 +223,11 @@ test('PIN and mobile guest, live device, modified payload, acceptance and revoca
       return document.body.dataset.staleRequest === 'true'
     })
     expect(stale).toBe(false)
-    await expect(visitor.getByText(/Waiting for the receiver/)).toHaveCount(0)
+    await expect(visitor.getByText(/Connecting to the desktop/)).toHaveCount(0)
     await button(visitor, 'Send request').click()
-    await expect(visitor.getByText('Awaiting approval')).toBeVisible()
+    await expect(visitor.getByText('Delivering')).toBeVisible()
     const interaction = (await api(visitor, '/guest/session', undefined, 'GET', guest)).requests.find((r: {status:string}) => r.status === 'requested')
-    for (const action of ['accept', 'start'])
+    for (const action of ['claim', 'start'])
       await api(page, '/requests/' + interaction.id + '/decision', { action, generation }, 'POST', desktop.token)
     await expect(visitor.getByText('In progress')).toBeVisible()
     await expect(page.getByText('1/3 guests')).toBeVisible()
@@ -255,7 +255,7 @@ test('PIN and mobile guest, live device, modified payload, acceptance and revoca
     await show.press('Enter')
     const timeline = page.getByRole('dialog', { name: 'Request details' })
     await expect(timeline.getByRole('listitem')).toHaveCount(3)
-    await expect(timeline.getByRole('listitem').locator('strong')).toHaveText(['Request sent', 'Accepted', 'Started'])
+    await expect(timeline.getByRole('listitem').locator('strong')).toHaveText(['Request sent', 'Received', 'Started'])
     await expect(timeline.getByText('Hi from a guest')).toHaveCount(0)
     await page.keyboard.press('Escape')
     await expect(show).toBeFocused()
@@ -266,6 +266,7 @@ test('PIN and mobile guest, live device, modified payload, acceptance and revoca
     await expect(page.getByText('Revoked', { exact: true })).toBeVisible()
 
     const linkFor = async (label: string, permissions: string[]) => (await api(page,'/links',{
+      delivery: 'automatic', safetyRevision: (await api(page,'/me')).safetyRevision,
       label, deviceId:desktop.id, permissions, expiresIn:600, singleUse:false, maxGuests:3,
     })).url as string
     const first = await linkFor('Notes', ['message', 'reaction'])
@@ -276,7 +277,7 @@ test('PIN and mobile guest, live device, modified payload, acceptance and revoca
     const old = await guestToken(visitor)
     await button(visitor, 'Reaction').click()
     await button(visitor, 'Send request').click()
-    await expect(visitor.getByText('Awaiting approval')).toBeVisible()
+    await expect(visitor.getByText('Delivering')).toBeVisible()
     const notes = page.locator('.link-card').filter({ hasText: 'Notes' })
     await page.setViewportSize({ width: 360, height: 760 })
     await notes.getByRole('button', { name: 'Limit access' }).click()
@@ -326,11 +327,11 @@ test('PIN and mobile guest, live device, modified payload, acceptance and revoca
       await expect(visitsDialog.getByRole('button', { name: 'End session' })).toHaveCount(2)
       await button(page, 'Close').click()
       await button(another, 'Send request').click()
-      await expect(another.getByText('Awaiting approval')).toBeVisible()
+      await expect(another.getByText('Delivering')).toBeVisible()
       await expect(another.getByRole('button', { name: /Request details/ })).toHaveCount(0)
       const row = page.locator('.record').filter({ hasText: reference })
       const open = row.getByRole('button', { name: 'Request details · Reaction' })
-      await expect(open).toHaveAccessibleDescription(/From guest .* via Confetti.*Awaiting approval/)
+      await expect(open).toHaveAccessibleDescription(/From guest .* via Confetti.*Delivering/)
       await open.click()
       const detail = page.getByRole('dialog', { name: 'Request details' })
       await expect(detail.getByText('Guest session ' + reference)).toBeVisible()
@@ -380,7 +381,7 @@ test('PIN and mobile guest, live device, modified payload, acceptance and revoca
     await visitor.evaluate(url => location.replace(url), first)
     await expect(button(visitor,'Send request')).toBeEnabled()
     await button(visitor,'Send request').click()
-    await expect(visitor.getByText('Awaiting approval')).toBeVisible()
+    await expect(visitor.getByText('Delivering')).toBeVisible()
     const pendingToken = await guestToken(visitor)
     let reading = false, unblock!: () => void
     const releaseRead = new Promise<void>(resolve => { unblock = resolve })

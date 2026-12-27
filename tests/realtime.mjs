@@ -76,6 +76,7 @@ test('live HTTP and WebSocket lifecycle, concurrency, revocation, disconnect and
   const device = await request('POST', '/devices/enroll', { handle, password, label: 'Integration', permissions: ['message'] }, null, 201)
   const newLink = async singleUse => {
     const result = await request('POST', '/links', {
+      delivery: 'automatic', safetyRevision: (await request('GET', '/me', null, cookie)).safetyRevision,
       label: 'Test share', deviceId: device.id, expiresIn: 3600, singleUse, permissions: ['message'],
     }, cookie, 201)
     const token = new URL(result.url).hash.slice(1)
@@ -88,7 +89,7 @@ test('live HTTP and WebSocket lifecycle, concurrency, revocation, disconnect and
   assert.equal((await info()).online, false)
   assert.equal((await request('POST', '/requests', message(), guest, 409)).error, 'device_unavailable')
   const auth = async token => JSON.stringify({ v: 1, type: 'auth',
-    ticket: (await request('POST', '/socket/ticket', {}, token)).ticket })
+    ticket: (await request('POST', '/socket/ticket', token.startsWith('d_') ? { protocol: 2 } : {}, token)).ticket })
   const unacknowledged = framesUntilClosed(await auth(device.token))
   t.after(() => unacknowledged.catch(() => {}))
   await delay(500)
@@ -124,8 +125,8 @@ test('live HTTP and WebSocket lifecycle, concurrency, revocation, disconnect and
   const live = await desktop.wait(s => s.requests?.some(r => r.id === sent.id), 'arrival')
   assert.equal(live.requests[0].config.text, body.config.text)
   await decision('start', {}, 409)
-  await decision('accept', { generation: id() }, 409)
-  await decision('accept')
+  await decision('claim', { generation: id() }, 409)
+  await decision('claim')
   await decision('start')
   await panel.wait(s => s.requests?.some(r => r.status === 'executing'), 'running')
   await request('DELETE', '/links/' + link, {}, cookie)

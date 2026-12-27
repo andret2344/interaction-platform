@@ -33,7 +33,7 @@ final class RealtimeChangeTest extends ApiCase
         $sent = [$this->revision($a), $this->revision($b)];
         self::assertNotSame($before[0], $sent[0]);
         self::assertNotSame($before[1], $sent[1]);
-        $this->command($request['id'], $device, $gen, 'accept');
+        $this->command($request['id'], $device, $gen, 'claim');
         $this->command($request['id'], $device, $gen, 'start');
         $this->command($request['id'], $device, $gen, 'complete', []);
         self::assertNotSame($sent[0], $this->revision($a));
@@ -61,6 +61,7 @@ final class RealtimeChangeTest extends ApiCase
         $other = $this->member();
         $device = $this->enroll($owner);
         $link = $this->send('POST', '/links', [
+            'delivery' => 'automatic', 'safetyRevision' => $this->safetyVersion($owner['token']),
             'label' => 'Visit', 'deviceId' => $device['id'], 'permissions' => ['message'],
             'expiresIn' => 3600, 'singleUse' => false,
         ], $owner['token'], 201);

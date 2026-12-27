@@ -1,10 +1,12 @@
-# Real-time protocol v1
+# Real-time envelope v1 and receiver protocol 2
+
+Device protocol 2 is the minimum and only supported receiver version. An unsupported or absent version on a device ticket request returns 409 `update_required`. The client stops retrying and requests an update. A mismatched snapshot ends the stream. Unknown interaction types and incompatible configurations cannot start. A new protocol is required to change these semantics.
 
 The browser, Windows receiver and local development clients use the same origin for HTTP and WebSocket. Use HTTPS and WSS off loopback. All state changes, including decisions, use [authenticated REST](API.md). The socket distributes current state and receives acknowledgments only. A request is never an instruction to start an effect.
 
 ## Session and timing
 
-1. Obtain a 256-bit ticket with `POST /api/v1/socket/ticket`, JSON `{}`, and the active session cookie or scoped bearer. A ticket expires in 15 seconds. Only the digest is stored as a Redis key. Redemption uses atomic GETDEL and rechecks the underlying credential. A guest remains bound to one visit.
+1. Obtain a 256-bit ticket with `POST /api/v1/socket/ticket`, JSON `{"protocol":2}` for devices or `{}` for members and guests, and the active session cookie or scoped bearer. A ticket expires in 15 seconds. Only the digest is stored as a Redis key. Redemption uses atomic GETDEL and rechecks the underlying credential. A guest remains bound to one visit.
 2. Connect to exactly `/ws`, with no query, token, or alternate path. Browser Origin must exactly match APP_ORIGIN. A native client may omit Origin. Origin alone grants nothing. The gateway accepts at most 250 sockets, 24 pending handshakes and five sockets per credential. A new desktop socket supersedes the older generation for that device.
 3. Within four seconds of opening TCP, send one UTF-8 JSON text message with exactly `v` = 1, `type` = `auth` and `ticket` = the one-use string. Never send a password, PIN, link URL, cookie or long-lived token in the socket message.
 4. Expect an immediate `state` message with `seq` = 1. Each later snapshot on that socket increments the sequence by one. Validate the entire snapshot, reconcile current windows, then send `{"v":1,"type":"ack","seq":1}` with the received sequence. Every acknowledgment must be next in order. An ACK confirms receipt only. Presence starts after the first valid ACK.
@@ -36,8 +38,8 @@ All timestamps are Unix seconds. IDs except credentials and opaque revisions use
 | Role | Contents and use |
 | --- | --- |
 | member | Safety flags and safetyRevision, plus a 64-character opaque revision reflecting private account changes, device status and permitted friend changes. The owner’s private change signal includes active browser and guest counts so the next heartbeat catches a visit or session that expired without an explicit logout. The counts themselves stay out of socket frames. The visible member page also refreshes on return to the tab and uses a 15-second fallback read. Refresh the relevant REST resources after the revision changes. An authenticated `GET /auth/session` includes a revision taken before loading the profile. Compare it with the first frame to catch changes during setup. On a failed read, retry on the next heartbeat even when the revision has not changed. A revision confers no authority. |
-| guest | sessionId, permissions, online, expiresAt, singleUse, used, maxRequests, maxConcurrent and up to 15 recent scoped request summaries, with active ones first. A used single-use link still lets its current visitor observe or cancel its accepted submission. The guest panel discards any outstanding HTTP read superseded by a newer read or a socket snapshot. |
-| device | deviceId, label, generation, expiresAt, paused, linksSuspended, safetyRevision, permissions, grants and requests. Labels and sender handles are data to display as plain text. None of these fields are executable. |
+| guest | sessionId, permissions, online, expiresAt, singleUse, used, remainingUses, maxRequests, maxConcurrent and up to 15 recent scoped request summaries, with active ones first. A used single-use link still lets its current visitor observe or cancel its accepted submission. The guest panel discards any outstanding HTTP read superseded by a newer read or a socket snapshot. |
+| device | protocol (2), deviceId, label, generation, expiresAt, paused, linksSuspended, safetyRevision, permissions, grants and requests. Labels and sender handles are data to display as plain text. None of these fields are executable. |
 
 The desktop compares the device ID and expiry against the original enrollment on every snapshot, including after reconnect. A socket cannot extend the enrollment. Requested deadlines cannot exceed 30 seconds from creation. An accepted snapshot has at most six seconds left to start. The workflow permission on an invitation cannot change between presentation and execution.
 
@@ -58,16 +60,16 @@ A terminal policy error can appear as `{"v":1,"type":"error","error":"link_revok
 | From | Decision or event | To |
 | --- | --- | --- |
 | No request | A permitted send to a live, acknowledged device | requested |
-| requested | Local Decline | rejected |
-| requested | Local Accept, then server reauthorization | accepted |
+| requested | Device rejects a delivery | rejected |
+| requested | Device claims a validated request, then server reauthorization | accepted |
 | accepted | Device sends start and receives confirmation | executing |
 | executing | Device sends a valid completion result | completed |
 | Any active state | Dismiss, sender cancellation, disconnect, withdrawal, block, pause or stop | cancelled |
 | Any active state | Authority or state deadline expires | expired or cancelled with reason |
 
-Use `POST /requests/{id}/decision` with the device bearer, current generation and action. The receiver checks the grant, device permissions, local allowlist, visible text, duration, current policy version, status and immutable request contents. Only a fresh `requested` row can open an invitation. A user click precedes the accept and start requests. Verify the echoed ID, state, deadline and gate again after each response. A Stop, dismissal or lost lease while HTTP is in flight defeats delayed success. Other clients can use the separate authorized cancel route.
+Use `POST /requests/{id}/decision` with the device bearer, current generation and action. The receiver checks the grant, device permissions, local allowlist, visible text, duration, current policy version, status and immutable request contents. Only a fresh `requested` row can trigger the automatic `claim` and `start` requests. The receiver limits these to 30 attempts per minute, including across reconnects. A matching executing snapshot and start receipt are both required before rendering. Verify the echoed ID, state, deadline and gate again after each response. A Stop, dismissal or lost lease while HTTP is in flight defeats delayed success. Other clients can use the separate authorized cancel route.
 
-A request has at most 30 seconds for a decision. After acceptance the device has at most six seconds to start. Execution allows the catalog duration and three seconds of result transport grace. Stop local display at the duration. No window extends past authorizedUntil, device expiry, guest expiry, grant expiry or run deadline. Timeout cleanup and explicit withdrawal remove submitted content. Losing the response to a mutation leaves its result unconfirmed until reconciled by ID. Never regenerate a request ID for a transport retry. Only a new, intentional request gets a new ID.
+A request has at most 30 seconds for delivery. After a successful claim the device has at most six seconds to start. Execution allows the catalog duration and three seconds of result transport grace. Stop local display at the duration. No window extends past authorizedUntil, device expiry, guest expiry, grant expiry or run deadline. Timeout cleanup and explicit withdrawal remove submitted content. Losing the response to a mutation leaves its result unconfirmed until reconciled by ID. Never regenerate a request ID for a transport retry. Only a new, intentional request gets a new ID.
 
 Quiz and decision completions return a zero-based index. The server derives correctness. Click sends the exact target count. All other modules send an empty result object, including typing and points. The service derives and records the awarded amount transactionally. No entered text or keystrokes leave the typing window.
 

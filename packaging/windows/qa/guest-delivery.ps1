@@ -29,36 +29,38 @@ function Assert-DashboardHidden {
         throw 'Expected the receiver in the tray with a hidden dashboard.'
     }
 }
-function Find-Invitation {
-    Find-InteractionWindow "Invitation $([char]0x00b7) Interaction Platform"
+function Find-Delivery {
+    Find-InteractionWindow "Interaction $([char]0x00b7) Interaction Platform"
 }
-function Wait-GuestInvitation {
-    Wait-InteractionState { (Find-Invitation) -ne [IntPtr]::Zero } 'Missing invitation.'
-    $window = Find-Invitation
+function Wait-GuestDelivery {
+    Wait-InteractionState { (Find-Delivery) -ne [IntPtr]::Zero } 'Missing interaction.'
+    $window = Find-Delivery
     Wait-InteractionState {
-        Test-InteractionControls $window @('Accept', 'Decline', 'Dismiss', 'Emergency stop')
-    } 'Missing invitation controls.'
+        Test-InteractionControls $window @('Dismiss', 'Emergency stop')
+    } 'Missing interaction controls.'
     Assert-DashboardHidden
     $text = [System.Windows.Automation.ControlType]::Text
     if (!(Find-InteractionControl 'Guest via Coffee break' $text $window)) { throw 'Missing guest source.' }
     return $window
 }
-function Accept-Invitation([string] $Step) {
+function Assert-Delivery([string] $Step) {
     $message = Read-BrowserInput '^[a-f0-9]{32}$'
-    $window = Wait-GuestInvitation
+    $window = Wait-GuestDelivery
     $text = [System.Windows.Automation.ControlType]::Text
-    if (Find-InteractionControl $message $text $window) { throw 'Message visible before approval.' }
-    Invoke-InteractionButton 'Accept' $window
+    $button = [System.Windows.Automation.ControlType]::Button
+    if ((Find-InteractionControl 'Accept' $button $window) -or (Find-InteractionControl 'Decline' $button $window)) {
+        throw 'Unexpected per-interaction consent prompt.'
+    }
     Wait-InteractionState {
         $body = Find-InteractionControl $message $text $window
         $body -and !$body.Current.IsOffscreen -and $body.Current.BoundingRectangle.Width -gt 0 -and
             (Test-InteractionControls $window @('Done', 'Dismiss', 'Emergency stop'))
-    } 'Missing approved message or safety controls.'
+    } 'Missing automatic message or safety controls.'
     Assert-DashboardHidden
     Confirm-Step $Step
 }
 function Confirm-Withdrawal([string] $Step) {
-    Wait-InteractionState { (Find-Invitation) -eq [IntPtr]::Zero } 'Invitation remained after withdrawal.'
+    Wait-InteractionState { (Find-Delivery) -eq [IntPtr]::Zero } 'Interaction remained after withdrawal.'
     Assert-DashboardHidden
     Confirm-Step $Step
 }
@@ -94,25 +96,25 @@ Confirm-Step 'links-off'
 $null = Read-BrowserInput '^enable$'
 Invoke-InteractionTray 'Enable Open Links' 'Connected'
 Confirm-Step 'links-on'
-Accept-Invitation 'displayed'
+Assert-Delivery 'displayed'
 Confirm-Withdrawal 'revoked'
-Accept-Invitation 'before-cut'
+Assert-Delivery 'before-cut'
 Confirm-Withdrawal 'narrowed'
-$null = Read-BrowserInput '^decline$'
-$reaction = Wait-GuestInvitation
-$heading = "Reaction  $([char]0x00b7)  6 s"
+$null = Read-BrowserInput '^dismiss$'
+$reaction = Wait-GuestDelivery
+$heading = 'Reaction'
 if (!(Find-InteractionControl $heading ([System.Windows.Automation.ControlType]::Text) $reaction)) {
-    throw 'Expected only a reaction invitation.'
+    throw 'Expected only a reaction interaction.'
 }
-Invoke-InteractionButton 'Decline' $reaction
-Confirm-Withdrawal 'declined'
-Accept-Invitation 'before-loss'
+Invoke-InteractionButton 'Dismiss' $reaction
+Confirm-Withdrawal 'dismissed'
+Assert-Delivery 'before-loss'
 Confirm-Withdrawal 'offline'
 $null = Read-BrowserInput '^reconnected$'
 Assert-DashboardHidden
-if ((Find-Invitation) -ne [IntPtr]::Zero) { throw 'Invitation replayed after reconnect.' }
+if ((Find-Delivery) -ne [IntPtr]::Zero) { throw 'Interaction replayed after reconnect.' }
 Confirm-Step 'no-replay'
-Accept-Invitation 'after-recovery'
+Assert-Delivery 'after-recovery'
 $null = Read-BrowserInput '^stop$'
 Invoke-InteractionTray 'Emergency stop' 'Interaction active'
 Confirm-Withdrawal 'stopped'
@@ -148,13 +150,13 @@ Wait-InteractionState {
     (Test-InteractionControls $main @('Resume', 'Emergency stop', 'Exit application')) -and
         (Find-InteractionControl 'Manage Open Links' ([System.Windows.Automation.ControlType]::Button) $main)
 } 'A remembered, connected receiver must retain local Stop.'
-if ((Find-Invitation) -ne [IntPtr]::Zero) { throw 'Invitation replayed after relaunch.' }
+if ((Find-Delivery) -ne [IntPtr]::Zero) { throw 'Interaction replayed after relaunch.' }
 Confirm-Step 'remembered-restart'
 
 $null = Read-BrowserInput '^cancelled$'
-if ((Find-Invitation) -ne [IntPtr]::Zero -or
+if ((Find-Delivery) -ne [IntPtr]::Zero -or
     !(Test-InteractionControls $main @('Resume', 'Emergency stop', 'Exit application'))) {
-    throw 'The local veto did not survive a fresh invitation.'
+    throw 'The local veto did not survive a fresh interaction.'
 }
 Confirm-Step 'vetoed'
 

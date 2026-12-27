@@ -1,6 +1,6 @@
 namespace Interaction.Core;
 
-public enum ConnectionStatus { Offline, Connecting, Online, Retrying, Revoked, InvalidState, RestartRequired }
+public enum ConnectionStatus { Offline, Connecting, Online, Retrying, Revoked, InvalidState, RestartRequired, UpdateRequired }
 
 public sealed record LocalSafety(bool Paused = false, bool LinksOff = false, bool PendingStop = false,
     bool PendingPause = false, bool PendingSuspend = false)
@@ -21,6 +21,8 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
     private CancellationTokenSource? _connection;
     private CancellationTokenSource? _backoff;
     private readonly HashSet<string> _starting = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Decision> _started = new(StringComparer.Ordinal);
+    private readonly Queue<long> _attempts = new();
     private Task? _loop;
     private long _safetyEpoch;
     private long _confirmedSafetyRevision;
@@ -32,6 +34,12 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
     // A new opt-in must be based on the displayed policy, never on a hidden newer version.
     public bool CanResume => !_resuming && Status == ConnectionStatus.Online && Gate.Fresh &&
         !Safety.Pending && Gate.SafetyRevision >= _confirmedSafetyRevision;
+    // The start receipt and the current authoritative socket snapshot must agree. Either can arrive first.
+    public IEnumerable<Invitation> Running => Gate.Active.Where(item => IsRunning(item.Request));
+    private bool IsRunning(Delivery request) => request.Status == "executing" &&
+        Gate.IsCurrent(request.Id, request.Generation) && _started.TryGetValue(request.Id, out var receipt) &&
+        request.Deadline == receipt.Deadline;
+
     public event Action? Changed;
     public event Action<LocalSafety>? SafetyChanged;
     public event Action<string[]>? PermissionsChanged;
@@ -229,13 +237,26 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
                     Gate.Apply(frame, _clock.GetUtcNow().ToUnixTimeSeconds());
                     Status = ConnectionStatus.Online;
                     delay = 500;
+                    foreach (var id in _started.Keys.Where(id => !Gate.IsCurrent(id, frame.Data.Generation)).ToArray())
+                        _started.Remove(id);
                     foreach (var request in frame.Data.Requests)
                     {
-                        if (!Gate.IsCurrent(request.Id, request.Generation) && _refused.Add(request.Id))
-                            _ = CancelRemoteAsync(request);
+                        if (!Gate.IsCurrent(request.Id, request.Generation))
+                        {
+                            if (_refused.Add(request.Id)) _ = CancelRemoteAsync(request);
+                        }
+                        else if (request.Status == "requested" && !_started.ContainsKey(request.Id) && _starting.Add(request.Id))
+                        {
+                            _ = StartAuthorizedAsync(request, ct);
+                        }
                     }
                     Changed?.Invoke();
                 }
+            }
+            catch (ServiceException e) when (e.Code == "update_required")
+            {
+                Status = ConnectionStatus.UpdateRequired;
+                terminal = true;
             }
             catch (ServiceException e) when (e.Status is 401 or 403 || e.Code == "unauthorized")
             {
@@ -251,6 +272,7 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
             {
                 Gate.Disconnect();
                 _starting.Clear();
+                _started.Clear();
                 _refused.Clear();
                 _connection = null;
                 if (stop.IsCancellationRequested) Status = ConnectionStatus.Offline;
@@ -269,44 +291,55 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
         }
     }
 
-    public async Task<Decision?> AcceptAsync(Delivery request)
+    private async Task StartAuthorizedAsync(Delivery request, CancellationToken ct)
     {
-        bool Current() => Status == ConnectionStatus.Online && Gate.IsCurrent(request.Id, request.Generation);
-        if (!Current() || !_starting.Add(request.Id) || _connection == null) return null;
-        var ct = _connection.Token;
+        bool Current() => !ct.IsCancellationRequested && Status == ConnectionStatus.Online &&
+            Gate.IsCurrent(request.Id, request.Generation);
         try
         {
-            var accepted = await api.DecideAsync(device, request, "accept", ct: ct);
-            // The six-second start window is reported in whole seconds. A boundary can fall between clock samples.
-            if (!Current() || accepted.Id != request.Id || accepted.Status != "accepted" ||
-                accepted.Deadline <= Gate.CurrentTime || accepted.Deadline > Gate.CurrentTime + 7 ||
-                accepted.Deadline > request.AuthorizedUntil) return null;
+            // Mirror the account ceiling locally, including across socket reconnects.
+            var now = _clock.GetTimestamp();
+            while (_attempts.TryPeek(out var oldest) && _clock.GetElapsedTime(oldest, now).TotalSeconds >= 60)
+                _attempts.Dequeue();
+            if (_attempts.Count >= 30 || !Current()) return;
+            _attempts.Enqueue(now);
+            var claim = await api.DecideAsync(device, request, "claim", ct: ct);
+            if (!Current() || claim.Id != request.Id || claim.Status != "accepted" ||
+                claim.Deadline <= Gate.CurrentTime || claim.Deadline > Gate.CurrentTime + 7 ||
+                claim.Deadline > request.AuthorizedUntil) return;
             var started = await api.DecideAsync(device, request, "start", ct: ct);
-            return Current() && started.Id == request.Id && started.Status == "executing" &&
+            if (Current() && started.Id == request.Id && started.Status == "executing" &&
                 started.Deadline > Gate.CurrentTime && started.Deadline <= request.AuthorizedUntil &&
-                started.Deadline <= Gate.CurrentTime + request.Duration + 3 ? started : null;
+                started.Deadline <= Gate.CurrentTime + request.Duration + 3)
+                _started[request.Id] = started;
         }
-        catch (Exception)
+        catch (Exception) { /* An uncertain start must never be retried. */ }
+        finally
         {
-            if (Current()) Dismiss(request);
-            return null;
+            _starting.Remove(request.Id);
+            if (!_started.ContainsKey(request.Id) && Gate.Generation == request.Generation)
+            {
+                Gate.Dismiss(request.Id);
+                if (_refused.Add(request.Id)) _ = CancelRemoteAsync(request);
+            }
+            if (!_shutdown.IsCancellationRequested) Changed?.Invoke();
         }
-        finally { _starting.Remove(request.Id); }
     }
 
-    public void Dismiss(Delivery request, bool decline = false)
+    public void Dismiss(Delivery request)
     {
         Gate.Dismiss(request.Id);
+        _started.Remove(request.Id);
         Changed?.Invoke();
-        _ = CancelRemoteAsync(request, decline);
+        if (_refused.Add(request.Id)) _ = CancelRemoteAsync(request);
     }
 
-    private async Task CancelRemoteAsync(Delivery request, bool decline = false)
+    private async Task CancelRemoteAsync(Delivery request)
     {
         if (_shutdown.IsCancellationRequested) return;
         try
         {
-            await api.DecideAsync(device, request, decline ? "decline" : "cancel", ct: _shutdown.Token);
+            await api.DecideAsync(device, request, "cancel", ct: _shutdown.Token);
         }
         catch (ServiceException e) when (e.Status is 404 or 409 or 410) { }
         catch (Exception) { if (!_shutdown.IsCancellationRequested) Problem?.Invoke("sync_pending"); }
@@ -314,7 +347,8 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
 
     public async Task<bool> CompleteAsync(Delivery request, object result)
     {
-        if (!Gate.IsCurrent(request.Id, request.Generation) || _connection == null) return false;
+        if (!IsRunning(request) || _connection == null) return false;
+        _started.Remove(request.Id);
         var ct = _connection.Token;
         _refused.Add(request.Id);
         Gate.Dismiss(request.Id);

@@ -3,7 +3,7 @@ import { test, expect, type Request } from '@playwright/test'
 import { accessible, api, button, id, liveDevice, origin, register } from './support'
 import type { Definition } from '../src/flows/graph'
 
-test('visual flow editing, transfer, elapsed delays, approval, branch, reward and withdrawal', async ({ browser, page }) => {
+test('visual flow editing, transfer, elapsed delays, delivery, branch, reward and withdrawal', async ({ browser, page }) => {
   test.setTimeout(95_000)
   const context = await browser.newContext({ baseURL:origin, viewport:{ width:390, height:844 } })
   const peer = await context.newPage()
@@ -31,7 +31,7 @@ test('visual flow editing, transfer, elapsed delays, approval, branch, reward an
   const finish = async (kind: string, result = {}) => {
     await expect.poll(() => receiver!.requests().map(r => r.kind),{ timeout:13000 }).toEqual([kind])
     const requestId = receiver!.requests()[0].id
-    for (const action of ['accept','start','complete']) await receiver!.decide(requestId,action,result)
+    for (const action of ['claim','start','complete']) await receiver!.decide(requestId,action,result)
   }
   try {
     recipient = await register(peer)
@@ -40,7 +40,7 @@ test('visual flow editing, transfer, elapsed delays, approval, branch, reward an
     const invitation = await api(page,'/connections',{ handle:recipient.handle })
     await api(peer,'/connections/' + invitation.id,{ accept:true },'PATCH')
     const grant = await api(peer,'/connections/' + invitation.id + '/permission',{
-      deviceId:receiver.id, permissions:allowed, expiresIn:3600, allowFlows:true,
+      deviceId:receiver.id, permissions:allowed, expiresIn:3600, allowFlows:true, delivery:'automatic',
       safetyRevision:(await api(peer,'/connections')).safetyRevision,
     },'PUT')
     await peer.goto('/safety')
@@ -79,10 +79,10 @@ test('visual flow editing, transfer, elapsed delays, approval, branch, reward an
     await button(page,'Venus').click()
     await expect(page.getByText('Mercury is closest.', { exact:false })).toBeVisible()
     await expect(page.getByRole('heading', { name:'4 · Reaction' })).toHaveCount(0)
-    await button(page, 'Try a decline at step 2').click()
-    await expect(page.getByText('Declined. The flow would stop here.')).toBeVisible()
+    await button(page, 'Try stopping at step 2').click()
+    await expect(page.getByText('The flow stops here.')).toBeVisible()
     await expect(page.locator('.preview-steps > li')).toHaveCount(2)
-    await button(page, 'Undo decline at step 2').click()
+    await button(page, 'Undo stop at step 2').click()
     await expect(page.getByRole('heading', { name:'5 · Message' })).toBeVisible()
     await button(page,'Reset preview').click()
     await expect(button(page,'Mercury')).toHaveAttribute('aria-pressed','true')

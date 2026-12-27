@@ -20,6 +20,7 @@ export async function verifyMultipleReceivers(t, { request, connect }, account, 
     const permissions = ['message']
     const device = await request('POST', '/devices/enroll', { ...account, label, permissions }, null, 201)
     const shared = await request('POST', '/links', {
+      delivery: 'automatic', safetyRevision: (await request('GET', '/me', null, cookie)).safetyRevision,
       label, deviceId: device.id, expiresIn: 600, singleUse: false, permissions,
       maxGuests: 3, maxConcurrent: 1, maxRequests: 5,
     }, cookie, 201)
@@ -60,7 +61,7 @@ export async function verifyMultipleReceivers(t, { request, connect }, account, 
       state.requests[0].id === target.id && state.requests[0].status === status
     const received = await target.stream.wait(onlyOurs('requested'), 'isolated delivery')
     assert.ok(received.grants.length === 1 && received.grants[0].id === target.link)
-    await decide(target, 'accept')
+    await decide(target, 'claim')
     await decide(target, 'start')
     await target.stream.wait(onlyOurs('executing'), 'executing on the designated device')
     await sender.stream.wait(onlyOurs('executing'), 'executing in the sending visit')

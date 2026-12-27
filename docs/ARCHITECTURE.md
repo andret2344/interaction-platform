@@ -51,25 +51,23 @@ sequenceDiagram
     Guest->>API: Request a permitted action with a unique ID
     API->>API: Lock, validate, check live scope and record request
     API-->>Guest: Requested
-    Worker-->>Desktop: Current policy and invitation
+    Worker-->>Desktop: Current policy and delivery
     Desktop->>Desktop: Validate grant, local allowlist, payload and deadline
-    Desktop-->>Owner: Offer a visible choice
-    alt Recipient declines
-        Owner->>Desktop: Decline
-        Desktop->>API: Reject request
-    else Recipient accepts
-        Owner->>Desktop: Accept
-        Desktop->>API: Accept and then request start
+    alt Grant missing or local safety active
+        Desktop->>API: Cancel without rendering
+    else Independently authorized
+        Desktop->>API: Claim and then request start
         API->>API: Recheck state and permission for both writes
         API-->>Desktop: Executing with deadline
-        Desktop->>Owner: Present a dismissible interaction
+        Worker-->>Desktop: Matching executing snapshot
+        Desktop->>Owner: Present a dismissible interaction automatically
         Desktop->>API: Send permitted result fields only
         API->>API: Validate, post any reward and scrub live configuration
     end
     Worker-->>Guest: Updated scoped state
 ```
 
-The same path handles individual member requests, private group submissions and flow actions. A group locks all affected accounts and submits atomically. Each recipient then decides independently. A flow needs the separate automation permission on its exact grant and rechecks access during execution. Losing authorization, a deadline or a live device ends work. There is no offline queue.
+The same path handles individual member requests, private group submissions and flow actions. A group locks all affected accounts and submits atomically. Each receiver then validates independently. A flow needs the separate automation permission on its exact grant and rechecks access during execution. Losing authorization, a deadline or a live device ends work. There is no offline queue.
 
 ## Data ownership and consistency
 
@@ -92,7 +90,7 @@ The web client compares the initial session revision to the socket, applies newe
 
 1. Define the identifier, bilingual labels, bounded fields, duration, example values and output schema in the [catalog](../contracts/catalog.v1.json). Choose a separately grantable permission. Keep the module out of old grants. Preserve old clients' fail-closed behavior.
 2. Use the existing field validators or add a new explicit field type in both clients and the service. Define cross-field checks, server-computed outputs and any compatibility boundary. Do not send typed phrases, executable expressions or file and media URLs.
-3. Add a cancellable renderer to [InteractionWindow](../desktop/Interaction.Desktop/Views/InteractionWindow.cs), the web composer and history presentation. Check both locales and preview. Verify expiration, decline, Stop and loss of permission. Unsupported kinds must fail before presentation.
+3. Add a cancellable renderer to [InteractionWindow](../desktop/Interaction.Desktop/Views/InteractionWindow.cs), the web composer and history presentation. Check both locales and preview. Verify expiration, dismissal, Stop and loss of permission. Unsupported kinds must fail before presentation.
 4. Regenerate the flow and OpenAPI contracts. Add successful and invalid payloads, wrong-grant, result forgery, old-generation and playback/cancellation checks using [the test guide](TESTING.md). Use a new protocol version for incompatible changes.
 
 See [decisions](DECISIONS.md) and [threat model](THREAT_MODEL.md) for trade-offs and residual risks. Future optional features must stay outside the authorization, local safety and account-deletion paths.

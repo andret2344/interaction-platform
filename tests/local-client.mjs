@@ -34,7 +34,7 @@ export function localClient(http, ws) {
   }
 
   async function connect(token, rawTicket = null, observe = () => {}) {
-    const ticket = rawTicket ?? (await request('POST', '/socket/ticket', {}, token)).ticket
+    const ticket = rawTicket ?? (await request('POST', '/socket/ticket', token.startsWith('d_') ? { protocol: 2 } : {}, token)).ticket
     const socket = new WebSocket(ws)
     let current
     let seq = 0

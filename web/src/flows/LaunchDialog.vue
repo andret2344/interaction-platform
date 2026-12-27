@@ -36,7 +36,7 @@ function launch() {
       <h3>{{ flow.label }}</h3>
       <ScopeSummary :permissions="flow.required" />
       <p v-if="flow.trigger === 'task_completed'" class="notice">{{ taskNote() }}</p>
-      <p>{{ t('Each interaction needs the recipient’s approval. Either of you can stop this flow in Safety Center.', 'Każda interakcja wymaga zgody odbiorcy. Każdy z Was może zatrzymać scenariusz w sekcji Bezpieczeństwo.') }}</p>
+      <p>{{ t('Authorized interactions start automatically. Either of you can stop this flow in Safety Center.', 'Dozwolone interakcje uruchamiają się automatycznie. Każdy z Was może zatrzymać scenariusz w sekcji Bezpieczeństwo.') }}</p>
       <LoadState :loaded="!!data" :failure="failure" @retry="reload" />
       <div v-if="data && !compatible.length" class="stack">
         <p class="warning">{{ t('No matching permission. A friend needs to enable Allow flows and every interaction above on one desktop.', 'Brak zgodnych uprawnień. Znajomy musi zezwolić na scenariusze i wszystkie powyższe interakcje na jednym komputerze.') }}</p>

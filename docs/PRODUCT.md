@@ -7,10 +7,10 @@ Interaction Platform connects people through short invitations. A member can sen
 | Goal | Use | Who decides |
 | --- | --- | --- |
 | Try an interaction alone | Desktop **Playground**, even when offline | The person at the keyboard chooses the example and can cancel the preview. No account data or points change. |
-| Invite a guest or an audience | Web **Open Links** | The owner chooses one named desktop, specific types, time, use and traffic limits and an optional PIN. Each visitor receives a separate session. The recipient still decides on every request. |
-| Connect two members | Web **Connections** and **Interactions** | Both accept the friendship. Each grants access separately for each receiving device. A sender can keep a private group of up to five recipients. Each recipient decides locally. |
-| Run a sequence | Web **Flows** | The recipient opts in to automation on one grant. The sender builds and validates a graph. Both can end a run. Every step needs current access and each interaction needs consent. |
-| Maintain a personal points balance | Web **Rewards** | The owner opts in, defines rewards or achievements and can record positive entries. A remote award needs explicit permission and acceptance. |
+| Invite a guest or an audience | Web **Open Links** | The owner chooses one named desktop, specific types, time, use and traffic limits and an optional PIN. Each visitor receives a separate session. Allowed interactions start automatically. Expiry and total uses are optional. |
+| Connect two members | Web **Connections** and **Interactions** | Both accept the friendship. Each grants access separately for each receiving device. A sender can keep a private group of up to five recipients. Each receiving device checks the grant locally. |
+| Run a sequence | Web **Flows** | The recipient opts in to automation on one grant. The sender builds and validates a graph. Both can end a run. Every step needs current access and completes or stops. |
+| Maintain a personal points balance | Web **Rewards** | The owner opts in, defines rewards or achievements and can record positive entries. A remote award needs explicit permission and a confirmed completion. |
 | See what happened or withdraw access | **Activity**, **Safety Center**, **Settings** and desktop tray | Review incoming and outgoing records, end a visit, remove permission, change your password, block a member, revoke a device or browser, pause or stop. |
 
 ## A first visit
@@ -18,7 +18,7 @@ Interaction Platform connects people through short invitations. A member can sen
 1. Register with a handle and password. Connect a named desktop and choose permitted interaction types. Enrollment by itself shares nothing. Review the tray, Stop and Exit instructions.
 2. Select that device on the web. Create a short-lived Open Link and share the full URL with the intended audience. Send the PIN separately. Multiple links can coexist. Only creation reveals the full secret.
 3. A browser visitor opens the URL without installing or registering. The panel shows permitted choices, current availability, limits and request status. The first authorized submission consumes a one-use link. Opening a preview or mistyping the PIN does not spend the use. If repeated visits reach a [rate limit](SECURITY.md), the visitor sees the local time to try again. A new attempt requires a click or key press.
-4. The recipient sees the source and an invitation. They can accept or decline, then complete or dismiss. The sender can cancel. A hidden dashboard keeps receiving and every request has a visible local control.
+4. The receiving app automatically shows the authorized interaction and its source. The recipient can complete or dismiss it. The sender can cancel. A hidden dashboard keeps receiving and every request has a visible local control.
 5. In **Open Links**, use **Limit access** to remove individual types permanently. Only requests that depend on the removed permissions stop. Guests keep their visits and must choose again if their draft became unavailable. The owner can also end an individual visit, disable a link, revoke it permanently or suspend all links. Ending a visit still allows a new visit through a valid reusable URL. Blocking a member does not identify an anonymous visitor.
 6. Stop closes resident work immediately, even offline. The account-wide pause and suspension need service confirmation. Reconnecting never replays interrupted invitations. Resume and enabling links are separate choices. The web Stop button stays available in the mobile menu and signed-in dialogs, including while a form is waiting for the service.
 
@@ -26,7 +26,7 @@ See the [hands-on walkthrough](../README.md#send-the-first-invitation) and [full
 
 ## Follow a request
 
-Select an interaction name in **Activity** or **Safety Center** to see when the invitation arrived, whether the recipient accepted it, when it started and how it ended. You can cancel an active request from the same view. A guest request carries the same short session reference shown in the guest panel. Use **End guest session** to stop every request from that visit. For a list of visits, choose the link under **Active guests** in Safety Center. The public link can still admit new visitors until it is suspended, disabled, expired or revoked.
+Select an interaction name in **Activity** or **Safety Center** to see when the interaction was sent, when the desktop received it, when it started and how it ended. You can cancel an active request from the same view. A guest request carries the same short session reference shown in the guest panel. Use **End guest session** to stop every request from that visit. For a list of visits, choose the link under **Active guests** in Safety Center. The public link can still admit new visitors until it is suspended, disabled, expired or revoked.
 
 ## Catalog
 
@@ -49,13 +49,13 @@ See the [illustrated walkthrough](WALKTHROUGH.md) for a guest request from enrol
 Use the [example flows](../contracts/examples) to try a manual sequence, decision and task event. The editor fits the graph across or down the available canvas. Switch the reading direction in the toolbar without changing saved positions. Choose a step from the list to center it at a readable scale. **Fit to view** returns to the whole graph. **Arrange nodes** changes the layout and can be undone.
 
 1. In **Flows** open **Quick quiz** and choose **Preview**. The first example follows the correct answer. Try another option and inspect the new branch.
-2. Select **Try a decline**. The preview stops at that invitation. Undo the decline or reset the preview to compare the possible points, number of invitations and delay range. Delays exclude the time spent waiting for a task or approval.
+2. Select **Try stopping**. The preview stops at that invitation. Undo the stop or reset the preview to compare the possible points, number of invitations and delay range. Delays exclude the time spent waiting for a task or an answer.
 3. **Back to editor** returns to the unsaved draft. The service validates the draft once when you open the preview. Trial answers stay in this browser. No visit, invitation, flow run, sound or ledger entry is created. The preview explores the graph without checking a particular recipient.
-4. Save the flow when ready. A real run requires an online friend who has allowed flows and every required type, including alternate branches, for the same desktop. Each invitation remains optional.
+4. Save the flow when ready. A real run requires an online friend who has allowed flows and every required type, including alternate branches, for the same desktop. Anyone can dismiss their current interaction.
 
 Import a UTF-8 JSON definition of up to 65,536 bytes. The browser rejects malformed text and repeated object properties before validation. Only the validated definition reaches the editor.
 
-Valid definitions are data. There is no scripting, shell access, global input capture, media URL, screen monitoring or restriction on leaving the app. A decline, revoked permission or lost receiver stops the affected work. See the [API guide](API.md) for graph rules.
+Valid definitions are data. There is no scripting, shell access, global input capture, media URL, screen monitoring or restriction on leaving the app. Dismissal, revoked permission or lost receiver stops the affected work. See the [API guide](API.md) for graph rules.
 
 The web interface and desktop share neutral language, light and dark themes, selectable accents, English and Polish translations and visible safety state. The PWA caches a public application shell. Network access is required for account data, delivery and changes to sharing. For private offline use, open Playground on the desktop.
 

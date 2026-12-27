@@ -5,6 +5,7 @@ namespace Interaction.Core;
 
 public static partial class Wire
 {
+    public const int DeviceProtocol = 2;
     [GeneratedRegex(@"\A[a-f0-9]{32}\z", RegexOptions.CultureInvariant)]
     internal static partial Regex Identifier();
 
@@ -47,7 +48,7 @@ public sealed record Delivery(string Id, string Kind, JsonElement Config, int Du
 }
 
 public sealed record DeviceSnapshot(string Role, string DeviceId, string Generation, long ExpiresAt,
-    bool Paused, bool LinksSuspended, string[] Permissions, Grant[] Grants, Delivery[] Requests, long SafetyRevision, string Label);
+    bool Paused, bool LinksSuspended, string[] Permissions, Grant[] Grants, Delivery[] Requests, long SafetyRevision, string Label, int Protocol);
 
 public sealed record StateFrame(int V, string Type, long Seq, long ServerTime, DeviceSnapshot Data);
 

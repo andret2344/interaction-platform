@@ -48,8 +48,8 @@ Wrong current passwords return 403. Reusing the current password or submitting a
 ## From registration to a guest request
 
 1. Register with a handle of 3–32 letters from the ASCII alphabet, digits or underscores, a display name of 1–60 characters and a password of 12–128 characters. `locale` is `en` or `pl`. Sign-in requires the exact password. `DELETE /sessions/{id}` and `POST /auth/logout` invalidate browser credentials. `DELETE /me` requires the password and erases the account.
-2. Enroll the desktop. The response includes `id`, `token`, `expires`, `label` and `permissions`. The device requests a socket ticket and acknowledges its first snapshot before becoming available. `PATCH /devices/{id}` accepts a member's label and reduced permissions, or a device's new permissions with its exact `previousPermissions`. A permission change stops current work. A name-only change leaves work running. A withdrawn type must be granted again explicitly. `DELETE /devices/{id}` removes a device.
-3. Choose a subset of the device's available interaction types. Create a link with `POST /links`. A PIN, when supplied, is a string of 4–10 decimal digits. The following example authorizes a message on a synthetic device for one hour.
+2. Enroll the desktop. The response includes `id`, `token`, `expires`, `label` and `permissions`. The device sends `{"protocol":2}` to request a socket ticket and acknowledges its first snapshot before becoming available. `PATCH /devices/{id}` accepts a member's label and reduced permissions, or a device's new permissions with its exact `previousPermissions`. A permission change stops current work. A name-only change leaves work running. A withdrawn type must be granted again explicitly. `DELETE /devices/{id}` removes a device.
+3. Choose a subset of the device's available interaction types. Create a link with `POST /links`. A PIN, when supplied, is a string of 4–10 decimal digits. Pass the safety revision displayed when the form opened. Creating a link consents to automatic execution of the chosen types. The following example authorizes a message on a synthetic device for one hour.
 
 ```json
 {
@@ -57,7 +57,9 @@ Wrong current passwords return 403. Reusing the current password or submitting a
   "label": "Coffee break",
   "permissions": ["message"],
   "expiresIn": 3600,
-  "maxUses": 1
+  "maxUses": 1,
+  "delivery": "automatic",
+  "safetyRevision": 0
 }
 ```
 
@@ -74,8 +76,8 @@ Wrong current passwords return 403. Reusing the current password or submitting a
 }
 ```
 
-7. HTTP 201 returns a request summary in `requested` state. A single-use capability is consumed on this first authorized submission, including a subsequent decline. The guest can still observe or cancel that request. A rejected submission such as an out-of-scope type cannot consume it.
-8. The desktop validates authority, configuration, local policy and deadlines. It presents an invitation. Only after an explicit local decision may it submit `accept` then `start` to `POST /requests/{id}/decision`. Both commands require the exact current `generation`. The device waits for the server to confirm execution. On completion include the permitted `result` object. A local `decline` rejects a pending request and `cancel` dismisses an active one.
+7. HTTP 201 returns a request summary in `requested` state. A single-use capability is consumed on this first authorized submission, even if later dismissed. The guest can still observe or cancel that request. A rejected submission such as an out-of-scope type cannot consume it.
+8. The desktop validates authority, configuration, local policy and deadlines. It automatically submits `claim` then `start` to `POST /requests/{id}/decision` using the current generation. The app waits for both a matching response and an authorized executing snapshot. The receipt state `accepted` means the device claimed a delivery. Send `complete` with the permitted result, `cancel` on dismissal or `reject` on a local denial.
 9. `POST /requests/{id}/cancel` accepts `{}` from an authorized sender, recipient, scoped guest or device. `DELETE /guest/session` ends the caller's visit. The owner can inspect `GET /links/{id}/visits`, end one visit with `DELETE /guest-sessions/{id}`, disable the link with `PATCH /links/{id}` and `{"enabled":false}` or revoke it permanently with `DELETE /links/{id}`. All terminated visits require fresh authorization. To enable one link again send `{"enabled":true,"safetyRevision":4}` with the actual revision shown by `GET /links`.
 
 Set `expiresIn` to 60–31,536,000 seconds or omit it (or use null) for no scheduled expiration. The target must still have a current enrollment and live connection. Removing the device removes its capabilities. Set `maxUses` to 1–1,000 or null for unlimited uses. A use is one admitted interaction across all visitors. Concurrent requests serialize against this limit. Cancellation cannot refund a use. A visit can see `remainingUses`, including zero while the last interaction is still running. The owner sees `uses` and `maxUses`. If both usage fields are absent, one use is the default. The older `singleUse` boolean must agree with any explicit cap. A visit ends no later than 30 minutes after exchange. Reusable links allow 1–30 visitors, 1–20 requests per minute and 1–3 concurrent requests. For one use all limits equal one. Owners may have up to 50 current links. A guest sees at most 15 of their own requests. The server permits three outstanding invitations per recipient across all sources.
@@ -132,9 +134,9 @@ Only the recipient sees the current `deviceLabel` and, for a still active guest 
 
 Send `{"action":"emergency_stop"}` to `POST /safety` as a member or device. This pauses incoming and outgoing work, cancels requests and runs, and suspends links and guest sessions. `pause` and `suspend_links` are also independent actions. To relax a restriction send `resume` or `enable_links` and the `safetyRevision` the person saw. A 409 requires a refresh and a fresh decision. Keep the version from the time of the decision on each grant form, link activation and rewards opt-in. Never retry with a newer version automatically. Stopped work cannot restart through this endpoint. Local desktop stop takes effect without a network response.
 
-Use `POST /connections` with a handle and `PATCH /connections/{id}` with `accept` for the response. Acceptance permits presence visibility. A recipient uses `PUT /connections/{id}/permission` for one device, scope, expiry, the `safetyRevision` from the displayed `GET /connections` result and optional `allowFlows`. Replacing a grant retires the old ID and cancels work. Withdraw with `DELETE /permissions/{id}`. Removing a connection ends both directions. `POST /blocks` takes a handle and `DELETE /blocks/{id}` takes the blocked user's ID. A block cannot identify anonymous visitors who have a separate capability.
+Use `POST /connections` with a handle and `PATCH /connections/{id}` with `accept` for the response. Acceptance permits presence visibility. Both friend and group permission writes require `"delivery":"automatic"`. A recipient uses `PUT /connections/{id}/permission` for one device, scope, expiry, the `safetyRevision` from the displayed `GET /connections` result and optional `allowFlows`. Replacing a grant retires the old ID and cancels work. Withdraw with `DELETE /permissions/{id}`. Removing a connection ends both directions. `POST /blocks` takes a handle and `DELETE /blocks/{id}` takes the blocked user's ID. A block cannot identify anonymous visitors who have a separate capability.
 
-`GET /connections` includes the caller's contacts, grants, blocks and private groups. Use `POST /groups` or `PUT /groups/{id}` with a label and 1–5 connection IDs. A group request supplies one valid `grantId` per current friend in `grantIds` at `POST /groups/{id}/requests`. The service validates the full audience under lock and commits all or none of the invitations. Each person still decides independently.
+`GET /connections` includes the caller's contacts, grants, blocks and private groups. Use `POST /groups` or `PUT /groups/{id}` with a label and 1–5 connection IDs. A group request supplies one valid `grantId` per current friend in `grantIds` at `POST /groups/{id}/requests`. The service validates the full audience under lock and commits all or none of the invitations. Each device applies its own policy before rendering.
 
 ## Flows and rewards
 

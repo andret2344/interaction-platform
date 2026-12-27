@@ -51,14 +51,14 @@ final class RecoveryTest extends ApiCase
         $code = $this->mailCode($email, 'reset');
         $digest = $this->s->db->value('SELECT digest FROM account_codes WHERE owner_id = ?', [$m['id']]);
         self::assertTrue(hash_equals(Secrets::digest($code), $digest));
-        $ticket = $this->send('POST', '/socket/ticket', [], $device)['ticket'];
+        $ticket = $this->send('POST', '/socket/ticket', ['protocol' => 2], $device)['ticket'];
         $next = ['email'=>strtoupper($email), 'code'=>$code, 'newPassword'=>Secrets::token('p')];
         $this->send('POST', '/auth/reset', ['newPassword'=>'short'] + $next, status: 422);
         $this->send('POST', '/auth/reset', ['email'=>Secrets::id().'@example.invalid'] + $next, status: 422);
         $this->send('POST', '/auth/reset', $next);
         $this->send('POST', '/auth/reset', $next, status: 422);
         $this->send('GET', '/me', [], $m['token'], 401);
-        $this->send('POST', '/socket/ticket', [], $device, 401);
+        $this->send('POST', '/socket/ticket', ['protocol' => 2], $device, 401);
         $this->send('POST', '/auth/login', ['handle'=>$m['handle'], 'password'=>$m['password']], status: 401);
         $this->send('POST', '/auth/login', ['handle'=>$m['handle'], 'password'=>$next['newPassword']]);
         $this->expectException(Fault::class);
@@ -72,6 +72,7 @@ final class RecoveryTest extends ApiCase
         $b = $this->enroll($owner);
         $this->online($a);
         $link = $this->send('POST', '/links', [
+            'delivery' => 'automatic', 'safetyRevision' => $this->safetyVersion($owner['token']),
             'deviceId'=>$a['id'], 'permissions'=>['message'], 'expiresIn'=>600,
             'label'=>'Private', 'singleUse'=>false,
         ], $owner['token'], 201);

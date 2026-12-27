@@ -22,7 +22,7 @@ final class AuthenticationTest extends ApiCase
         $this->send('DELETE', '/devices/'.$second['id'], [], $first['token'], 403);
         $this->send('DELETE', '/devices/'.$first['id'], [], $member['token']);
         $this->send('POST', '/socket/ticket', [], $first['token'], 401);
-        $this->send('POST', '/socket/ticket', [], $second['token']);
+        $this->send('POST', '/socket/ticket', ['protocol'=>2], $second['token']);
     }
 
     public function testStaleTabCannotActOnTheReplacementBrowserSession(): void
@@ -99,7 +99,7 @@ final class AuthenticationTest extends ApiCase
         }
         $this->send('POST', '/auth/login', $old, status: 401);
         $this->send('POST', '/devices/enroll', $old + ['label'=>'New','permissions'=>[]], status: 401);
-        $this->send('POST', '/socket/ticket', [], $device['token']);
+        $this->send('POST', '/socket/ticket', ['protocol' => 2], $device['token']);
         $this->send('GET', '/me', [], $other['token']);
         $login = $this->call('POST', '/auth/login', ['password'=>$change['newPassword']] + $old);
         self::assertSame(200, $login->getStatusCode());
@@ -164,7 +164,7 @@ final class AuthenticationTest extends ApiCase
         $this->send('DELETE', '/me', ['password' => 'wrong'], $new, 403);
         $this->send('DELETE', '/me', ['password' => $m['password']], $new);
         $this->send('GET', '/me', [], $new, 401);
-        $this->send('POST', '/socket/ticket', [], $device['token'], 401);
+        $this->send('POST', '/socket/ticket', ['protocol' => 2], $device['token'], 401);
         self::assertSame(0, $this->s->db->value('SELECT COUNT(*) FROM audit WHERE owner_id = ?', [$m['id']]));
     }
 
@@ -184,10 +184,10 @@ final class AuthenticationTest extends ApiCase
         self::assertCount(2, $this->send('GET', '/me', [], $a['token'])['devices']);
         $this->send('DELETE', '/devices/'.$d1['id'], [], $a['token']);
         $this->send('POST', '/socket/ticket', [], $d1['token'], 401);
-        $this->send('POST', '/socket/ticket', [], $d2['token']);
+        $this->send('POST', '/socket/ticket', ['protocol' => 2], $d2['token']);
         $this->send('POST', '/auth/logout', [], $a['token']);
         $this->send('GET', '/me', [], $a['token'], 401);
-        $this->send('POST', '/socket/ticket', [], $d2['token']);
+        $this->send('POST', '/socket/ticket', ['protocol' => 2], $d2['token']);
     }
 
     public function testTicketIsSingleUseAndRevocable(): void

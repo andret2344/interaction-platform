@@ -24,6 +24,7 @@ final class RetentionTest extends ApiCase
         $auth = $owner['token'];
         $connectionId = $this->friends($owner, $contact);
         $permission = $this->send('PUT', "/connections/$connectionId/permission", [
+            'delivery' => 'automatic',
             'deviceId'=>$device['id'], 'permissions'=>['message','task'], 'expiresIn'=>600, 'allowFlows'=>true, 'safetyRevision'=>0,
         ], $auth);
         $this->send('POST','/connections',['handle'=>$other['handle']], $auth, 201);
@@ -31,6 +32,7 @@ final class RetentionTest extends ApiCase
         $db->execute('UPDATE sessions SET expires_at = ? WHERE user_id = ?', [time()-10, $other['id']]);
 
         $link = $this->send('POST', '/links', [
+            'delivery' => 'automatic', 'safetyRevision' => $this->safetyVersion($auth),
             'deviceId'=>$device['id'], 'label'=>'Keep access record', 'pin'=>'8243',
             'permissions'=>['message'], 'expiresIn'=>600, 'singleUse'=>false,
         ], $auth, 201);
@@ -38,7 +40,7 @@ final class RetentionTest extends ApiCase
             'token'=>parse_url($link['url'], PHP_URL_FRAGMENT), 'pin'=>'8243',
         ], status:201);
         $id = $this->send('POST','/requests', $this->message(), $guest['token'], 201)['id'];
-        $this->command($id, $device, $generation, 'decline');
+        $this->command($id, $device, $generation, 'reject');
         $this->send('DELETE','/links/'.$link['link']['id'], [], $auth);
         $db->execute('UPDATE interactions SET updated_at = ? WHERE id = ?', [$old, $id]);
 

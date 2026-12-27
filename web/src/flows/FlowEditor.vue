@@ -233,7 +233,7 @@ onBeforeRouteLeave(to => to.path === '/login' || confirmLeave())
                 </select>
               </label>
               <InteractionFields :key="selected.interaction.kind" v-model="selected.interaction" :allowed="kinds" />
-              <small>{{ t('Waits for local approval and completion. A decline ends the run.', 'Czeka na zgodę i ukończenie. Odmowa kończy scenariusz.') }}</small>
+              <small>{{ t('Waits for completion. Dismissing an interaction ends the flow.', 'Czeka na ukończenie. Zamknięcie interakcji kończy scenariusz.') }}</small>
             </template>
             <label v-else-if="selected.type === 'delay'" class="field">{{ t('Wait in seconds', 'Czekaj (sekundy)') }}
               <input v-model.number="selected.seconds" type="number" min="1" max="600" required />

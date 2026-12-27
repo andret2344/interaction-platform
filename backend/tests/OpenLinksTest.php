@@ -12,6 +12,7 @@ final class OpenLinksTest extends ApiCase
     private function link(array $owner, array $device, array $overrides = []): array
     {
         $data = $overrides + [
+            'delivery' => 'automatic', 'safetyRevision' => $this->safetyVersion($owner['token']),
             'label' => 'Share', 'deviceId' => $device['id'], 'permissions' => ['message'],
             'expiresIn' => 3600, 'singleUse' => false,
         ];
@@ -158,7 +159,7 @@ final class OpenLinksTest extends ApiCase
         $other = $this->join($otherUrl);
         $reaction = fn () => $this->message(['kind' => 'reaction', 'config' => ['symbol' => 'heart'], 'duration' => 5]);
         $running = $this->send('POST', '/requests', $reaction(), $a, 201)['id'];
-        $this->command($running, $device, $generation, 'accept');
+        $this->command($running, $device, $generation, 'claim');
         $this->command($running, $device, $generation, 'start');
         $surprise = $this->send('POST', '/requests', $this->message([
             'kind' => 'random', 'config' => ['pool' => ['message', 'reaction']], 'duration' => 5,
@@ -187,8 +188,8 @@ final class OpenLinksTest extends ApiCase
                 AND config IS NULL AND reason = 'link_narrowed'", [$running, $surprise]
         ));
         $this->command($running, $device, $generation, 'complete', [], 409);
-        $this->command($surprise, $device, $generation, 'accept', status: 409);
-        $this->command($kept, $device, $generation, 'accept');
+        $this->command($surprise, $device, $generation, 'claim', status: 409);
+        $this->command($kept, $device, $generation, 'claim');
         $this->command($kept, $device, $generation, 'start');
         $this->command($kept, $device, $generation, 'complete', []);
         $this->send('POST', '/requests', $reaction(), $other, 201);
@@ -243,7 +244,7 @@ final class OpenLinksTest extends ApiCase
         $b = $this->join($second);
         $pending = $this->send('POST', '/requests', $this->message(), $a, 201)['id'];
         $running = $this->send('POST', '/requests', $this->message(), $b, 201)['id'];
-        $this->command($running, $device, $generation, 'accept');
+        $this->command($running, $device, $generation, 'claim');
         $this->command($running, $device, $generation, 'start');
 
         // Give just this kernel an unreachable Unix socket. Leave the shared test Redis running.
@@ -258,7 +259,7 @@ final class OpenLinksTest extends ApiCase
         $snapshot = fn () => $isolated->state->snapshot($actor, $generation);
         try {
             $this->send('GET', '/health', status: 503);
-            $this->send('POST', '/socket/ticket', [], $device['token'], 503);
+            $this->send('POST', '/socket/ticket', ['protocol' => 2], $device['token'], 503);
             $this->send('POST', '/guest/access', ['token' => $second], status: 503);
             $this->send('POST', '/requests', $this->message(), $b, 503);
             self::assertCount(2, $snapshot()['requests']);
@@ -422,7 +423,7 @@ final class OpenLinksTest extends ApiCase
         $this->send('POST', "/requests/$request/cancel", [], $guest2, 404);
         $this->send('POST', "/requests/$request/cancel", [], $other['token'], 404);
         $this->send('POST', "/requests/$request/decision", [], $guest, 403);
-        $this->command($request, $device, $generation, 'accept');
+        $this->command($request, $device, $generation, 'claim');
         $this->command($request, $device, $generation, 'start');
         $this->command($request, $device, $generation, 'complete', ['forged' => true], 422);
         $this->command($request, $device, $generation, 'complete', []);
@@ -455,7 +456,7 @@ final class OpenLinksTest extends ApiCase
         self::assertTrue($request['randomized']);
         self::assertContains($request['kind'], $pool);
         self::assertNull($request['result']);
-        $this->command($id, $device, $generation, 'accept');
+        $this->command($id, $device, $generation, 'claim');
         $this->command($id, $device, $generation, 'start');
         $this->command($id, $device, $generation, 'complete', ['selected' => 'sound'], 422);
         $done = $this->command($id, $device, $generation, 'complete', []);
@@ -463,6 +464,24 @@ final class OpenLinksTest extends ApiCase
         self::assertSame($expected, $done['result']);
         self::assertSame($expected, $this->send('GET', '/guest/session', [], $guest)['requests'][0]['result']);
         self::assertSame($expected, $this->send('GET', '/activity', [], $owner['token'])['interactions'][0]['result']);
+    }
+
+    public function testAutomaticOptInMustBeCurrentAndTheReceiverMustSupportIt(): void
+    {
+        $owner = $this->member();
+        $device = $this->enroll($owner);
+        $auth = $owner['token'];
+        $share = ['deviceId'=>$device['id'], 'permissions'=>['message'], 'label'=>'Team', 'safetyRevision'=>0];
+        foreach ([[], ['delivery'=>true], ['delivery'=>'manual']] as $invalid) {
+            $this->send('POST', '/links', $share + $invalid, $auth, 422);
+        }
+        foreach ([[], ['protocol'=>1], ['protocol'=>'2'], ['protocol'=>3]] as $version) {
+            self::assertSame('update_required', $this->send('POST', '/socket/ticket', $version, $device['token'], 409)['error']);
+        }
+        $this->send('POST', '/socket/ticket', ['protocol'=>2], $device['token']);
+        $this->send('POST', '/safety', ['action'=>'emergency_stop'], $auth);
+        self::assertSame('safety_changed', $this->send('POST', '/links', $share + ['delivery'=>'automatic'], $auth, 409)['error']);
+        self::assertEmpty($this->send('GET', '/links', [], $auth)['links']);
     }
 
     public function testPermanentLinkCountsAcrossGuestsButEachVisitAndInteractionIsBounded(): void
@@ -483,7 +502,7 @@ final class OpenLinksTest extends ApiCase
         $this->send('POST', '/requests/'.$request['id'].'/cancel', [], $first);
         self::assertSame(1, $this->send('GET', '/guest/session', [], $second)['remainingUses']);
         $last = $this->send('POST', '/requests', $this->message(), $second, 201)['id'];
-        $this->command($last, $device, $generation, 'accept');
+        $this->command($last, $device, $generation, 'claim');
         $this->command($last, $device, $generation, 'start');
         self::assertSame(0, $this->send('GET', '/guest/session', [], $first)['remainingUses']);
         self::assertSame('link_used', $this->send('POST', '/requests', $this->message(), $first, 410)['error']);
@@ -500,7 +519,7 @@ final class OpenLinksTest extends ApiCase
     {
         $owner = $this->member();
         $device = $this->enroll($owner, ['message', 'reaction']);
-        $data = ['deviceId' => $device['id'], 'permissions' => ['reaction', 'message'], 'label' => 'Open'];
+        $data = ['delivery' => 'automatic', 'safetyRevision' => 0, 'deviceId' => $device['id'], 'permissions' => ['reaction', 'message'], 'label' => 'Open'];
         foreach ([['maxUses' => 0], ['maxUses' => 1001], ['maxUses' => 2, 'singleUse' => true],
             ['maxUses' => null, 'singleUse' => true], ['expiresIn' => 0], ['expiresIn' => 31536001]] as $bad) {
             $this->send('POST', '/links', $data + $bad, $owner['token'], 422);
@@ -527,7 +546,7 @@ final class OpenLinksTest extends ApiCase
         $this->send('POST', '/requests', $this->message(), $guest, 409);
         $generation = $this->online($device);
         $request = $this->send('POST', '/requests', $this->message(), $guest, 201);
-        $this->command($request['id'], $device, $generation, 'decline');
+        $this->command($request['id'], $device, $generation, 'reject');
         $this->send('POST', '/guest/access', compact('token'), status: 410);
         $this->send('POST', '/requests', $this->message(), $guest, 410);
         self::assertSame('used', $this->send('GET', '/links', [], $owner['token'])['links'][0]['state']);
@@ -596,7 +615,7 @@ final class OpenLinksTest extends ApiCase
         [, $token] = $this->link($owner, $device);
         $guest = $this->join($token);
         $id = $this->send('POST', '/requests', $this->message(), $guest, 201)['id'];
-        $this->command($id, $device, $generation, 'accept');
+        $this->command($id, $device, $generation, 'claim');
         $this->command($id, $device, $generation, 'start');
         $this->send('PATCH', '/devices/'.$device['id'], ['permissions' => [], 'label' => 'Laptop'], $owner['token']);
         $this->command($id, $device, $generation, 'complete', [], 409);

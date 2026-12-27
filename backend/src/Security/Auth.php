@@ -8,6 +8,8 @@ use Predis\Client;
 
 final readonly class Auth
 {
+    // Protocol 2 binds device sockets to grant-based delivery. Endpoints and the frame envelope stay v1.
+    public const DEVICE_PROTOCOL = 2;
     public const COOKIE = 'ip_session';
 
     public function __construct(private Database $db, private Client $redis) {}
@@ -59,14 +61,14 @@ final readonly class Auth
     public function ticket(Principal $actor): array
     {
         $ticket = Secrets::token('t');
-        $this->redis->setex('socket:'.Secrets::digest($ticket), 15, Json::encode([$actor->kind, $actor->id]));
+        $this->redis->setex('socket:v2:'.Secrets::digest($ticket), 15, Json::encode([$actor->kind, $actor->id]));
         return ['ticket' => $ticket, 'expiresIn' => 15, 'version' => 1];
     }
 
     public function redeem(#[\SensitiveParameter] string $ticket): Principal
     {
         Fault::require((bool) preg_match('/^t_[a-zA-Z0-9_-]{43}$/D', $ticket), 'bad_ticket', 401);
-        $stored = $this->redis->eval("return redis.call('GETDEL',KEYS[1])", 1, 'socket:'.Secrets::digest($ticket));
+        $stored = $this->redis->eval("return redis.call('GETDEL',KEYS[1])", 1, 'socket:v2:'.Secrets::digest($ticket));
         Fault::require(is_string($stored), 'bad_ticket', 401);
         [$kind, $id] = Json::decode($stored);
         return $this->lookup($kind, $id, false);

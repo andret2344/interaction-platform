@@ -34,15 +34,15 @@ export const date = (seconds: number, full = false) => new Date(seconds * 1000).
 })
 export const duration = (seconds: number) => seconds >= 60 && seconds % 60 === 0 ? seconds / 60 + ' min' : seconds + ' s'
 export const statusLabel = (status: RequestSummary['status']) => ({
-  requested: t('Awaiting approval', 'Czeka na zgodę'), accepted: t('Accepted', 'Przyjęto'),
+  requested: t('Delivering', 'Dostarczanie'), accepted: t('Received', 'Odebrano'),
   executing: t('In progress', 'W toku'), completed: t('Completed', 'Ukończono'),
-  cancelled: t('Cancelled', 'Anulowano'), rejected: t('Declined', 'Odrzucono'), expired: t('Expired', 'Wygasło'),
+  cancelled: t('Cancelled', 'Anulowano'), rejected: t('Blocked', 'Zablokowano'), expired: t('Expired', 'Wygasło'),
 })[status]
 
 export function reasonLabel(reason: string | null) {
   if (!reason) return ''
   switch (reason) {
-    case 'declined': return t('The recipient declined.', 'Odbiorca odrzucił prośbę.')
+    case 'local_policy': return t('Blocked by the receiving device.', 'Zablokowano na urządzeniu odbiorcy.')
     case 'dismissed': return t('The recipient closed the interaction.', 'Odbiorca zamknął interakcję.')
     case 'withdrawn': return t('The request was withdrawn.', 'Prośba została wycofana.')
     case 'guest_left': return t('The guest left the session.', 'Gość opuścił sesję.')

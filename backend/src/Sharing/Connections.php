@@ -234,7 +234,8 @@ final readonly class Connections
         $owner = $actor->owner;
         $this->limits->take('grant', $owner, 40);
         $peer = $this->connection($connectionId, $owner)['peer'];
-        $input->only('deviceId', 'permissions', 'expiresIn', 'allowFlows', 'safetyRevision');
+        $input->only('deviceId', 'permissions', 'expiresIn', 'allowFlows', 'safetyRevision', 'delivery');
+        $input->enum('delivery', ['automatic']);
         $expected = $input->integer('safetyRevision', 0, PHP_INT_MAX);
         $flows = $input->flag('allowFlows', false);
         $deviceId = $input->id('deviceId');

@@ -26,7 +26,7 @@ final class ConnectionTest extends ApiCase
         self::assertSame('received', $pending['status']);
         self::assertFalse($pending['online']);
         self::assertSame([], $pending['grants']);
-        $grant = ['deviceId' => $device['id'], 'permissions' => ['message'], 'expiresIn' => 1000, 'safetyRevision' => 0];
+        $grant = ['delivery' => 'automatic', 'deviceId' => $device['id'], 'permissions' => ['message'], 'expiresIn' => 1000, 'safetyRevision' => 0];
         $this->send('PUT', "/connections/$id/permission", $grant, $a['token'], 403);
         $this->send('PATCH', "/connections/$id", ['accept' => true], $a['token'], 403);
         $this->send('PATCH', "/connections/$id", ['accept' => true], $other['token'], 404);
@@ -56,7 +56,7 @@ final class ConnectionTest extends ApiCase
         self::assertSame($one, $snapshot['requests'][0]['grantId']);
         self::assertSame($b['handle'], $snapshot['grants'][0]['sender']);
         self::assertSame('member', $snapshot['grants'][0]['source']);
-        $this->command($request['id'], $device, $gen, 'accept');
+        $this->command($request['id'], $device, $gen, 'claim');
         $this->command($request['id'], $device, $gen, 'start');
         $this->send('PATCH', '/devices/'.$device['id'], ['label' => 'Home', 'permissions' => ['message']], $a['token']);
         self::assertSame('executing', $this->s->state->snapshot($this->s->auth->identify($device['token']), $gen)['requests'][0]['status']);
@@ -68,7 +68,7 @@ final class ConnectionTest extends ApiCase
         self::assertCount(1, $this->contacts($a)['connections'][0]['grants']);
         $running = $this->send('POST', '/requests', $this->message(['grantId' => $replacement]), $b['token'], 201);
         $this->s->db->execute('UPDATE permissions SET expires_at = ? WHERE id = ?', [time() - 1, $replacement]);
-        $this->command($running['id'], $device, $gen, 'accept', null, 410);
+        $this->command($running['id'], $device, $gen, 'claim', null, 410);
         $this->send('POST', '/requests', $this->message(['grantId' => $replacement]), $b['token'], 410);
         self::assertSame([], $this->s->state->snapshot($this->s->auth->identify($device['token']), $gen)['requests']);
         self::assertSame([], $this->contacts($a)['connections'][0]['grants']);
@@ -82,7 +82,7 @@ final class ConnectionTest extends ApiCase
         $device = $this->enroll($owner, ['message', 'task']);
         $connection = $this->friends($owner, $friend);
         $path = "/connections/$connection/permission";
-        $fields = ['deviceId' => $device['id'], 'permissions' => ['message', 'task'], 'expiresIn' => 600];
+        $fields = ['delivery' => 'automatic', 'deviceId' => $device['id'], 'permissions' => ['message', 'task'], 'expiresIn' => 600];
         $this->send('PUT', $path, $fields, $auth, 422);
         $edit = $fields + ['safetyRevision' => $this->safetyVersion($auth, '/connections')];
         $id = $this->send('PUT', $path, $edit, $auth)['id'];

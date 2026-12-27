@@ -90,6 +90,7 @@ public sealed class LiveServiceTests
             Assert.Equal(409, conflict.Status);
             using var share = await owner.PostAsJsonAsync("links", new
             {
+                delivery = "automatic", safetyRevision = (await owner.GetFromJsonAsync<JsonElement>("me", ct)).GetProperty("safetyRevision").GetInt64(),
                 label = "Browser", deviceId = device.Id, permissions = new[] { "message" }, expiresIn = 600, singleUse = true,
             }, ct);
             share.EnsureSuccessStatusCode();
@@ -134,7 +135,7 @@ public sealed class LiveServiceTests
             var incoming = await arrival.Task.WaitAsync(ct);
             Assert.Equal("Browser", incoming.Grant.Sender);
             Assert.Equal("Cześć!", incoming.Request.Config.GetProperty("text").GetString());
-            foreach (var (action, state) in new[] { ("accept","accepted"), ("start","executing"), ("complete","completed") })
+            foreach (var (action, state) in new[] { ("claim","accepted"), ("start","executing"), ("complete","completed") })
             {
                 var response = await api.DecideAsync(device, incoming.Request, action, ct: ct);
                 Assert.Equal(state, response.Status);
@@ -174,6 +175,7 @@ public sealed class LiveServiceTests
             var device = await api.EnrollAsync(handle, password, "Catalog", policy, ct);
             using var share = await owner.PostAsJsonAsync("links", new
             {
+                delivery = "automatic", safetyRevision = (await owner.GetFromJsonAsync<JsonElement>("me", ct)).GetProperty("safetyRevision").GetInt64(),
                 label = "Examples", deviceId = device.Id, permissions = policy, expiresIn = 600,
                 singleUse = false, maxRequests = policy.Length
             }, ct);
@@ -226,7 +228,7 @@ public sealed class LiveServiceTests
                     Assert.Equal(kind == "random", delivery.Randomized);
                     if (kind != "random") Assert.Equal(kind, delivery.Kind);
                     Assert.True(JsonElement.DeepEquals(catalog.Interactions[delivery.Kind].Examples["pl"], delivery.Config));
-                    Assert.Equal("accepted", (await api.DecideAsync(device, delivery, "accept", ct: ct)).Status);
+                    Assert.Equal("accepted", (await api.DecideAsync(device, delivery, "claim", ct: ct)).Status);
                     Assert.Equal("executing", (await api.DecideAsync(device, delivery, "start", ct: ct)).Status);
                     object result = kind switch
                     {

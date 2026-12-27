@@ -37,10 +37,10 @@ const statusLabel = (item: Run) => ({
 const label = (item: Run) => item.label ?? t('Flow from @','Scenariusz od @') + item.peer
 const terms = computed<Record<string,string>>(() => ({
   started: t('Started', 'Uruchomiono'), armed: t('Waiting for a new task', 'Czeka na nowe zadanie'),
-  task_completed: t('Task completed', 'Zadanie wykonane'), requested: t('Requested approval', 'Poproszono o zgodę'),
+  task_completed: t('Task completed', 'Zadanie wykonane'), requested: t('Sent to desktop', 'Wysłano na komputer'),
   action_completed: t('Interaction completed', 'Interakcja ukończona'), yes: t('Yes branch','Gałąź Tak'), no: t('No branch','Gałąź Nie'),
   delay: t('Delay','Opóźnienie'), random_delay: t('Random delay','Losowe opóźnienie'), completed: t('Completed','Ukończono'),
-  rejected: t('Request declined', 'Odrzucono prośbę'), cancelled: t('Request cancelled', 'Anulowano prośbę'),
+  rejected: t('Delivery blocked', 'Odrzucono prośbę'), cancelled: t('Request cancelled', 'Anulowano prośbę'),
   withdrawn: t('Stopped by a participant','Uczestnik zatrzymał scenariusz'), permission_denied: t('Access denied','Odmowa dostępu'),
   permission_revoked: t('Permission revoked','Cofnięto uprawnienia'), permission_expired: t('Permission expired','Uprawnienia wygasły'),
   connection_ended: t('Connection ended','Koniec znajomości'), rewards_disabled: t('Rewards disabled','Wyłączono nagrody'),

@@ -124,8 +124,14 @@ final readonly class Api
         $this->route('GET', '/activity/security', 'member', fn ($a, $b, $id, $ip, Request $r) =>
             $s->history->security($a, new Input($r->query->all())));
         $this->route('GET', '/activity/{id}', 'member', fn ($a, $b, $id) => $s->history->detail($a, $id));
-        $this->route('POST', '/socket/ticket', 'member device guest', function (Principal $a) use ($s) {
+        $this->route('POST', '/socket/ticket', 'member device guest', function (Principal $a, Input $body) use ($s) {
             $s->limits->take('socket', $a->id, 30);
+            if ($a->kind === 'device') {
+                $body->only('protocol');
+                Fault::require(($body->data['protocol'] ?? null) === Auth::DEVICE_PROTOCOL, 'update_required', 409);
+            } else {
+                $body->only();
+            }
             return $s->auth->ticket($a);
         });
     }
@@ -163,7 +169,7 @@ final readonly class Api
     private function route(string $method, string $path, string $roles, callable $handler, int $status = 200): void
     {
         $noBody = ($method === 'DELETE' && $path !== '/me') || in_array($path, [
-            '/auth/logout', '/socket/ticket', '/requests/{id}/cancel', '/flow-runs/{id}/stop',
+            '/auth/logout', '/requests/{id}/cancel', '/flow-runs/{id}/stop',
         ], true);
         $action = function (Request $request) use ($roles, $handler, $status, $noBody): JsonResponse {
             $actor = $roles === '' ? null : $this->actor($request)->require(...explode(' ', $roles));

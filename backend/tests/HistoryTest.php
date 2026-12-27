@@ -137,7 +137,7 @@ final class HistoryTest extends ApiCase
         self::assertNull($incoming['visitExpiresAt']);
         self::assertSame(15, $incoming['duration']);
         self::assertSame(['requested'], array_column($incoming['timeline'], 'status'));
-        $this->command($id, $device, $generation, 'accept');
+        $this->command($id, $device, $generation, 'claim');
         $this->command($id, $device, $generation, 'start');
         $active = $this->send('GET', $path, [], $friend['token']);
         self::assertSame('outgoing', $active['interaction']['direction']);
@@ -167,6 +167,7 @@ final class HistoryTest extends ApiCase
         $device = $this->enroll($owner);
         $this->online($device);
         $created = $this->send('POST', '/links', [
+            'delivery' => 'automatic', 'safetyRevision' => $this->safetyVersion($owner['token']),
             'deviceId' => $device['id'], 'permissions' => ['message'], 'label' => 'Workshop',
             'singleUse' => false, 'maxConcurrent' => 2, 'expiresIn' => 600,
         ], $owner['token'], 201);

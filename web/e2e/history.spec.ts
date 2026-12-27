@@ -9,6 +9,7 @@ test('a visit remains manageable from an older page of a reusable link', async (
   try {
     receiver = await liveDevice(page, user)
     const shared = await api(page, '/links', {
+      delivery: 'automatic', safetyRevision: (await api(page,'/me')).safetyRevision,
       label: 'Game night', deviceId: receiver.id, permissions: ['message'], singleUse: false,
       expiresIn: 600, maxGuests: 3,
     })
@@ -49,10 +50,10 @@ test('a visit remains manageable from an older page of a reusable link', async (
     await expect(button(page, 'End session')).toHaveCount(1)
     await accessible(page)
     await button(guest, 'Send request').click()
-    await expect(guest.getByText('Awaiting approval')).toBeVisible()
+    await expect(guest.getByText('Delivering')).toBeVisible()
     await button(page, '1 request').press('Enter')
     await expect(button(page, 'All visits')).toBeFocused()
-    await expect(modal.getByText('Awaiting approval', { exact: true })).toBeVisible()
+    await expect(modal.getByText('Delivering', { exact: true })).toBeVisible()
     await button(page, 'All visits').press('Enter')
     await expect(button(page, '1 request')).toBeFocused()
     await expect(heading).toHaveText('Game night · Page 2')

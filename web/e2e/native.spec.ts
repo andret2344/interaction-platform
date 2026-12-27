@@ -25,12 +25,12 @@ function windows(selector: '--name' | '--class', pattern: string, retries = 2): 
 }
 const visible = (title: string) => windows('--name', title).length !== 0
 const main = () => visible('^Interaction Platform$')
-const invitation = () => visible('^Invitation.*Interaction Platform$')
+const interaction = () => visible('^Interaction .+ Interaction Platform$')
 const tray = () => execFileSync('gdbus', ['call', '--session', '--dest', 'org.kde.StatusNotifierWatcher',
   '--object-path', '/StatusNotifierWatcher', '--method', 'org.freedesktop.DBus.Properties.Get',
   'org.kde.StatusNotifierWatcher', 'RegisteredStatusNotifierItems'], { encoding: 'utf8' }).includes('StatusNotifierItem')
 function windowPositions() {
-  const ids = windows('--name', '^Invitation.*Interaction Platform$')
+  const ids = windows('--name', '^Interaction .+ Interaction Platform$')
   return ids.map(window => {
     const details = x('getwindowgeometry', '--shell', window)
     const value = (key: string) => Number(details.split('\n').find(line => line.startsWith(key + '='))?.split('=')[1])
@@ -56,10 +56,10 @@ function containsText(title: string, text: string, crop?: string) {
   const words = execFileSync('tesseract', ['stdin', 'stdout', '-l', 'eng'], { input: image, encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] })
   return words.toLowerCase().replace(/\s+/g, ' ').includes(text)
 }
-const displayed = () => containsText('^Invitation.*Interaction Platform$', 'coffee together')
+const displayed = () => containsText('^Interaction .+ Interaction Platform$', 'coffee together')
 const unconfirmed = () => containsText('^Interaction Platform$', 'waiting for the service', '850x180+215+62')
 function panelMenu() {
-  // Select the actual Xfce popup window. An invitation behind it also has an Emergency stop button.
+  // Select the actual Xfce popup window. An interaction behind it also has an Emergency stop button.
   const panels = windows('--class', '^(wrapper-.*|xfce4-panel)$')
   return panels.find(window => {
     const geometry = Object.fromEntries(x('getwindowgeometry', '--shell', window)
@@ -139,21 +139,19 @@ test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore a
     await visitor.getByLabel('Your message').fill('Coffee together?')
     await visitor.getByLabel('Duration in seconds').fill('90')
     await button(visitor, 'Send request').click()
-    await expect(visitor.getByText('Awaiting approval')).toBeVisible()
-    await expect.poll(invitation).toBe(true)
-    expect(main()).toBe(false)
-    await delay(800)
-    inside(x('search', '--onlyvisible', '--name', '^Invitation.*Interaction Platform$'), 70, 161)
     await expect(visitor.getByText('In progress')).toBeVisible()
+    await expect.poll(interaction).toBe(true)
+    expect(main()).toBe(false)
     await expect.poll(displayed, { message: 'Message rendered inside the native window' }).toBe(true)
     await revoke(page)
     await assertRevoked(visitor, token)
-    await expect.poll(invitation).toBe(false)
+    await expect.poll(interaction).toBe(false)
     expect((await api(page, '/activity')).interactions[0].status).toBe('cancelled')
     await visitor.context().close()
 
     const desktop = (await api(page, '/me')).devices[0]
     const extra = await api(page, '/links', {
+      delivery: 'automatic', safetyRevision: (await api(page,'/me')).safetyRevision,
       deviceId: desktop.id, label: 'Break room', permissions: ['message', 'reaction'], singleUse: false,
       expiresIn: 600, maxGuests: 1, maxRequests: 6, maxConcurrent: 3,
     })
@@ -165,9 +163,9 @@ test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore a
     await api(resumed, '/requests', {
       requestId: id(), kind: 'reaction', config: { symbol: 'heart' }, duration: 5,
     }, 'POST', access)
-    await expect.poll(invitation).toBe(true)
+    await expect.poll(interaction).toBe(true)
     await api(page, '/links/' + extra.link.id, { removePermissions: ['reaction'] }, 'PATCH')
-    await expect.poll(invitation, { message: 'Removing one permission closes the affected invitation' }).toBe(false)
+    await expect.poll(interaction, { message: 'Removing one permission closes the affected interaction' }).toBe(false)
     await expect(button(resumed, 'Reaction')).toHaveCount(0)
     await expect(resumed.getByLabel('Your message')).toHaveValue(draft)
     await expect(resumed.getByText('Cancelled', { exact: true })).toHaveCount(1)
@@ -178,9 +176,9 @@ test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore a
       requestId: id(), kind: 'message', config: { text: 'Coffee together?' }, duration: 90,
     }, 'POST', access)
     await submit()
-    await expect.poll(invitation).toBe(true)
+    await expect.poll(interaction).toBe(true)
     network.cut()
-    await expect.poll(invitation, { message: 'Disconnect closes the local invitation' }).toBe(false)
+    await expect.poll(interaction, { message: 'Disconnect closes the local interaction' }).toBe(false)
     await expect(resumed.getByText('Desktop offline', { exact: true })).toBeVisible()
     await expect(button(resumed, 'Send request')).toBeDisabled()
     expect(main()).toBe(false)
@@ -188,18 +186,16 @@ test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore a
     network.restore()
     await expect(button(resumed, 'Send request')).toBeEnabled({ timeout: 18000 })
     await expect(resumed.getByText('Cancelled', { exact: true })).toHaveCount(2)
-    expect(invitation()).toBe(false)
+    expect(interaction()).toBe(false)
     expect(main()).toBe(false)
     await submit()
-    await expect.poll(invitation).toBe(true)
-    await delay(800)
-    inside(x('search', '--onlyvisible', '--name', '^Invitation.*Interaction Platform$'), 70, 161)
+    await expect.poll(interaction).toBe(true)
     await expect(resumed.getByText('In progress')).toBeVisible()
     await submit()
     await submit()
     await expect.poll(() => new Set(windowPositions()).size, { message: 'Three distinct on-screen windows' }).toBe(3)
     await stopFromTray()
-    await expect.poll(invitation, { message: 'Tray Stop clears local activity' }).toBe(false)
+    await expect.poll(interaction, { message: 'Tray Stop clears local activity' }).toBe(false)
     await expect.poll(async () => (await api(page, '/me')).paused).toBe(true)
     expect((await api(page, '/me')).linksSuspended).toBe(true)
     await assertRevoked(resumed, access)

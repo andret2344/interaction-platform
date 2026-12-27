@@ -48,7 +48,7 @@ function submit() {
       <button type="submit" class="primary large" :disabled="disabled || busy || (data.kind === 'random' && (data.config.pool as string[]).length < 2)">
         <span v-if="busy" class="spinner"></span><Send v-else />{{ t('Send request', 'Wyślij prośbę') }}
       </button>
-      <small>{{ t('The receiver chooses whether to accept. You can cancel any time.', 'Odbiorca decyduje, czy przyjąć prośbę. Możesz ją anulować w każdej chwili.') }}</small>
+      <small>{{ t('Allowed interactions start automatically. You can cancel at any time.', 'Dozwolone interakcje uruchamiają się automatycznie. Możesz je anulować w każdej chwili.') }}</small>
     </form>
     <p v-else class="notice" role="status">{{ t('Permissions changed. Choose an interaction again.',
       'Uprawnienia się zmieniły. Wybierz interakcję ponownie.') }}</p>

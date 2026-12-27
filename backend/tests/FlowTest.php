@@ -31,6 +31,7 @@ final class FlowTest extends ApiCase
     private function permit(bool $flows = true, ?array $permissions = null): void
     {
         $this->grantId = $this->send('PUT', "/connections/$this->connection/permission", [
+            'delivery' => 'automatic',
             'deviceId' => $this->device['id'], 'permissions' => $permissions ?? $this->all, 'expiresIn' => 3600,
             'allowFlows' => $flows, 'safetyRevision' => $this->safetyVersion($this->receiver['token'], '/connections'),
         ], $this->receiver['token'])['id'];
@@ -69,7 +70,7 @@ final class FlowTest extends ApiCase
 
     private function complete(string $id, array $result = []): void
     {
-        foreach (['accept','start','complete'] as $action) {
+        foreach (['claim','start','complete'] as $action) {
             $this->command($id, $this->device, $this->generation, $action, $action === 'complete' ? $result : null);
         }
     }
@@ -83,15 +84,16 @@ final class FlowTest extends ApiCase
         $run = $this->start($flow)['id'];
         self::assertTrue($this->tick($run)['waiting']);
         $url = $this->send('POST', '/links', [
+            'delivery' => 'automatic', 'safetyRevision' => $this->safetyVersion($session),
             'deviceId' => $this->device['id'], 'permissions' => ['message'], 'label' => 'Test',
             'singleUse' => false, 'pin' => '3628', 'expiresIn' => 600,
         ], $session, 201)['url'];
         $access = ['token' => parse_url($url, PHP_URL_FRAGMENT), 'pin' => '3628'];
         $guest = $this->send('POST', '/guest/access', $access, status: 201)['token'];
         $request = $this->send('POST', '/requests', $this->message(), $guest, 201)['id'];
-        foreach (['accept', 'start'] as $action) $this->command($request, $this->device, $this->generation, $action);
+        foreach (['claim', 'start'] as $action) $this->command($request, $this->device, $this->generation, $action);
         $credentials = [$session, $this->device['token'], $guest];
-        $tickets = array_map(fn ($token) => $this->send('POST', '/socket/ticket', [], $token)['ticket'], $credentials);
+        $tickets = array_map(fn ($token) => $this->send('POST', '/socket/ticket', str_starts_with($token, 'd_') ? ['protocol' => 2] : [], $token)['ticket'], $credentials);
         $db = $this->s->db;
         $recovery = new RestoreQuarantine($db);
         self::assertGreaterThanOrEqual(2, $recovery->pending()['interactions']);
@@ -170,7 +172,7 @@ final class FlowTest extends ApiCase
         $item = $this->outstanding()[0];
         self::assertSame($id, $item['runId']);
         self::assertSame($flow['definition']['nodes'][1]['interaction']['config'], $item['config']);
-        $this->command($item['id'], $this->device, $this->generation, 'decline');
+        $this->command($item['id'], $this->device, $this->generation, 'reject');
         self::assertSame('cancelled', $this->tick($id)['status']);
         self::assertSame([], $this->outstanding());
         self::assertArrayNotHasKey('graph', Json::decode($this->s->db->value('SELECT definition FROM flow_runs WHERE id = ?', [$id])));
@@ -178,7 +180,7 @@ final class FlowTest extends ApiCase
         $this->send('GET', "/flow-runs/$id", [], $this->sender['token'], 404);
     }
 
-    public function testBothQuizBranchesAndWaitForApproval(): void
+    public function testBothQuizBranchesAndWaitForCompletion(): void
     {
         $flow = $this->save('quiz-break');
         foreach ([1 => 'reaction', 0 => 'message'] as $answer => $kind) {

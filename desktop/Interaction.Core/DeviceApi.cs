@@ -165,7 +165,7 @@ public sealed partial class DeviceApi : IDeviceTransport, IDisposable
 
     public async IAsyncEnumerable<StateFrame> ReceiveAsync(Enrollment device, [EnumeratorCancellation] CancellationToken ct)
     {
-        var ticket = await Send<JsonElement>(HttpMethod.Post, "socket/ticket", new { }, device.Token, ct).ConfigureAwait(false);
+        var ticket = await Send<JsonElement>(HttpMethod.Post, "socket/ticket", new { protocol = Wire.DeviceProtocol }, device.Token, ct).ConfigureAwait(false);
         var value = ticket.GetProperty("ticket").GetString();
         if (ticket.GetProperty("version").GetInt32() != 1 || ticket.GetProperty("expiresIn").GetInt32() is <= 0 or > 15 ||
             !Wire.ValidToken(value, 't')) throw new InvalidDataException("Invalid socket ticket");

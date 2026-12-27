@@ -3,7 +3,7 @@ using static Interaction.Core.Wire;
 
 namespace Interaction.Core;
 
-/// <summary>Single-threaded receiver policy. A grant permits presenting an invitation, never starting it.</summary>
+/// <summary>Single-threaded receiver policy. Automatic delivery requires fresh, matching grants on every frame.</summary>
 public sealed class ConsentGate(Catalog catalog, string deviceId, long enrolledUntil, IEnumerable<string> allowed, TimeProvider? clock = null)
 {
     private readonly HashSet<string> _allowed = new(allowed, StringComparer.Ordinal);
@@ -89,7 +89,7 @@ public sealed class ConsentGate(Catalog catalog, string deviceId, long enrolledU
     {
         if (RestartRequired) throw new InvalidDataException("Receiver session limit reached");
         var data = frame.Data;
-        if (frame.V != 1 || frame.Type != "state" || frame.Seq != _sequence + 1 ||
+        if (data.Protocol != DeviceProtocol || frame.V != 1 || frame.Type != "state" || frame.Seq != _sequence + 1 ||
             frame.ServerTime < now - WatchdogSeconds || frame.ServerTime > now + WatchdogSeconds ||
             frame.ServerTime < _serverClock || (_generation != null && !Fresh) ||
             (ServerLabel != null && data.SafetyRevision == SafetyRevision &&

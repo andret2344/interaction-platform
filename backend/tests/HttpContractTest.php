@@ -87,10 +87,10 @@ final class HttpContractTest extends ApiCase
         $deviceId = $device['id'];
         $this->send('PATCH', "/devices/$deviceId", ['label'=>'Desk', 'permissions'=>$permissions], $a);
         $generation = $this->online($device);
-        $this->send('POST', '/socket/ticket', [], $device['token']);
+        $this->send('POST', '/socket/ticket', ['protocol' => 2], $device['token']);
 
         $connection = $this->friends($sam, $alex);
-        $target = ['deviceId'=>$deviceId, 'permissions'=>$permissions, 'expiresIn'=>900];
+        $target = ['delivery'=>'automatic', 'deviceId'=>$deviceId, 'permissions'=>$permissions, 'expiresIn'=>900];
         $shared = $this->send('POST', '/shared-groups', ['label'=>'Our club'], $a, 201)['id'];
         $social = $this->send('POST', '/invitations', ['kind'=>'group', 'groupId'=>$shared, 'label'=>'Join'], $a, 201);
         $secret = ['token'=>parse_url($social['url'], PHP_URL_FRAGMENT)];
@@ -112,10 +112,10 @@ final class HttpContractTest extends ApiCase
         $this->send('PUT', "/groups/$groupId", ['label'=>'My club'] + $group, $s);
         $this->send('GET', '/connections', [], $s);
         $batch = $this->send('POST', "/groups/$groupId/requests", $this->message(['grantIds'=>[$grant]]), $s, 201);
-        $this->command($batch['requests'][0]['id'], $device, $generation, 'decline');
+        $this->command($batch['requests'][0]['id'], $device, $generation, 'reject');
         $this->send('DELETE', "/groups/$groupId", [], $s);
 
-        $issued = $this->send('POST', '/links', $target + ['label'=>'Hello', 'singleUse'=>false], $a, 201);
+        $issued = $this->send('POST', '/links', $target + ['safetyRevision'=>$this->safetyVersion($a), 'label'=>'Hello', 'singleUse'=>false], $a, 201);
         $link = $issued['link']['id'];
         $exchange = ['token'=>parse_url($issued['url'], PHP_URL_FRAGMENT)];
         $first = $this->send('POST', '/guest/access', $exchange, status: 201);

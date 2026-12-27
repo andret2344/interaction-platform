@@ -22,6 +22,7 @@ export async function verifyRecovery(t, { stopCache, startCache, restartGateway 
   }, null, 201)
   const share = async () => {
     const { link, url } = await request('POST', '/links', {
+      delivery: 'automatic', safetyRevision: (await request('GET', '/me', null, cookie)).safetyRevision,
       label: 'Test', maxConcurrent: 2, deviceId: device.id,
       permissions: ['message'], singleUse: false, expiresIn: 600,
     }, cookie, 201)
@@ -37,7 +38,7 @@ export async function verifyRecovery(t, { stopCache, startCache, restartGateway 
   }
   const execute = async guest => {
     const id = await send(guest)
-    for (const action of ['accept', 'start'])
+    for (const action of ['claim', 'start'])
       await request('POST', '/requests/' + id + '/decision', { action, generation: desktop.first.generation }, device.token)
     await desktop.wait(s => s.requests?.some(r => r.id === id && r.status === 'executing'), 'active delivery')
     return id

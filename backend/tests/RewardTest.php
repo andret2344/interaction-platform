@@ -90,19 +90,19 @@ final class RewardTest extends ApiCase
         $d = $this->enroll($a, ['points']);
         $gen = $this->online($d);
         $this->send('PUT', "/connections/$connection/permission",
-            ['deviceId' => $d['id'], 'permissions' => ['points'], 'expiresIn' => 120, 'safetyRevision' => 0], $a['token'], 403);
+            ['delivery' => 'automatic', 'deviceId' => $d['id'], 'permissions' => ['points'], 'expiresIn' => 120, 'safetyRevision' => 0], $a['token'], 403);
         $this->opt($a, true);
         $grantId = $this->grant($connection, $a, $d, ['points']);
         $payload = $this->message(['grantId' => $grantId, 'kind' => 'points', 'config' => ['label' => 'A small win', 'amount' => 15]]);
         $first = $this->send('POST', '/requests', $payload, $b['token'], 201);
-        $this->command($first['id'], $d, $gen, 'accept');
+        $this->command($first['id'], $d, $gen, 'claim');
         $this->command($first['id'], $d, $gen, 'start');
         $this->command($first['id'], $d, $gen, 'complete', ['awarded' => 100], 422);
         $this->command($first['id'], $d, $gen, 'complete', []);
         $this->command($first['id'], $d, $gen, 'complete', [], 409);
         $second = $this->send('POST', '/requests', ['requestId' => Secrets::id()] + $payload, $b['token'], 201);
         $this->opt($a, false);
-        $this->command($second['id'], $d, $gen, 'accept', null, 409);
+        $this->command($second['id'], $d, $gen, 'claim', null, 409);
         $this->send('POST', '/requests', ['requestId' => Secrets::id()] + $payload, $b['token'], 403);
         $this->opt($a, true);
         $this->send('POST', '/requests', ['requestId' => Secrets::id()] + $payload, $b['token'], 403);

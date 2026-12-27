@@ -154,7 +154,8 @@ final readonly class SharedGroups
     public function grant(Principal $actor, string $group, Input $input): array
     {
         $this->limits->take('grant', $actor->owner, 40);
-        $input->only('memberIds', 'deviceId', 'permissions', 'expiresIn', 'safetyRevision');
+        $input->only('memberIds', 'deviceId', 'permissions', 'expiresIn', 'safetyRevision', 'delivery');
+        $input->enum('delivery', ['automatic']);
         $device = $input->id('deviceId');
         $selected = $input->strings('memberIds', 1, self::MAX_MEMBERS - 1, 32);
         foreach ($selected as $id) Fault::require(preg_match('/^[a-f0-9]{32}$/D', $id) === 1, field: 'memberIds');

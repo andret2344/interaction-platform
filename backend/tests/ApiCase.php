@@ -126,6 +126,7 @@ abstract class ApiCase extends TestCase
     protected function grant(string $connection, array $owner, array $device, array $permissions = ['message']): string
     {
         return $this->send('PUT', "/connections/$connection/permission", [
+            'delivery' => 'automatic',
             'deviceId' => $device['id'], 'permissions' => $permissions, 'expiresIn' => 3600,
             'safetyRevision' => $this->safetyVersion($owner['token'], '/connections'),
         ], $owner['token'])['id'];

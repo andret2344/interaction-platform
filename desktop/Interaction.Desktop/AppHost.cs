@@ -53,6 +53,7 @@ internal sealed class AppHost
         ConnectionStatus.Retrying => L("Reconnecting", "Ponowne łączenie"),
         ConnectionStatus.Revoked => L("Sign in again", "Zaloguj się ponownie"),
         ConnectionStatus.RestartRequired => L("Restart required", "Uruchom ponownie"),
+        ConnectionStatus.UpdateRequired => L("Update the app to reconnect", "Zaktualizuj aplikację, aby się połączyć"),
         ConnectionStatus.InvalidState => L("Invalid connection", "Nieprawidłowe połączenie"),
         ConnectionStatus.Online when !PendingSafety && (Paused || LinksOff) && !Client.CanResume =>
             L("Updating safety", "Aktualizacja zabezpieczeń"),
@@ -327,7 +328,7 @@ internal sealed class AppHost
     {
         if (Exiting) return;
         if (Paused) _preview?.End();
-        var active = Client?.Gate.Active.ToArray() ?? [];
+        var active = Client?.Running.ToArray() ?? [];
         foreach (var (id, window) in _remote.ToArray())
         {
             var current = active.FirstOrDefault(x => x.Request.Id == id);
@@ -355,7 +356,7 @@ internal sealed class AppHost
             _remote[invite.Request.Id] = window;
             window.Show();
             if (Prefs.Notifications && !Main.IsVisible)
-                _tray.Notify(Brand.Name, L("New request. Choose Accept or Decline.", "Nowa prośba. Wybierz, czy ją przyjąć."));
+                _tray.Notify(Brand.Name, L("An authorized interaction started.", "Rozpoczęto dozwoloną interakcję."));
         }
         var color = Paused ? "paused" : Active > 0 ? "active" : Connected ? "ready" : "offline";
         var trayStatus = PendingSafety ? Status + L(" · Local only", " · Tylko lokalnie") : Status;

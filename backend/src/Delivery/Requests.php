@@ -142,7 +142,7 @@ final readonly class Requests
 
     public function decision(Principal $device, string $id, Input $input): array
     {
-        $action = $input->enum('action', ['accept', 'start', 'complete', 'decline', 'cancel']);
+        $action = $input->enum('action', ['claim', 'start', 'complete', 'reject', 'cancel']);
         $input->only('action', 'generation', ...($action === 'complete' ? ['result'] : []));
         $generation = $input->id('generation');
         $candidate = $this->row($id);
@@ -153,7 +153,7 @@ final readonly class Requests
             $row = $this->row($id);
             Fault::require($row['generation'] === $generation, 'stale_connection', 409);
             $expected = match ($action) {
-                'accept', 'decline' => ['requested'],
+                'claim', 'reject' => ['requested'],
                 'start' => ['accepted'],
                 'complete' => ['executing'],
                 'cancel' => ['requested', 'accepted', 'executing'],
@@ -163,10 +163,10 @@ final readonly class Requests
             $this->access->validateRow($row);
             $until = $row['authorized_until'];
             match ($action) {
-                'accept' => $this->life->transition($row, 'accepted', deadline: min($until, time() + 6)),
+                'claim' => $this->life->transition($row, 'accepted', deadline: min($until, time() + 6)),
                 // Three seconds of result-transport grace. The client stops at the actual duration.
                 'start' => $this->life->transition($row, 'executing', deadline: min($until, time() + $row['duration'] + 3)),
-                'decline' => $this->life->transition($row, 'rejected', 'declined'),
+                'reject' => $this->life->transition($row, 'rejected', 'local_policy'),
                 'cancel' => $this->life->transition($row, 'cancelled', 'dismissed'),
                 'complete' => $this->complete($row, $input->object('result')),
             };

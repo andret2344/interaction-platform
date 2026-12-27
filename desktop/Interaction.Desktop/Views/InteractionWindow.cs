@@ -25,44 +25,23 @@ internal sealed class InteractionWindow : Window
     private readonly Stopwatch _elapsed = new();
     private readonly ContentControl _body = new();
     private readonly TextBlock _time;
-    private readonly Button? _accept;
     private readonly ProgressBar _progress;
     private long _deadline;
     private TextBlock? _counter;
-    private bool _executing;
     private bool _closed;
-    private bool _accepting;
     private bool _answered;
     private bool _audioPlayed;
     private object _result = new { };
     private string L(string en, string pl) => _host.Prefs.L(en, pl);
     private string Field(string key) => _spec.Config.GetProperty(key).GetString()!;
     public string Summary => ModuleName + " · " + Source;
-    public string Phase => _invitation == null ? L("Preview", "Podgląd") : _executing ? L("In progress", "W toku")
-        : _accepting ? L("Confirming", "Sprawdzanie") : L("Invitation", "Zaproszenie");
+    public string Phase => _invitation == null ? L("Preview", "Podgląd") : L("In progress", "W toku");
     public string ActivityKey => (_invitation?.Request.Id ?? "preview") + Phase;
     private string Source => _invitation == null ? L("Local preview", "Podgląd lokalny") :
         (_invitation.Grant.Source == "link" ? L("Guest via ", "Gość przez ") :
             _invitation.Request.RunId != null ? L("Flow · @", "Scenariusz · @") : "@") + _invitation.Grant.Sender;
     private string ModuleName => _host.Catalog.Interactions[_spec.Kind].Title.In(_host.Prefs.Locale)
         + (_spec.Kind == "sound" ? " · " + ApprovedAudio.Title(Field("clip"), _host.Prefs) : "");
-    private string ConsentNote => _spec.Kind switch
-    {
-        "quiz" or "choice" => L("Your answer will be shared with the sender.", "Twój wybór zostanie przekazany nadawcy."),
-        "typing" => L("What you type stays on this device. Only completion is shared.", "Wpisany tekst zostaje tutaj. Nadawca widzi tylko, czy zadanie jest ukończone."),
-        "click" => L("The sender will see the final click count.", "Nadawca zobaczy końcową liczbę kliknięć."),
-        "points" => PointsNote(_spec.Config.GetProperty("amount").GetInt32()),
-        "task" when _invitation is { Grant.AllowFlows: true, Request.RunId: null } =>
-            L("Finishing may start an approved flow. Each new invitation still needs your consent.",
-                "Ukończenie może uruchomić dozwolony scenariusz. Każde zaproszenie wymaga Twojej zgody."),
-        "sound" => L("This will play a short sound at your device volume.", "Usłyszysz krótki dźwięk z głośnością ustawioną na urządzeniu."),
-        _ => L("Would you like to start this interaction?", "Czy chcesz rozpocząć tę interakcję?"),
-    };
-    private string PointsNote(int amount) => L(amount == 1
-        ? "You can review and accept +1 point."
-        : $"You can review and accept +{amount} points.",
-        $"Możesz sprawdzić i przyjąć +{amount} pkt.");
-
     private long Now => _host.Client?.Gate.CurrentTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
     private double DisplayHeight => _spec.Kind switch
@@ -81,13 +60,12 @@ internal sealed class InteractionWindow : Window
         _invitation = invitation;
         _deadline = invitation?.Request.Deadline ?? long.MaxValue;
         // Identify private previews for screen readers without putting remote content in a taskbar title.
-        Title = (invitation == null ? L("Preview", "Podgląd") + " · " + ModuleName : L("Invitation", "Zaproszenie"))
+        Title = (invitation == null ? L("Preview", "Podgląd") + " · " + ModuleName : L("Interaction", "Interakcja"))
             + " · " + Brand.Name;
         Icon = StatusTray.Icon("app");
         MinHeight = 260;
         MinWidth = 390;
-        FitWindow(this, invitation == null && spec.Kind == "overlay" ? 580 : 490,
-            invitation == null ? DisplayHeight : _spec.Kind is "task" or "typing" or "sound" ? 344 : 308);
+        FitWindow(this, spec.Kind == "overlay" ? 580 : 490, DisplayHeight);
         ScalingChanged += (_, _) =>
         {
             if (IsVisible && WindowState == WindowState.Normal) FitWindow(this, Width, Height);
@@ -109,17 +87,6 @@ internal sealed class InteractionWindow : Window
             Columns("Auto,*,Auto", 0, dismiss, new Border(), stop));
         layout.Margin = new Thickness(22);
         Content = layout;
-        if (invitation != null)
-        {
-            _accept = _ui.Button(L("Accept", "Przyjmij"), () => _ = Accept(), "primary", "check");
-            // Ignore clicks already in motion when an invitation appears. Decline, Stop and X work immediately.
-            _accept.IsEnabled = false;
-            var decline = _ui.Button(L("Decline", "Odrzuć"), Cancel);
-            var prefix = invitation.Request.Randomized ? L("Surprise · ", "Niespodzianka · ") : "";
-            var prompt = _ui.Title(prefix + ModuleName + $"  ·  {_spec.Duration} s", 21);
-            _body.Content = Stack(12, prompt, _ui.Note(ConsentNote),
-                Row(10, _accept, decline));
-        }
         KeyDown += (_, args) =>
         {
             if (args.Key == Key.Escape) { args.Handled = true; Cancel(); }
@@ -132,8 +99,8 @@ internal sealed class InteractionWindow : Window
         };
         Opened += (_, _) =>
         {
-            if (invitation == null) Begin();
-            else _elapsed.Start();
+            Begin();
+            if (_closed) return;
             _timer.Tick += (_, _) => Tick();
             _timer.Start();
             Tick();
@@ -181,49 +148,24 @@ internal sealed class InteractionWindow : Window
         // Some window managers place new windows themselves during the initial map.
         Opened += (_, _) => Dispatcher.UIThread.Post(() =>
         {
-            if (!_closed && !_accepting && IsVisible) Position = slot;
+            if (!_closed && IsVisible) Position = slot;
         }, DispatcherPriority.Loaded);
     }
 
-    public void Refresh(Invitation current)
-    {
-        if (!_executing || current.Request.Status == "executing")
-            _deadline = current.Request.Deadline;
-    }
+    public void Refresh(Invitation current) => _deadline = Math.Min(current.Request.Deadline, _deadline);
 
-    private async Task Accept()
-    {
-        if (_closed || _accepting || _accept?.IsEnabled != true || _invitation == null || _host.Client == null || Now >= _deadline) return;
-        _accepting = true;
-        _host.Main.Refresh();
-        _body.Content = _ui.Note(L("Confirming permission…", "Sprawdzanie uprawnień…"));
-        var started = await _host.Client.AcceptAsync(_invitation.Request);
-        if (_closed) return;
-        if (started == null || started.Deadline <= Now) { Cancel(); return; }
-        _deadline = started.Deadline;
-        Begin();
-    }
+    private bool Authorized => !_host.Paused && !_host.Exiting && (_invitation == null ||
+        (Now < _deadline && _host.Client?.Gate.IsCurrent(_invitation.Request.Id, _invitation.Request.Generation) == true));
 
     private void Begin()
     {
-        _executing = true;
+        if (_closed) return;
+        if (!Authorized) { Cancel(); return; }
         _elapsed.Restart();
-        if (_invitation != null) _host.Main.Refresh();
-        ShowActivated = true;
-        if (_invitation != null)
-        {
-            var width = _spec.Kind == "overlay" ? 580 : 490;
-            if (Screens.ScreenFromWindow(this) is { } screen)
-            {
-                var area = screen.WorkingArea;
-                var right = area.Right - (int)Math.Ceiling((width + 16) * screen.Scaling);
-                var bottom = area.Bottom - (int)Math.Ceiling((DisplayHeight + 48) * screen.Scaling);
-                Position = new PixelPoint(Math.Max(area.X, Math.Min(Position.X, right)),
-                    Math.Max(area.Y, Math.Min(Position.Y, bottom)));
-            }
-            FitWindow(this, width, DisplayHeight);
-        }
-        var section = Stack(14, _ui.Title(ModuleName, 18));
+        // Ignore an incidental click as the window is mapped. Dismiss, Escape and Stop work from the first frame.
+        _body.IsEnabled = _invitation == null;
+        var prefix = _invitation?.Request.Randomized == true ? L("Surprise · ", "Niespodzianka · ") : "";
+        var section = Stack(14, _ui.Title(prefix + ModuleName, 18));
         switch (_spec.Kind)
         {
             case "message":
@@ -287,12 +229,14 @@ internal sealed class InteractionWindow : Window
                 break;
             case "task":
                 section.Children.Add(_ui.Text(Field("text"), 19));
+                if (_invitation is { Grant.AllowFlows: true, Request.RunId: null })
+                    section.Children.Add(_ui.Note(L("Finishing may start an authorized flow.", "Ukończenie może uruchomić dozwolony scenariusz.")));
                 section.Children.Add(_ui.Button(L("Mark as done", "Oznacz jako wykonane"), () => Finish(new { }), "primary", "check"));
                 break;
             case "points":
                 section.Children.Add(_ui.Title("+" + _spec.Config.GetProperty("amount").GetInt32(), 32));
                 section.Children.Add(_ui.Text(Field("label"), 16));
-                section.Children.Add(_ui.Button(_invitation == null ? L("Finish preview", "Zakończ podgląd") : L("Accept points", "Przyjmij punkty"),
+                section.Children.Add(_ui.Button(_invitation == null ? L("Finish preview", "Zakończ podgląd") : L("Done", "Gotowe"),
                     () => Finish(new { }), "primary", "check"));
                 break;
             default:
@@ -349,20 +293,19 @@ internal sealed class InteractionWindow : Window
     private void Tick()
     {
         if (_closed) return;
-        if ((_invitation != null && (Now >= _deadline || _host.Client?.Gate.Fresh != true)) || _host.Paused)
+        if (!Authorized)
         {
             Cancel();
             return;
         }
-        if (!_executing && !_accepting && _accept is { IsEnabled: false } && _elapsed.ElapsedMilliseconds >= 500)
-            _accept.IsEnabled = true;
-        var remaining = _executing ? _spec.Duration - _elapsed.Elapsed.TotalSeconds : _deadline - Now;
+        if (!_body.IsEnabled && _elapsed.ElapsedMilliseconds >= 500) _body.IsEnabled = true;
+        var remaining = _spec.Duration - _elapsed.Elapsed.TotalSeconds;
         if (_invitation != null) remaining = Math.Min(remaining, _deadline - Now);
-        _progress.Value = Math.Clamp(remaining / (_executing ? _spec.Duration : 30.0), 0, 1);
+        _progress.Value = Math.Clamp(remaining / _spec.Duration, 0, 1);
         _time.Text = TimeSpan.FromSeconds(Math.Max(0, Math.Ceiling(remaining))).ToString(remaining > 3599 ? @"h\:mm\:ss" : @"mm\:ss");
         if (_counter != null) _counter.Text = _time.Text;
         if (remaining > 0) return;
-        if (_executing && (_answered || _audioPlayed || _spec.Kind is "message" or "overlay" or "reaction" or "countdown" or "focus"))
+        if (_answered || _audioPlayed || _spec.Kind is "message" or "overlay" or "reaction" or "countdown" or "focus" or "points")
             Finish(_result);
         else Cancel();
     }
@@ -386,7 +329,7 @@ internal sealed class InteractionWindow : Window
     {
         if (_closed) return;
         CloseWindow();
-        if (_invitation != null) _host.Client?.Dismiss(_invitation.Request, !_executing && !_accepting);
+        if (_invitation != null) _host.Client?.Dismiss(_invitation.Request);
         _host.Receipt(this, _spec.Kind, ReceiptStatus.Dismissed);
     }
 

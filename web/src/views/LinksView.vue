@@ -28,6 +28,7 @@ const dialog = ref<'new' | 'copy' | 'guide' | 'revoke' | 'visits' | 'permissions
 const target = ref<OpenLink>()
 const url = ref('')
 const fresh = () => ({
+  delivery: 'automatic', safetyRevision: data.value?.safetyRevision,
   label: '', deviceId: devices.value.find(d => d.online)?.id ?? devices.value[0]?.id ?? '',
   permissions: [] as Kind[], expiresIn: 3600 as number | null, maxUses: 1 as number | null, pin: '',
   maxRequests: 5, maxGuests: 3, maxConcurrent: 1,
@@ -109,7 +110,7 @@ function viewVisits(link: OpenLink) {
         <h1>{{ t('Invite a guest', 'Zaproś gościa') }}</h1>
         <p>{{ t('Share specific interactions with anyone. No account needed.', 'Udostępnij wybrane interakcje dowolnej osobie. Konto nie jest wymagane.') }}</p>
       </div>
-      <button class="primary" :disabled="busy" @click="open"><Plus />{{ devices.length ? t('Create link', 'Utwórz link') : t('Connect desktop', 'Połącz komputer') }}</button>
+      <button class="primary" :disabled="busy || !data" @click="open"><Plus />{{ devices.length ? t('Create link', 'Utwórz link') : t('Connect desktop', 'Połącz komputer') }}</button>
     </div>
     <div class="split toolbar">
       <div class="segments">
@@ -130,7 +131,7 @@ function viewVisits(link: OpenLink) {
     <section v-else-if="data && !links.length" class="panel empty hero-empty">
       <span class="tile-icon"><Link2 /></span>
       <h2>{{ t('No links here yet', 'Brak linków') }}</h2>
-      <p>{{ devices.length ? t('Start with a short, single-use link. Every request still needs your approval on the desktop.', 'Zacznij od krótkiego linku jednorazowego. Każda prośba nadal wymaga potwierdzenia na komputerze.') :
+      <p>{{ devices.length ? t('Start with one use. You can end a visit or revoke a link at any time.', 'Zacznij od jednego użycia. Zawsze możesz zakończyć sesję lub unieważnić link.') :
         t('Connect your desktop and choose what guests can request. You can end access at any time.', 'Połącz komputer i wybierz, o co mogą prosić goście. Dostęp możesz cofnąć w każdej chwili.') }}</p>
     </section>
     <div v-else class="card-grid">
@@ -194,7 +195,7 @@ function viewVisits(link: OpenLink) {
           <label class="field">{{ t('Requests per minute', 'Prośby na minutę') }}<input v-model.number="form.maxRequests" required type="number" min="1" max="20" /></label>
           <label class="field">{{ t('Requests at once', 'Jednoczesne prośby') }}<input v-model.number="form.maxConcurrent" required type="number" min="1" max="3" /></label>
         </div>
-        <small>{{ t('Anyone with the URL and PIN can ask. You decide on each request. Guest sessions last up to 30 minutes.', 'Każdy z linkiem i PIN-em może wysłać prośbę. Za każdym razem decydujesz. Sesje gości trwają do 30 minut.') }}</small>
+        <small>{{ t('Creating this link lets anyone with it and any PIN you set start these interactions automatically on this computer. Each visit lasts up to 30 minutes.', 'Tworząc link, zezwalasz każdemu, kto ma link i ewentualny PIN, na automatyczne uruchamianie wybranych interakcji na tym komputerze. Sesja trwa do 30 minut.') }}</small>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <div class="modal-actions">
           <button type="button" class="ghost" :disabled="busy" @click="close">{{ t('Cancel', 'Anuluj') }}</button>
