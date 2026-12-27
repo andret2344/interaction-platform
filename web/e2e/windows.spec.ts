@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { desktopCode } from './desktopOffer'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { resolve } from 'node:path'
@@ -54,7 +55,7 @@ function installReceiver(relay: string) {
 }
 
 test('installed Windows receiver runs authorized browser interactions automatically in the tray, revokes, reconnects and stops', async ({ page, browser }) => {
-  test.setTimeout(180_000)
+  test.setTimeout(240_000)
   if (process.platform !== 'win32' || process.env.IP_WINDOWS_TRAY !== '1' || process.env.GITHUB_ACTIONS !== 'true' ||
       process.env.RUNNER_ENVIRONMENT !== 'github-hosted' || origin !== 'http://127.0.0.1:5173')
     throw new Error('Requires the disposable Windows package workflow')
@@ -98,6 +99,15 @@ test('installed Windows receiver runs authorized browser interactions automatica
       }
     }
     const original = await visit(first)
+    await receiver.step('guest-opened', await desktopCode(original.guest))
+    const visitStatus = () => api(original.guest, '/guest/session', undefined, 'GET', original.token)
+    expect((await visitStatus()).requests).toHaveLength(0)
+    await receiver.step('guest-sent', 'send')
+    await expect(original.guest.getByText('In progress', { exact: true })).toBeVisible()
+    const shared = (await visitStatus()).requests[0]
+    await api(original.guest, '/requests/' + shared.id + '/cancel', {}, 'POST', original.token)
+    await receiver.step('guest-cancelled', 'cancelled')
+    await expect(original.guest.getByText('Cancelled', { exact: true })).toBeVisible()
     await original.deliver('displayed')
     await revoke(page)
     await receiver.step('revoked')
@@ -147,7 +157,7 @@ test('installed Windows receiver runs authorized browser interactions automatica
     expect((await api(page, '/me')).linksSuspended).toBe(true)
     const history = (await api(page, '/activity')).interactions
     expect(history.map((entry: { kind: string, status: string }) => entry.kind + '/' + entry.status).sort())
-      .toEqual([...Array(4).fill('message/cancelled'), 'reaction/cancelled'])
+      .toEqual([...Array(5).fill('message/cancelled'), 'reaction/cancelled'])
     await receiver.step('restored', 'restore')
     await receiver.step('remembered', 'remember')
     await receiver.step('exited')
@@ -182,6 +192,33 @@ test('installed Windows receiver runs authorized browser interactions automatica
     await blocked.context().close()
     await api(page, '/devices/' + device.id, {}, 'DELETE')
     await receiver.step('forgotten', 'removed')
+    const recipient = await browser.newPage({ baseURL: origin })
+    const credentials = { handle: 'desktop_' + id().slice(0, 10), password: id() }
+    let registered = false
+    try {
+      const friend = await api(page, '/invitations', { kind: 'friend', label: 'Meet', maxUses: 1 })
+      await recipient.goto(friend.url)
+      await receiver.step('friend-preview', await desktopCode(recipient), user.handle, credentials.handle, credentials.password)
+      await api(recipient, '/auth/login', credentials)
+      registered = true
+      expect((await api(recipient, '/me')).devices[0].permissions).toEqual([])
+      expect((await api(recipient, '/connections')).connections).toHaveLength(0)
+      await receiver.step('friends', 'accept')
+      expect((await api(recipient, '/connections')).connections[0].grants).toEqual([])
+      const group = await api(page, '/shared-groups', { label: 'Study' })
+      const invite = await api(page, '/invitations', { kind: 'group', groupId: group.id, label: 'Join' })
+      await recipient.goto(invite.url)
+      await receiver.step('group-preview', await desktopCode(recipient))
+      expect((await api(recipient, '/shared-groups')).groups).toHaveLength(0)
+      await receiver.step('group-joined', 'join')
+      const joined = (await api(recipient, '/shared-groups')).groups[0]
+      expect(joined.id).toBe(group.id)
+      expect(joined.grants).toEqual([])
+      expect((await api(recipient, '/me')).devices[0].permissions).toEqual([])
+    } finally {
+      if (registered) await api(recipient, '/me', { password: credentials.password }, 'DELETE')
+      await recipient.context().close()
+    }
     expect(await receiver.close()).toBe(0)
     expect((await api(page, '/me')).devices).toHaveLength(0)
   } finally {

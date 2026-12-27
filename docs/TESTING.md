@@ -293,6 +293,7 @@ Use separate, fully patched x64 machines under a standard account. Include an el
 | Minimize to tray, then restore by double-click and by Open. Verify that X normally hides and optional close-to-exit terminates. | ☐ | ☐ |
 | Complete steps 1–11 above with the real browser and service. Check automatic execution while hidden, dismissal and real message content. | ☐ | ☐ |
 | Launch a second copy while hidden and visible. Verify one receiver, one icon and restoration of the existing window. | ☐ | ☐ |
+| In Edge, Chrome and Firefox open a Friend Link, Group Link and Open Link. Stay in the browser, decline the external protocol prompt, try again with no installed handler and then use the installed app cold, minimized and already open. Verify one window, preserved guest PIN gate, expiry, no implicit acceptance or permission changes, cancellation on either surface and no surviving owned protocol registration after uninstall. | ☐ | ☐ |
 | Exercise tray pause, resume, link suspension and emergency during several requests and a flow delay. Verify cancellation and no replay after enabling access. | ☐ | ☐ |
 | Interrupt the network while hidden, including an active request. Verify reconnect indication, loss of prior work and automatic recovery. Test local Stop offline and its later service confirmation. | ☐ | ☐ |
 | Disconnect during authorization checks and try delayed completion. Suspend and resume Windows past a deadline. Verify no expired action starts or returns. | ☐ | ☐ |

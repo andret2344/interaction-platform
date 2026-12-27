@@ -1,22 +1,52 @@
 using System.IO.Pipes;
 using Avalonia;
 using Avalonia.Threading;
+using Interaction.Core;
 using Interaction.Desktop.Platform;
 
 namespace Interaction.Desktop;
 
 internal static class Program
 {
-    private static readonly string Pipe = Brand.Key + ".Open.v1." +
+    private static readonly string Pipe = Brand.Key + ".Open.v2." +
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Environment.UserName)))[..12];
-    internal static Action? RestoreWindow { get; set; }
     internal static bool Startup { get; private set; }
+    private static readonly object Sync = new();
+    private static DesktopLaunch? _pending;
+    private static Action<DesktopLaunch>? _receive;
+
+    internal static void SetLauncher(Action<DesktopLaunch>? receive)
+    {
+        DesktopLaunch? pending;
+        lock (Sync)
+        {
+            _receive = receive;
+            pending = _pending;
+            _pending = null;
+        }
+        if (pending != null) receive?.Invoke(pending);
+    }
+
+    private static void Deliver(DesktopLaunch request)
+    {
+        lock (Sync)
+        {
+            // A second process can connect before Avalonia has created the first dashboard.
+            if (_receive == null)
+            {
+                if (_pending == null || request.Invitation) _pending = request;
+                return;
+            }
+        }
+        Dispatcher.UIThread.Post(() => _receive?.Invoke(request));
+    }
 
     [STAThread]
     public static int Main(string[] args)
     {
-        Startup = args is ["--startup"];
-        if (args.Length != 0 && !Startup) return 2;
+        var launch = DesktopLaunch.Parse(args);
+        if (launch == null) return 2;
+        Startup = launch.Startup;
 #if WINDOWS
         // Set PMv2 before Avalonia or the WinForms tray creates an HWND.
         System.Windows.Forms.Application.SetHighDpiMode(System.Windows.Forms.HighDpiMode.PerMonitorV2);
@@ -31,7 +61,7 @@ internal static class Program
             {
                 using var client = new NamedPipeClientStream(".", Pipe, PipeDirection.Out, PipeOptions.CurrentUserOnly);
                 client.Connect(1500);
-                client.WriteByte(1);
+                launch.Forward(client);
             }
             catch (Exception e) when (e is IOException or TimeoutException or UnauthorizedAccessException)
             {
@@ -41,6 +71,7 @@ internal static class Program
             return 0;
         }
         using var stop = new CancellationTokenSource();
+        if (launch.Invitation) _pending = launch;
         _ = Task.Run(() => ListenAsync(stop.Token));
         try
         {
@@ -68,9 +99,7 @@ internal static class Program
                 await server.WaitForConnectionAsync(ct);
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 timeout.CancelAfter(TimeSpan.FromSeconds(2));
-                var data = new byte[1];
-                if (await server.ReadAsync(data, timeout.Token) == 1 && data[0] == 1)
-                    Dispatcher.UIThread.Post(() => RestoreWindow?.Invoke());
+                if (await DesktopLaunch.ReadAsync(server, timeout.Token) is { } launch) Deliver(launch);
             }
             catch (OperationCanceledException) { }
             catch (IOException) { await Task.Delay(250, ct); }

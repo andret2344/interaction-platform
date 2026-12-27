@@ -6,6 +6,16 @@ namespace Interaction.Desktop.Views;
 
 internal sealed partial class ShellWindow
 {
+    private string ActivityStatus(string status) => status switch
+    {
+        "executing" => L("In progress", "W toku"),
+        "completed" => L("Completed", "Ukończono"),
+        "cancelled" => L("Cancelled", "Anulowano"),
+        "expired" => L("Expired", "Wygasło"),
+        "rejected" => L("Blocked", "Zablokowano"),
+        _ => L("Starting", "Uruchamianie"),
+    };
+
     private async Task<Control> Activity(Enrollment device, DeviceApi api, CancellationToken ct)
     {
         var feed = await api.ActivityAsync(device, ct);
@@ -18,15 +28,7 @@ internal sealed partial class ShellWindow
         {
             var who = (item.GuestId == null ? "@" : L("Guest · ", "Gość · ")) + item.Peer;
             var incoming = item.Direction == "incoming";
-            var state = item.Status switch
-            {
-                "executing" => L("In progress", "W toku"),
-                "completed" => L("Completed", "Ukończono"),
-                "cancelled" => L("Cancelled", "Anulowano"),
-                "expired" => L("Expired", "Wygasło"),
-                "rejected" => L("Blocked", "Zablokowano"),
-                _ => L("Starting", "Uruchamianie"),
-            };
+            var state = ActivityStatus(item.Status);
             var details = Stack(4, _ui.Title(KindLabel(item.Kind) + " · " + state, 15),
                 _ui.Note((incoming ? L("From ", "Od ") : L("To ", "Do ")) + who + " · " + When(item.CreatedAt)));
             var actions = Actions();

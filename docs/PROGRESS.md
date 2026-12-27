@@ -959,3 +959,11 @@ Previous checkpoint `83d143a`.
 
 * Hosted Windows build 52189785414 passed, including startup, opt-out, in-place reinstall, DPAPI, automatic delivery, shortcut collision and cleanup. The browser, service, Compose and Windows desktop jobs passed. The Ubuntu scaling check timed out clicking Exit just after restoring from startup.
 * Replace the startup delay with an actual D-Bus tray registration check. Wait for disappearance on Exit, activate the restored window and check that Exit has been painted before clicking. Retained all assertions including the process exit code. The revised test passed at all five scales locally.
+
+## 113 · Native invitation routing and installed protocol
+
+Previous checkpoint `9252ff9`.
+
+* Added a strict two-argument protocol handler and private, bounded single-instance forwarding. The client handles a launch during initialization, restores the existing window and exchanges only a one-use code at its configured origin. Account invitations can wait through native signup or login, then require explicit confirmation. A guest panel uses the original visit without member credentials, including sending, cancellation, expiry and leaving. Added per-user protocol registration and ownership-aware removal with no automatic browser redirect.
+* Passed all 73 .NET tests including two live scenarios, both build targets, web typecheck and build, 56 Vitest tests, both PowerShell parsers and the full Linux tray run. The latter exercised a real browser preparation, protocol argument forwarding to the hidden app, anonymous guest access, return to browser, live delivery, revocation and offline Stop. Documented the OS trust boundary and manual prompts.
+* The Windows live driver now exercises the registered protocol with the app closed, hidden and running. It covers registration from a Friend Link, empty initial scope, explicit friend and group acceptance and a desktop guest action cancelled in the browser. Windows CI needs to confirm this new test.

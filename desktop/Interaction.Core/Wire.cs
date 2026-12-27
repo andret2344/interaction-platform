@@ -9,7 +9,7 @@ public static partial class Wire
     [GeneratedRegex(@"\A[a-f0-9]{32}\z", RegexOptions.CultureInvariant)]
     internal static partial Regex Identifier();
 
-    [GeneratedRegex(@"\A[adtfjlgh]_[A-Za-z0-9_-]{43}\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A[adtfjlghvx]_[A-Za-z0-9_-]{43}\z", RegexOptions.CultureInvariant)]
     private static partial Regex Credential();
 
     internal static bool ValidToken(string? value, char kind) =>

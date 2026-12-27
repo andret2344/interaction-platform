@@ -1,5 +1,11 @@
 # Threat model
 
+## Optional desktop handoff
+
+The OS protocol handler and browser are separate trust boundaries. Assume another local program could see launch arguments or register the same scheme. Use the web page first, prepare a code only on request and launch only from a real link gesture. No handler gets a reusable invitation fragment, PIN, password, member cookie or receiver token. Treat the single-use launch code as sensitive. The server stores its digest with an opaque reference for at most 90 seconds. Avoid logging command lines in diagnostics. A malicious handler that wins the race could act within the transferred invitation or guest scope. Prefer browser-only use on an untrusted machine.
+
+The current-user pipe accepts a fixed-size message and times out on stalled writes. Validate the literal scheme and the launch code before any network operation. Never follow an origin supplied through a URI. The native account must explicitly confirm a social invitation. Guest aliases refer to the current session with its original expiry, PIN decision and quotas, without access to the signed-in desktop. Re-check live authorization on each interaction. Ending the visit invalidates both surfaces. A second activation of a consumed code requires the browser again. Uninstall must leave unrelated handlers alone.
+
 Initial design review before implementation. This is a risk register and a set of required controls. See PROGRESS.md for verification status.
 
 ## Assets and trust boundaries

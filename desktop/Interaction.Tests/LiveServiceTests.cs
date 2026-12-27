@@ -102,8 +102,25 @@ public sealed class LiveServiceTests
             Assert.Equal(groupId, Assert.Single((await api.GroupsAsync(device, ct)).Groups).Id);
             var url = await api.IssueInvitationAsync(device, groupId, "Join", null, 2, ct);
             Assert.True(new Uri(url).AbsolutePath == "/invite");
+            async Task<Handoff> HandoffFrom(string route, object fields)
+            {
+                using var prepare = await guest.PostAsJsonAsync(route, fields, ct);
+                prepare.EnsureSuccessStatusCode();
+                var code = (await prepare.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString();
+                var launch = DesktopLaunch.Parse(["--invite", "interaction-platform://invite/" + code]);
+                Assert.NotNull(launch);
+                var result = await api.RedeemAsync(launch, ct);
+                var replay = await Assert.ThrowsAsync<ServiceException>(() => api.RedeemAsync(launch, ct));
+                Assert.Equal(410, replay.Status);
+                return result;
+            }
+            var social = Assert.IsType<SocialInvitation>(await HandoffFrom("invitations/handoff",
+                new { token = new Uri(url).Fragment[1..] }));
+            Assert.Equal("Team", social.Group);
             var invitation = Assert.Single((await api.InvitationsAsync(device, ct)).Invitations);
             await api.RemoveAsync(device, AccountItem.Invitation, invitation.Id, ct);
+            var withdrawn = await Assert.ThrowsAsync<ServiceException>(() => api.AcceptInvitationAsync(device, social, ct));
+            Assert.Equal(410, withdrawn.Status);
             await api.RemoveAsync(device, AccountItem.Group, groupId, ct);
             var links = await api.LinksAsync(device, ct);
             var guestUrl = await api.IssueOpenLinkAsync(device, "Office", preset.Permissions, links.SafetyRevision, null, null, ct: ct);
@@ -128,6 +145,9 @@ public sealed class LiveServiceTests
             join.EnsureSuccessStatusCode();
             guest.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
                 (await join.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("token").GetString());
+            var alias = Assert.IsType<GuestAccess>(await HandoffFrom("guest/handoff", new { }));
+            var visit = await api.GuestAsync(alias, ct);
+            Assert.Equal(["message"], visit.Permissions);
             var gate = new ConsentGate(Catalog.Load(), device.Id, device.Expires, device.Permissions);
             var arrival = new TaskCompletionSource<Invitation>(TaskCreationOptions.RunContinuationsAsynchronously);
             var empty = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -170,10 +190,16 @@ public sealed class LiveServiceTests
             await listen;
             var panel = await guest.GetFromJsonAsync<JsonElement>("guest/session", ct);
             Assert.Equal("completed", panel.GetProperty("requests")[0].GetProperty("status").GetString());
+            var secondPanel = await api.GuestAsync(alias, ct);
+            Assert.Equal(visit.SessionId, secondPanel.SessionId);
+            Assert.Equal("completed", Assert.Single(secondPanel.Requests).Status);
+            Assert.False(secondPanel.CanSend);
             Assert.Equal("Receiver", gate.ServerLabel);
             Assert.Equal(new[] { "message", "quiz" }, gate.ServerPermissions);
             var stop = await api.SafetyAsync(device, "emergency_stop", ct);
             Assert.True(stop.Paused && stop.LinksSuspended);
+            var noVisit = await Assert.ThrowsAsync<ServiceException>(() => api.GuestAsync(alias, ct));
+            Assert.Equal(410, noVisit.Status);
             var failed = await Assert.ThrowsAsync<ServiceException>(() => api.SafetyAsync(device, "resume", ct, stop.SafetyRevision - 1));
             Assert.Equal("safety_changed", failed.Code);
             var resume = await api.SafetyAsync(device, "resume", ct, stop.SafetyRevision);

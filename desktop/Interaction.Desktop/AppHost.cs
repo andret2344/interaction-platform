@@ -83,7 +83,6 @@ internal sealed class AppHost
         StopShortcut = new WindowsStopShortcut(() => { if (!Exiting) EmergencyStop(); });
 #endif
         Main = new ShellWindow(this);
-        Program.RestoreWindow = () => Show();
     }
 
     public void Start()
@@ -108,6 +107,12 @@ internal sealed class AppHost
         Update();
         bool hide = Program.Startup || (Prefs.StartMinimized && Prefs.Onboarded);
         if (!TrayAvailable || !hide || Notice != null || PendingSafety || SettingsUnsaved) Show();
+        Program.SetLauncher(launch =>
+        {
+            if (Exiting) return;
+            Show();
+            if (launch.Invitation) Run(() => Main.OpenInvitation(launch));
+        });
         _visibilityCheck.Tick += (_, _) =>
         {
             if (Exiting) return;
@@ -210,6 +215,14 @@ internal sealed class AppHost
         ServiceException { Code: "safety_changed" or "safety_pending" } => L("Wait for the latest safety status, then review your choice.",
             "Poczekaj na aktualny stan zabezpieczeń i sprawdź swój wybór."),
         ServiceException { Code: "invalid_credentials" } => L("Check your handle and password.", "Sprawdź nazwę i hasło."),
+        ServiceException { Code: "handoff_expired" } => L("This one-time code has expired or was used. Open the invitation again in your browser.",
+            "Ten jednorazowy kod wygasł lub został użyty. Otwórz ponownie zaproszenie w przeglądarce."),
+        ServiceException { Code: "link_invalid" or "invalid_link" } => L("This link is invalid.", "Ten link jest nieprawidłowy."),
+        ServiceException { Code: "link_expired" } => L("This link or visit has expired.", "Ten link lub sesja gościa wygasły."),
+        ServiceException { Code: "link_used" } => L("This link has reached its limit.", "Limit użyć tego linku został wyczerpany."),
+        ServiceException { Code: "link_revoked" } => L("This link or visit has been revoked.", "Ten link lub sesja gościa zostały unieważnione."),
+        ServiceException { Code: "link_suspended" } => L("This link is paused.", "Ten link jest wstrzymany."),
+        ServiceException { Code: "own_invitation" } => L("This is your own invitation.", "To Twoje własne zaproszenie."),
         ServiceException { Code: "invalid_code" } => L("Check the code or request a new one.", "Sprawdź kod lub poproś o nowy."),
         ServiceException { Status: 429 } => L("Too many attempts. Try again later.", "Zbyt wiele prób. Spróbuj później."),
         ServiceException { Code: "empty_members" } => L("Choose at least one group member.", "Wybierz co najmniej jednego członka grupy."),
@@ -248,6 +261,7 @@ internal sealed class AppHost
             Attach(api, device);
             api = null;
             Main.Navigate(register && !string.IsNullOrEmpty(email) ? "settings" : "home");
+            Main.ContinueInvitation();
             if (remember && Prefs.EncryptedDevice == null)
                 Alert(L("Connected for this session only. Windows credential storage is unavailable.",
                     "Połączono tylko na tę sesję. Magazyn poświadczeń Windows jest niedostępny."));
@@ -422,6 +436,7 @@ internal sealed class AppHost
             Update();
             Save();
         }
+        Main.StopGuest();
         Alert(L("Stopped on this computer.", "Zatrzymano na tym komputerze."));
         if (!Main.IsVisible && Prefs.Notifications) _tray.Notify(Brand.Name,
             L("Stopped here. Check Safety Center for account status.", "Zatrzymano lokalnie. Sprawdź stan konta w sekcji Bezpieczeństwo."));
@@ -505,7 +520,7 @@ internal sealed class AppHost
         Main.RememberBounds();
         _visibilityCheck.Stop();
         Application.Current!.ActualThemeVariantChanged -= SystemAppearanceChanged;
-        Program.RestoreWindow = null;
+        Program.SetLauncher(null);
         _preview?.End();
         foreach (var window in _remote.Values.ToArray()) window.End();
         _remote.Clear();

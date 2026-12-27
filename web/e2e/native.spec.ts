@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
 import { deviceNetwork } from './receiver'
+import { desktopCode } from './desktopOffer'
 import { api, assertRevoked, button, createLink, guestToken, id, openGuest, register, revoke } from './support'
 
 // This X11 driver is only for scripts/verify-tray. It never uses the operator's display or desktop profile.
@@ -141,6 +142,18 @@ test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore a
     await expect(button(visitor, 'Send request')).toBeEnabled()
     await expect(button(visitor, 'Reaction')).toHaveCount(0)
     const token = await guestToken(visitor)
+    const launch = 'interaction-platform://invite/' + await desktopCode(visitor)
+    const forwarded = spawnSync(process.env.IP_NATIVE!, ['--invite', launch], { stdio: 'ignore', timeout: 7000 })
+    expect(forwarded.status).toBe(0)
+    await expect.poll(() => containsText('^Interaction Platform$', 'guest panel', '820x62+216+80'),
+      { message: 'Tray launch opened a guest view in the original window' }).toBe(true)
+    expect(x('search', '--onlyvisible', '--name', '^Interaction Platform$')).toBe(dashboard)
+    await expect.poll(() => containsText('^Interaction Platform$', 'desktop online', '520x80+236+132'),
+      { message: 'Browser visit continued with the same target' }).toBe(true)
+    expect((await api(visitor, '/guest/session', undefined, 'GET', token)).requests).toHaveLength(0)
+    focus(dashboard)
+    x('key', '--clearmodifiers', 'Escape', 'alt+F4')
+    await expect.poll(main, { message: 'Guest view returned to the dashboard tray' }).toBe(false)
     await visitor.getByLabel('Your message').fill('Coffee together?')
     await visitor.getByLabel('Duration in seconds').fill('90')
     await button(visitor, 'Send request').click()

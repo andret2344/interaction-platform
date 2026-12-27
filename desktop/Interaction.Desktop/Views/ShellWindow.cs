@@ -219,6 +219,13 @@ internal sealed partial class ShellWindow : Window
     public void ShowNotice()
     {
         var notices = Stack(8);
+        if (_waiting is { } preview && !_host.Attached)
+        {
+            notices.Children.Add(_ui.Card(Columns("*,Auto", 10, _ui.Text(
+                L($"Invitation from @{preview.Handle}. Sign in or register to review it.",
+                  $"Zaproszenie od @{preview.Handle}. Zaloguj się lub załóż konto, aby je zobaczyć.")),
+                _ui.Button(L("Dismiss", "Zamknij"), () => { _waiting = null; ShowNotice(); }, "flat")), 12, _ui.Tint));
+        }
         if (_host.SettingsUnsaved)
             notices.Children.Add(_ui.Card(_ui.Text(L("Settings could not be saved. Check your account and desktop permissions before restarting.",
                 "Nie zapisano ustawień. Przed ponownym uruchomieniem sprawdź konto i uprawnienia komputera."), 13), 12, _ui.DangerSoft));

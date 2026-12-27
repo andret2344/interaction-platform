@@ -16,6 +16,18 @@ function Confirm-Step([string] $Name) {
     [Console]::Out.WriteLine("verified $Name")
     [Console]::Out.Flush()
 }
+function Open-InteractionProtocol {
+    Assert-InteractionProtocol
+    $code = Read-BrowserInput '^h_[a-zA-Z0-9_-]{43}$'
+    $launch = [Diagnostics.ProcessStartInfo]::new('interaction-platform://invite/' + $code)
+    $launch.UseShellExecute = $true
+    [Diagnostics.Process]::Start($launch)
+}
+function Restore-InteractionInvitation {
+    $secondary = Open-InteractionProtocol
+    if (!$secondary -or !$secondary.WaitForExit(8000) -or $secondary.ExitCode -ne 0) { throw 'Failed to forward invitation.' }
+    Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -eq $main } 'Expected the original dashboard.'
+}
 function Set-ReceiverField([string] $Name, [string] $Value, [bool] $Secret = $false) {
     $type = [System.Windows.Automation.ControlType]::Edit
     Wait-InteractionState { Find-InteractionControl $Name $type $main } "Missing $Name field."
@@ -108,6 +120,22 @@ Confirm-Step 'links-off'
 $null = Read-BrowserInput '^enable$'
 Invoke-InteractionTray 'Enable Open Links' 'Connected'
 Confirm-Step 'links-on'
+Restore-InteractionInvitation
+Wait-InteractionState {
+    (Find-InteractionControl 'End visit' ([System.Windows.Automation.ControlType]::Button) $main) -and
+        (Find-InteractionControl 'Send' ([System.Windows.Automation.ControlType]::Button) $main).Current.IsEnabled
+} 'Expected an anonymous guest panel on tray restore.'
+Confirm-Step 'guest-opened'
+$null = Read-BrowserInput '^send$'
+Invoke-InteractionButton 'Send' $main
+Wait-InteractionState { (Find-Delivery) -ne [IntPtr]::Zero } 'Missing interaction sent by the guest panel.'
+Confirm-Step 'guest-sent'
+$null = Read-BrowserInput '^cancelled$'
+Wait-InteractionState { (Find-Delivery) -eq [IntPtr]::Zero } 'Browser could not cancel the shared guest interaction.'
+Invoke-InteractionButton 'Dashboard' $main
+if (!$app.CloseMainWindow()) { throw 'Could not hide the guest dashboard.' }
+Wait-InteractionState { ![Test.InteractionShell]::IsWindowVisible($main) } 'Receiver did not hide after the guest visit.'
+Confirm-Step 'guest-cancelled'
 Assert-Delivery 'displayed'
 Confirm-Withdrawal 'revoked'
 Assert-Delivery 'before-cut'
@@ -199,3 +227,38 @@ Wait-InteractionState {
 } 'Expected a fresh sign-in after removal.'
 Exit-InteractionApp
 Confirm-Step 'forgotten'
+
+# Follow a real shell protocol launch while the receiver is closed. Sign up inside the app.
+$app = Open-InteractionProtocol
+Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -ne 0 -and $app.Path -eq $exe } 'Cold protocol launch failed.'
+$main = $app.MainWindowHandle
+$handle = Read-BrowserInput '^browser_[a-f0-9]{10}$'
+Wait-InteractionState {
+    Find-InteractionControl "Invitation from @$handle. Sign in or register to review it." ([System.Windows.Automation.ControlType]::Text) $main
+} 'No invitation at sign-in.'
+Invoke-InteractionButton 'Create an account' $main
+Wait-InteractionState { Find-InteractionControl 'Create account' ([System.Windows.Automation.ControlType]::Button) $main } 'No native registration.'
+foreach ($name in 'Message', 'Reaction', 'Overlay') {
+    if (Find-InteractionControl $name ([System.Windows.Automation.ControlType]::CheckBox) $main) {
+        throw 'Unexpected permission prompt during registration.'
+    }
+}
+Set-ReceiverField 'Handle' (Read-BrowserInput '^desktop_[a-f0-9]{10}$')
+Set-ReceiverField 'Password' (Read-BrowserInput '^[a-f0-9]{32}$') $true
+Invoke-InteractionButton 'Create account' $main
+Wait-InteractionState { Find-InteractionControl 'Accept invitation' ([System.Windows.Automation.ControlType]::Button) $main } 'Invitation lost on signup.'
+if ((Get-InteractionPreference).permissions.Count -ne 0) { throw 'Signup preselected permissions.' }
+Confirm-Step 'friend-preview'
+$null = Read-BrowserInput '^accept$'
+Invoke-InteractionButton 'Accept invitation' $main
+Wait-InteractionState { Find-InteractionControl "You$([char]0x2019)re now friends." ([System.Windows.Automation.ControlType]::Text) $main } 'Friend invitation failed.'
+Confirm-Step 'friends'
+Restore-InteractionInvitation
+Wait-InteractionState { Find-InteractionControl 'Join group' ([System.Windows.Automation.ControlType]::Button) $main } 'Expected a group preview in the running app.'
+Confirm-Step 'group-preview'
+$null = Read-BrowserInput '^join$'
+Invoke-InteractionButton 'Join group' $main
+Wait-InteractionState { Find-InteractionControl 'You joined the group.' ([System.Windows.Automation.ControlType]::Text) $main } 'Group invitation failed.'
+if ((Get-InteractionPreference).permissions.Count -ne 0) { throw 'An invitation conferred permissions.' }
+Exit-InteractionApp
+Confirm-Step 'group-joined'

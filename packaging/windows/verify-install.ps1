@@ -27,6 +27,7 @@ if ($expected -notmatch '^[0-9a-f]{64}$' -or $actual -ne $expected) {
 }
 $folder = Join-Path $env:RUNNER_TEMP ('interaction-smoke-' + [guid]::NewGuid().ToString('N'))
 $profileFolder = Join-Path $env:LOCALAPPDATA 'InteractionPlatform'
+$protocolKey = 'HKCU:\Software\Classes\interaction-platform'
 function Get-InteractionStartup {
     # After opt-out the key may exist with no matching value. Windows PowerShell can throw for that case.
     $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\Run')
@@ -34,7 +35,7 @@ function Get-InteractionStartup {
         try { $key.GetValue('InteractionPlatform', $null) } finally { $key.Dispose() }
     }
 }
-if ((Test-Path $profileFolder) -or (Get-InteractionStartup) -or
+if ((Test-Path $profileFolder) -or (Test-Path $protocolKey) -or (Get-InteractionStartup) -or
     (Get-Process 'Interaction.Desktop' -ErrorAction SilentlyContinue)) {
     throw 'Expected an empty desktop profile.'
 }
@@ -193,11 +194,20 @@ public static System.IntPtr FindIconOwner(System.IntPtr dashboard, int appPid) {
 $exe = Join-Path $folder 'Interaction.Desktop.exe'
 $menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Interaction Platform\Interaction Platform.lnk'
 $startupCommand = '"' + $exe + '" --startup'
+function Assert-InteractionProtocol {
+    $handler = (Get-Item "$protocolKey\shell\open\command").GetValue('')
+    $icon = (Get-Item "$protocolKey\DefaultIcon").GetValue('')
+    if ($handler -ne ('"' + $exe + '" --invite "%1"') -or $icon -ne ('"' + $exe + '",0') -or
+        $null -eq (Get-Item $protocolKey).GetValue('URL Protocol')) {
+        throw 'Missing or unsafe per-user protocol registration.'
+    }
+}
 function Install-InteractionApp([switch] $OptOut) {
     $options = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/LANG=english', ('/DIR="' + $folder + '"'))
     if ($OptOut) { $options += '/MERGETASKS="!startup"' }
     $install = Start-Process -FilePath $setup -Wait -PassThru -ArgumentList $options
     if ($install.ExitCode -ne 0 -or !(Test-Path $exe) -or !(Test-Path $menu)) { throw 'Setup or shortcut creation failed.' }
+    Assert-InteractionProtocol
     $version = ([xml](Get-Content (Join-Path $PSScriptRoot '..\..\desktop\Interaction.Desktop\Interaction.Desktop.csproj') -Raw)).Project.PropertyGroup.Version
     foreach ($artifact in $exe, $setup) {
         $info = (Get-Item $artifact).VersionInfo
@@ -710,8 +720,9 @@ try {
         $remove = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait
         if ($remove.ExitCode -ne 0) { throw 'Uninstall failed.' }
     }
-    if ((Test-Path $exe) -or (Test-Path $menu) -or (Test-Path (Join-Path $profileFolder 'preferences.json')) -or (Get-InteractionStartup)) {
-        throw 'Installation, startup or preferences remained after uninstall.'
+    if ((Test-Path $exe) -or (Test-Path $menu) -or (Test-Path $protocolKey) -or
+        (Test-Path (Join-Path $profileFolder 'preferences.json')) -or (Get-InteractionStartup)) {
+        throw 'Installation, protocol, startup or preferences remained after uninstall.'
     }
 }
 Write-Output 'Setup, launch, close policy, single-instance enforcement, explicit Exit and uninstall passed.'
