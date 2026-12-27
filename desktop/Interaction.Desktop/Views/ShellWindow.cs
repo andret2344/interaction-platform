@@ -34,23 +34,30 @@ internal sealed partial class ShellWindow : Window
         _prefs = host.Prefs;
         Title = Brand.Name;
         Icon = StatusTray.Icon("app");
-        MinWidth = 510;
-        MinHeight = 280;
+        var saved = _prefs.MainWindow;
         FitWindow(this, 1080, 732);
-        ScalingChanged += (_, _) =>
+        WindowStartupLocation = saved == null ? WindowStartupLocation.CenterScreen : WindowStartupLocation.Manual;
+        if (saved != null) Place(this, saved);
+        void Refit() => Dispatcher.UIThread.Post(() => RestoreBounds(this), DispatcherPriority.Loaded);
+        bool ready = false;
+        Opened += (_, _) => Dispatcher.UIThread.Post(() =>
         {
-            if (IsVisible && WindowState == WindowState.Normal) FitWindow(this, Width, Height);
-        };
-        bool opened = false;
-        Opened += (_, _) =>
-        {
-            if (opened) RestoreBounds(this);
-            opened = true;
-        };
-        void OnDisplaysChanged(object? sender, EventArgs args) => RestoreBounds(this);
+            if (!IsVisible) return;
+            if (!ready && saved != null)
+            {
+                Place(this, saved);
+                if (saved.Maximized) WindowState = WindowState.Maximized;
+            }
+            ready = true;
+            RestoreBounds(this);
+            RememberBounds();
+        }, DispatcherPriority.Loaded);
+        ScalingChanged += (_, _) => Refit();
+        PositionChanged += (_, _) => { if (ready) RememberBounds(); };
+        SizeChanged += (_, _) => { if (ready) RememberBounds(); };
+        void OnDisplaysChanged(object? sender, EventArgs args) => Refit();
         Screens.Changed += OnDisplaysChanged;
         Closed += (_, _) => Screens.Changed -= OnDisplaysChanged;
-        WindowStartupLocation = WindowStartupLocation.CenterScreen;
         KeyDown += (_, args) =>
         {
             if (_inPanel && args.Key == Key.Escape && args.KeyModifiers == KeyModifiers.None)
@@ -68,8 +75,11 @@ internal sealed partial class ShellWindow : Window
         };
         PropertyChanged += (_, e) =>
         {
-            if (e.Property == WindowStateProperty && WindowState == WindowState.Minimized && !_host.Exiting && _host.TrayAvailable)
+            if (e.Property != WindowStateProperty || _host.Exiting) return;
+            if (WindowState == WindowState.Minimized && _host.TrayAvailable)
                 Dispatcher.UIThread.Post(HideInTray);
+            else if (ready && WindowState != WindowState.Minimized)
+                Dispatcher.UIThread.Post(RememberBounds, DispatcherPriority.Loaded);
         };
         Closing += (_, args) =>
         {
@@ -80,9 +90,18 @@ internal sealed partial class ShellWindow : Window
         };
     }
 
+    internal void RememberBounds()
+    {
+        if (!IsVisible || WindowState == WindowState.Minimized) return;
+        if (WindowState == WindowState.Maximized && _prefs.MainWindow is { } normal)
+            _prefs.MainWindow = normal with { Maximized = true };
+        else if (Placement(this) is { } placement) _prefs.MainWindow = placement;
+    }
+
     private void HideInTray()
     {
         if (!_host.TrayAvailable || _host.Exiting) return;
+        RememberBounds();
         _host.Save();
         Hide();
     }

@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { BadgeCheck, Monitor, Moon, Palette, Plus, Sun, Trash2, UserRound } from '@lucide/vue'
 import { api, ApiError, useTask, useClock } from '../api'
-import { accent, availability, dark, date, language, t } from '../localization'
+import { accent, availability, date, language, t, theme } from '../localization'
 import { validScope, type Device, type Kind, type Profile, type Session } from '../models'
 import { member, refresh, reset, notify } from '../state'
 import Modal from '../components/Modal.vue'
@@ -114,8 +114,9 @@ function confirm() {
         <fieldset>
           <legend>{{ t('Theme', 'Motyw') }}</legend>
           <div class="segments">
-            <button :aria-pressed="!dark" @click="dark = false"><Sun />{{ t('Light', 'Jasny') }}</button>
-            <button :aria-pressed="dark" @click="dark = true"><Moon />{{ t('Dark', 'Ciemny') }}</button>
+            <button :aria-pressed="theme === 'system'" @click="theme = 'system'">{{ t('System', 'Systemowy') }}</button>
+            <button :aria-pressed="theme === 'light'" @click="theme = 'light'"><Sun />{{ t('Light', 'Jasny') }}</button>
+            <button :aria-pressed="theme === 'dark'" @click="theme = 'dark'"><Moon />{{ t('Dark', 'Ciemny') }}</button>
           </div>
         </fieldset>
         <fieldset>

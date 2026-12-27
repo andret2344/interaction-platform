@@ -55,6 +55,13 @@ public static System.IntPtr WindowByTitle(string title) { return FindWindowW(nul
 [System.Runtime.InteropServices.DllImport("user32.dll")]
 public static extern bool ShowWindowAsync(System.IntPtr window, int command);
 [System.Runtime.InteropServices.DllImport("user32.dll")]
+private static extern System.IntPtr GetWindowDpiAwarenessContext(System.IntPtr window);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+private static extern bool AreDpiAwarenessContextsEqual(System.IntPtr first, System.IntPtr second);
+public static bool IsPerMonitorV2(System.IntPtr window) {
+    return AreDpiAwarenessContextsEqual(GetWindowDpiAwarenessContext(window), new System.IntPtr(-4));
+}
+[System.Runtime.InteropServices.DllImport("user32.dll")]
 public static extern bool IsWindowVisible(System.IntPtr window);
 [System.Runtime.InteropServices.DllImport("user32.dll")]
 public static extern bool SetWindowPos(System.IntPtr window, System.IntPtr after, int x, int y, int width, int height, uint flags);
@@ -66,6 +73,11 @@ public static int[] WindowSize(System.IntPtr window) {
     Rect bounds;
     if (!GetWindowRect(window, out bounds)) throw new System.InvalidOperationException("Failed to read window size.");
     return new int[] { bounds.Right - bounds.Left, bounds.Bottom - bounds.Top };
+}
+public static int[] WindowOrigin(System.IntPtr window) {
+    Rect bounds;
+    if (!GetWindowRect(window, out bounds)) throw new System.InvalidOperationException("Failed to read window position.");
+    return new int[] { bounds.Left, bounds.Top };
 }
 // UI Automation can omit notification-area overflow entirely. Ask the public shell
 // API for the first WinForms NotifyIcon on the test process's own UI thread.
@@ -396,6 +408,7 @@ try {
     # Keep safety and exit controls in bounds at a compact window size.
     $app.Refresh()
     $main = $app.MainWindowHandle
+    if (![Test.InteractionShell]::IsPerMonitorV2($main)) { throw 'Expected Per-Monitor V2 DPI awareness.' }
     $dashboard = [System.Windows.Automation.AutomationElement]::FromHandle($main)
     # SetWindowPos sizes the full Win32 window. UI Automation may report just its client area.
     $original = [Test.InteractionShell]::WindowSize($main)
@@ -445,6 +458,7 @@ try {
             (Find-InteractionPreview) -ne [IntPtr]::Zero
         } "Missing local Message window for $action."
         $preview = Find-InteractionPreview
+        if (![Test.InteractionShell]::IsPerMonitorV2($preview)) { throw 'Preview lacks Per-Monitor V2 DPI awareness.' }
         Wait-InteractionState { Test-InteractionControls $preview @('Dismiss', 'Emergency stop') } 'Missing preview safety controls.'
         Invoke-InteractionButton $action $preview
         Wait-InteractionState { (Find-InteractionPreview) -eq [IntPtr]::Zero } 'Preview stayed open after cancellation.'
@@ -503,6 +517,14 @@ try {
         $closing = 'Close to the tray instead of exiting'
         Set-InteractionOption $minimized $true
         Wait-InteractionState { (Get-InteractionPreference).startMinimized } 'Start minimized preference not saved.'
+        # A non-default client size and position must survive Exit, restart to tray and restore.
+        if (![Test.InteractionShell]::SetWindowPos($main, [IntPtr]::Zero, 51, 35, 864, 488, 0x14)) {
+            throw 'Cannot prepare restored window bounds.'
+        }
+        Wait-InteractionState {
+            $size = [Test.InteractionShell]::WindowSize($main)
+            $size[0] -eq 864 -and $size[1] -eq 488 -and (Test-InteractionControls $main @('Emergency stop','Exit application'))
+        } 'Compact window could not be positioned.'
         Exit-InteractionApp
         if ($iconOwner -ne [IntPtr]::Zero) {
             Wait-InteractionState { ![Test.InteractionShell]::HasIconBounds($iconOwner) } 'Tray item remained after Exit.'
@@ -528,6 +550,13 @@ try {
             Write-Output 'Notification area item unavailable through UI Automation. Verify visibility and overflow by hand.'
         }
         Restore-InteractionWindow
+        Wait-InteractionState {
+            $size = [Test.InteractionShell]::WindowSize($app.MainWindowHandle)
+            $origin = [Test.InteractionShell]::WindowOrigin($app.MainWindowHandle)
+            [Math]::Abs($size[0] - 864) -le 2 -and [Math]::Abs($size[1] - 488) -le 2 -and
+                [Math]::Abs($origin[0] - 51) -le 3 -and [Math]::Abs($origin[1] - 35) -le 3
+        } 'Window size or position was lost after restart to tray.'
+        Set-InteractionSize $app.MainWindowHandle $original[0] $original[1]
         Invoke-InteractionButton 'Settings'
         Set-InteractionOption $minimized $false
         Set-InteractionOption $closing $false

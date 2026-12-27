@@ -907,3 +907,11 @@ Previous checkpoint `ce4795d`.
 * Simplified the authenticated dashboard around availability, quick sharing, active interactions, friends and groups. The signed-out shell hides all account and permissions panels. Added native contacts, group roles, grant editing with templates, invitation and Open Link management, visit termination, reports, blocking, account activity, renaming and remote revocation. The catalog editor only sends when opened with an explicit target. Playground has no sender. Muting notifications by interaction type leaves access, tray and safety untouched.
 * Both desktop targets built without warnings. The isolated X11 and Chromium receiver test passed in 73 seconds including stop, restore, withdrawal, session recovery and exit. Reviewed actual Avalonia captures of dashboard, people, activity and the scoped Open Link editor. The settings suite passed 12 tests on Linux with 4 Windows-only skips. Both hosted checks passed on ce4795d.
 * Resumed after the environment paused. Confirmed the remote head and the locally completed UI tests before restarting the test-only services. Next implement system appearance and monitor-aware restoration with DPI coverage.
+
+## 106 · System appearance and monitor-aware restoration
+
+Previous checkpoint `e0ea4b2`.
+
+* Default to the operating system theme in both clients. Avalonia keeps live controls and interaction clocks during theme changes. Store window size in device-independent units and monitor-relative position. Recheck work areas on restoration, DPI changes and display removal. Set Windows Per-Monitor V2 before creating any windows.
+* Passed all seven geometry tests, 12 portable Windows settings tests (four native skips), both desktop builds, web build, 55 Vitest cases, the Chromium theme checks and five real Avalonia scale tests. The first overlay probe targeted Sound. Adjusted its location and reran all five scales successfully including dark/system switching, Overlay, Message, tray restore and restart. PowerShell syntax checked.
+* Both hosted checks passed on e0ea4b2. The current installer test adds Windows DPI context and window placement assertions. Physical mixed-DPI displays and Windows theme switches remain in the manual matrix. Next complete global emergency Stop, installer defaults and URL handling.

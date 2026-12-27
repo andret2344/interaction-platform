@@ -123,13 +123,21 @@ internal sealed partial class ShellWindow
             _prefs.Accent = accents.SelectedIndex switch { 1 => "ocean", 2 => "forest", _ => "violet" };
             _host.RefreshAppearance();
         };
+        var theme = new ComboBox
+        {
+            ItemsSource = new[] { L("Follow system", "Jak w systemie"), L("Light", "Jasny"), L("Dark", "Ciemny") },
+            SelectedIndex = _prefs.Appearance switch { "light" => 1, "dark" => 2, _ => 0 },
+        };
+        theme.SelectionChanged += (_, _) =>
+        {
+            if (theme.SelectedIndex < 0) return;
+            _prefs.Appearance = theme.SelectedIndex switch { 1 => "light", 2 => "dark", _ => "system" };
+            _host.RefreshAppearance();
+        };
         var appearance = _ui.Card(Stack(10, _ui.Title(L("Appearance", "Wygląd"), 18),
-            Columns("*,*", 15, _ui.Field(L("Language", "Język"), languages), _ui.Field(L("Accent", "Kolor"), accents)),
-            ResponsiveColumns("Auto,Auto", 20, 320, Setting(L("Dark theme", "Ciemny motyw"), _prefs.Dark, value =>
-            {
-                _prefs.Dark = value;
-                _host.RefreshAppearance();
-            }), Setting(L("Reduce motion", "Ogranicz ruch"), _prefs.ReducedMotion, value => _prefs.ReducedMotion = value))));
+            ResponsiveColumns("*,*,*", 15, 520, _ui.Field(L("Language", "Język"), languages),
+                _ui.Field(L("Theme", "Motyw"), theme), _ui.Field(L("Accent", "Kolor"), accents)),
+            Setting(L("Reduce motion", "Ogranicz ruch"), _prefs.ReducedMotion, value => _prefs.ReducedMotion = value)));
         var system = Stack(5, _ui.Title(L("System tray", "Zasobnik systemowy"), 18));
         if (_host.TrayAvailable)
         {

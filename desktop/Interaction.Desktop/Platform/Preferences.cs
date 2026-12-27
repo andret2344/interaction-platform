@@ -18,7 +18,7 @@ internal sealed class Preferences
 {
     public string Locale { get; set; } = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "pl" ? "pl" : "en";
     public string Accent { get; set; } = "violet";
-    public bool Dark { get; set; }
+    public string Appearance { get; set; } = "system";
     public bool CloseToTray { get; set; } = true;
     public bool StartMinimized { get; set; }
     public bool RememberSignIn { get; set; } = true;
@@ -26,6 +26,7 @@ internal sealed class Preferences
     public HashSet<string> MutedKinds { get; set; } = [];
     public bool NotifyFor(string kind) => Notifications && !MutedKinds.Contains(kind);
     public bool ReducedMotion { get; set; }
+    public WindowPlacement? MainWindow { get; set; }
     public bool Onboarded { get; set; }
     public string? EncryptedDevice { get; set; }
     public LocalSafety Safety { get; set; } = new();
@@ -46,8 +47,10 @@ internal sealed class Preferences
             if (File.Exists(path + ".new")) throw new JsonException();
             var prefs = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(path), Wire.Json)
                 ?? throw new JsonException();
+            if (prefs.MainWindow is { Valid: false }) prefs.MainWindow = null;
             var safety = prefs.Safety;
-            if (prefs.Locale is not ("en" or "pl") || prefs.Accent is not ("violet" or "ocean" or "forest") ||
+            if (prefs.Appearance is not ("system" or "light" or "dark") ||
+                prefs.Locale is not ("en" or "pl") || prefs.Accent is not ("violet" or "ocean" or "forest") ||
                 prefs.MutedKinds.Count > 64 || prefs.MutedKinds.Any(kind => !Catalog.SafeText(kind, 32)) ||
                 prefs.Permissions.Length > 64 || prefs.Permissions.Any(string.IsNullOrWhiteSpace) ||
                 prefs.Permissions.Distinct(StringComparer.Ordinal).Count() != prefs.Permissions.Length ||

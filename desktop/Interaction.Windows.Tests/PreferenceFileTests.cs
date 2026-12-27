@@ -18,6 +18,7 @@ public sealed class PreferenceFileTests : IDisposable
         var first = Preferences.LoadFrom(_profile.FullName, out var failed);
         Assert.False(failed);
         Assert.False(first.StartMinimized);
+        Assert.Equal("system", first.Appearance);
         Assert.Null(first.EncryptedDevice);
         Assert.Empty(first.Permissions);
     }

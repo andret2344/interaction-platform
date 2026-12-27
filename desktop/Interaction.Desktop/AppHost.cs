@@ -71,6 +71,7 @@ internal sealed class AppHost
         Prefs = Preferences.Load(out _loadError);
         _localPause = Prefs.Safety.Paused;
         Ui = new Design(Prefs);
+        Application.Current!.ActualThemeVariantChanged += SystemAppearanceChanged;
         Theme();
         _tray = StatusTray.Create(Dispatch);
         Main = new ShellWindow(this);
@@ -120,7 +121,18 @@ internal sealed class AppHost
         };
     }
 
-    public void Theme() => Application.Current!.RequestedThemeVariant = Prefs.Dark ? ThemeVariant.Dark : ThemeVariant.Light;
+    private void SystemAppearanceChanged(object? sender, EventArgs e) =>
+        Ui.ApplyTheme(Application.Current!.ActualThemeVariant == ThemeVariant.Dark);
+
+    private void Theme()
+    {
+        var app = Application.Current!;
+        app.RequestedThemeVariant = Prefs.Appearance switch
+        {
+            "dark" => ThemeVariant.Dark, "light" => ThemeVariant.Light, _ => ThemeVariant.Default,
+        };
+        Ui.ApplyTheme(app.ActualThemeVariant == ThemeVariant.Dark);
+    }
 
     public void Save()
     {
@@ -142,8 +154,11 @@ internal sealed class AppHost
     {
         if (Exiting) return;
         if (page != null) Main.Navigate(page);
-        Main.WindowState = WindowState.Normal;
+        var maximized = Main.WindowState == WindowState.Maximized || Prefs.MainWindow?.Maximized == true;
+        if (Main.WindowState == WindowState.Minimized) Main.WindowState = WindowState.Normal;
         Main.Show();
+        if (maximized) Main.WindowState = WindowState.Maximized;
+        else Design.RestoreBounds(Main);
         Main.Activate();
         Main.Focus();
     }
@@ -475,13 +490,15 @@ internal sealed class AppHost
     private void CloseLocal()
     {
         Exiting = true;
+        Main.RememberBounds();
         _visibilityCheck.Stop();
+        Application.Current!.ActualThemeVariantChanged -= SystemAppearanceChanged;
         Program.RestoreWindow = null;
         _preview?.End();
         foreach (var window in _remote.Values.ToArray()) window.End();
         _remote.Clear();
         _tray.Dispose();
-        if (SettingsUnsaved && !Prefs.Save()) Console.Error.WriteLine("Local settings could not be saved before exit.");
+        if (!Prefs.Save()) Console.Error.WriteLine("Local settings could not be saved before exit.");
     }
 
     private async Task Exit()

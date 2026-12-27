@@ -1,4 +1,4 @@
-import { ref, watchEffect } from 'vue'
+import { computed, ref, watchEffect } from 'vue'
 import { formatCount, type CountUnit } from './counts'
 import { preferences } from './storage'
 import type { Accent, Availability, Locale, RequestSummary } from './models'
@@ -14,7 +14,15 @@ export function usePageTitle(section: () => string | undefined) {
 
 const chosen = preferences.get('ip.language')
 export const language = ref<Locale>(chosen === 'pl' || (!chosen && navigator.language.startsWith('pl')) ? 'pl' : 'en')
-export const dark = ref(preferences.get('ip.theme') === 'dark')
+const savedTheme = preferences.get('ip.theme')
+export const theme = ref<'system' | 'light' | 'dark'>(savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : 'system')
+const media = globalThis.matchMedia?.('(prefers-color-scheme: dark)')
+const systemDark = ref(media?.matches ?? false)
+media?.addEventListener('change', event => { systemDark.value = event.matches })
+export const dark = computed({
+  get: () => theme.value === 'system' ? systemDark.value : theme.value === 'dark',
+  set: (value: boolean) => { theme.value = value ? 'dark' : 'light' },
+})
 export const accent = ref<Accent>(['ocean', 'forest'].includes(preferences.get('ip.accent') ?? '')
   ? preferences.get('ip.accent') as Accent : 'violet')
 
@@ -23,7 +31,7 @@ watchEffect(() => {
   document.documentElement.dataset.theme = dark.value ? 'dark' : 'light'
   document.documentElement.dataset.accent = accent.value
   preferences.set('ip.language', language.value)
-  preferences.set('ip.theme', dark.value ? 'dark' : 'light')
+  preferences.set('ip.theme', theme.value)
   preferences.set('ip.accent', accent.value)
 })
 

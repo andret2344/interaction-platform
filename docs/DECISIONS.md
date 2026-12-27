@@ -1,5 +1,10 @@
 # Decisions
 
+## Desktop layout and appearance
+
+* Measure content in Avalonia device-independent units and monitor working areas in physical pixels. Save client size and the fractional offset within the space left after accounting for the frame. A saved display name and origin distinguish monitors. If a monitor disappears, center within an available working area. Recheck the current display after initial layout, DPI changes, changes in attached displays and tray restoration. A maximized preference retains the last normal placement.
+* Select Windows Per-Monitor V2 before creating either the WinForms tray or Avalonia. Use system appearance by default. Change shared brush colors when the actual theme changes so form fields, focus and active deadlines survive. A private X display gives repeatable layout coverage. The installed Windows test checks awareness and retention of size and position, while mixed physical displays still require a human check.
+
 ## Central service iteration
 
 * **Presets.** A permission preset is a private copy of interaction types, with no live association to any device or grant. Editing a template cannot confer rights, select future group members, authorize flows or turn on rewards. Applying it fills a reviewable draft. Only the explicit grant operation expands access.

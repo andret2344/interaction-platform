@@ -66,11 +66,9 @@ internal sealed class InteractionWindow : Window
         MinHeight = 260;
         MinWidth = 390;
         FitWindow(this, spec.Kind == "overlay" ? 580 : 490, DisplayHeight);
-        ScalingChanged += (_, _) =>
-        {
-            if (IsVisible && WindowState == WindowState.Normal) FitWindow(this, Width, Height);
-        };
-        void OnDisplaysChanged(object? sender, EventArgs args) => RestoreBounds(this);
+        void Refit() => Dispatcher.UIThread.Post(() => RestoreBounds(this), DispatcherPriority.Loaded);
+        ScalingChanged += (_, _) => Refit();
+        void OnDisplaysChanged(object? sender, EventArgs args) => Refit();
         Screens.Changed += OnDisplaysChanged;
         Closed += (_, _) => Screens.Changed -= OnDisplaysChanged;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -99,6 +97,7 @@ internal sealed class InteractionWindow : Window
         };
         Opened += (_, _) =>
         {
+            Refit();
             Begin();
             if (_closed) return;
             _timer.Tick += (_, _) => Tick();
@@ -124,6 +123,7 @@ internal sealed class InteractionWindow : Window
         if (visible.Length == 0) return;
         var screen = Screens.ScreenFromWindow(visible[0]) ?? Screens.Primary ?? Screens.All.FirstOrDefault();
         if (screen == null) return;
+        FitWindow(this, Width, Height, screen);
         var area = screen.WorkingArea;
         int Scale(double units) => (int)Math.Ceiling(units * screen.Scaling);
         var width = Scale(Width + 12);
@@ -137,8 +137,9 @@ internal sealed class InteractionWindow : Window
         double Covered(PixelPoint candidate) => visible.Sum(w =>
         {
             var start = w.Position;
-            var endX = start.X + Scale(w.Width + 12);
-            var endY = start.Y + Scale(w.Height + 48);
+            var size = w.FrameSize ?? new Size(w.Width + 16, w.Height + 48);
+            var endX = start.X + (int)Math.Ceiling(size.Width * w.RenderScaling);
+            var endY = start.Y + (int)Math.Ceiling(size.Height * w.RenderScaling);
             return (double)Math.Max(0, Math.Min(endX, candidate.X + width) - Math.Max(start.X, candidate.X)) *
                 Math.Max(0, Math.Min(endY, candidate.Y + height) - Math.Max(start.Y, candidate.Y));
         });
@@ -148,7 +149,11 @@ internal sealed class InteractionWindow : Window
         // Some window managers place new windows themselves during the initial map.
         Opened += (_, _) => Dispatcher.UIThread.Post(() =>
         {
-            if (!_closed && IsVisible) Position = slot;
+            if (!_closed && IsVisible)
+            {
+                Position = slot;
+                RestoreBounds(this);
+            }
         }, DispatcherPriority.Loaded);
     }
 

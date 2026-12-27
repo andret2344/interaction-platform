@@ -1,0 +1,148 @@
+"""Exercise real Avalonia layouts on a private scaled display. This does not change host DPI."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess as sp
+from time import monotonic, sleep
+
+home = Path(os.environ['HOME'])
+if os.environ.get('IP_ISOLATED_TRAY') != '1' or not home.name.startswith('ip-tray-'):
+    raise SystemExit('Run only via scripts/verify-tray --scaling')
+capture = ['magick', 'import'] if shutil.which('magick') else ['import']
+exe = os.environ['IP_NATIVE']
+main = '^Interaction Platform$'
+preview = '^Preview.*Interaction Platform$'
+
+
+def x(*args):
+    return sp.check_output(['xdotool', *map(str, args)], text=True, timeout=6).strip()
+
+
+def visible(title):
+    result = sp.run(['xdotool', 'search', '--onlyvisible', '--name', title], capture_output=True, text=True, timeout=4)
+    return result.stdout.strip()
+
+
+def wait(predicate, step):
+    deadline = monotonic() + 12
+    while monotonic() < deadline:
+        found = predicate()
+        if found:
+            return found
+        sleep(.1)
+    raise RuntimeError(step)
+
+
+def size(target):
+    fields = dict(line.split('=') for line in x('getwindowgeometry', '--shell', target).splitlines())
+    return int(fields['WIDTH']), int(fields['HEIGHT'])
+
+
+def words(target, crop=None):
+    region = ['-crop', crop, '+repage'] if crop else []
+    png = sp.check_output([*capture, '-window', target, *region, '-resize', '150%', 'png:-'], timeout=8)
+    read = sp.run(['tesseract', 'stdin', 'stdout', '-l', 'eng', '--psm', '6'], input=png,
+                  stdout=sp.PIPE, stderr=sp.DEVNULL, check=True, timeout=10)
+    return ' '.join(read.stdout.decode().lower().split())
+
+
+def run(scale):
+    def px(value):
+        return round(value * scale)
+
+    folder = home / 'data' / str(px(100))
+    folder.mkdir()
+    env = dict(os.environ, XDG_DATA_HOME=str(folder), AVALONIA_GLOBAL_SCALE_FACTOR=str(scale))
+    prefs = folder / 'InteractionPlatform/preferences.json'
+    with sp.Popen([exe], env=env) as app:
+        try:
+            window = wait(lambda: visible(main), 'Main window not shown')
+            sleep(.6)
+
+            def click(left, top):
+                x('mousemove', '--window', window, px(left), px(top), 'click', '1')
+                sleep(.25)
+
+            def label(text, left, top, width, height):
+                region = f'{px(width)}x{px(height)}+{px(left)}+{px(top)}'
+                wait(lambda: text in words(window, region), 'Missing ' + text)
+
+            width, height = size(window)
+            assert abs(width - px(1080)) <= 2 and abs(height - px(732)) <= 2, (scale, width, height)
+            label('welcome back', 630, 100, 380, 55)
+            label('emergency stop', 884, 16, 186, 55)
+            click(716, 415)
+            label('join interaction', 627, 98, 385, 58)
+            click(103, 262)
+            label('settings', 228, 15, 188, 62)
+            label('appearance', 242, 90, 321, 54)
+
+            def surface():
+                return sp.check_output([*capture, '-window', window, '-crop',
+                    f'1x1+{px(5)}+{px(5)}', '-depth', '8', 'rgb:-'], timeout=5).hex()
+
+            assert surface() == 'ffffff'
+            click(555, 178)
+            x('key', 'End', 'Return')
+            wait(lambda: surface() == '1c2132', 'Dark theme did not update existing window')
+            click(555, 178)
+            x('key', 'Home', 'Return')
+            wait(lambda: surface() == 'ffffff', 'System theme did not restore existing window')
+            click(99, 165)
+            label('playground', 222, 13, 235, 55)
+            # Locate the actual painted primary action, independent of platform text metrics.
+            def button():
+                strip = sp.check_output([*capture, '-window', window, '-crop',
+                    f'1x{px(485)}+{px(510)}+{px(182)}', '-depth', '8', 'rgb:-'], timeout=5)
+                ys = [n // 3 for n in range(0, len(strip), 3) if strip[n:n+3] == bytes.fromhex('604bdb')]
+                return 182 + ys[len(ys)//2] / scale if len(ys) > px(18) else None
+
+            click(525, wait(button, 'Run preview action was clipped'))
+            target = wait(lambda: visible(preview), 'Preview did not open')
+            sleep(.35)
+            assert abs(size(target)[0] - px(490)) <= 2
+            assert 'dismiss' in words(target)
+            x('key', 'Escape')
+            wait(lambda: not visible(preview), 'Escape did not dismiss preview')
+            click(310, 187)
+            click(525, wait(button, 'Overlay action was clipped'))
+            target = wait(lambda: visible(preview), 'Overlay did not open')
+            sleep(.32)
+            assert abs(size(target)[0] - px(580)) <= 2
+            assert 'emergency stop' in words(target)
+            x('key', 'Escape')
+            wait(lambda: not visible(preview), 'Escape did not dismiss overlay')
+            x('windowsize', '--sync', window, px(850), px(555))
+            sleep(.3)
+            x('windowminimize', window)
+            wait(lambda: not visible(main), 'Failed to minimize to tray')
+            sp.run([exe], check=True, timeout=5, env=env)
+            assert wait(lambda: visible(main), 'Tray did not restore') == window
+            sleep(.35)
+            assert abs(size(window)[0] - px(850)) <= 2
+            assert 'emergency stop' in words(window)
+            click(36, 518)
+            assert app.wait(timeout=5) == 0
+            saved = json.loads(prefs.read_text(encoding='utf-8'))['mainWindow']
+            assert abs(saved['width'] - 850) <= 2 and abs(saved['height'] - 555) <= 2
+        finally:
+            if app.poll() is None:
+                app.terminate()
+    with sp.Popen([exe], env=env) as app:
+        try:
+            window = wait(lambda: visible(main), 'Restart did not restore window')
+            sleep(.45)
+            width, height = size(window)
+            assert abs(width - px(850)) <= 2 and abs(height - px(555)) <= 2, (width, height)
+            click(36, 518)
+            assert app.wait(timeout=5) == 0
+        finally:
+            if app.poll() is None:
+                app.terminate()
+    print(f'Passed {px(100)}% sign-in, registration, themes, preview, overlay, safety, tray and restart', flush=True)
+
+
+assert x('getdisplaygeometry') == '2360 1620'
+for factor in (1, 1.25, 1.5, 1.75, 2):
+    run(factor)

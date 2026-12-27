@@ -14,6 +14,10 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+#if WINDOWS
+        // Set PMv2 before Avalonia or the WinForms tray creates an HWND.
+        System.Windows.Forms.Application.SetHighDpiMode(System.Windows.Forms.HighDpiMode.PerMonitorV2);
+#endif
         // Separate shell launches may live in distinct POSIX sessions on the same desktop.
         var options = new NamedWaitHandleOptions { CurrentSessionOnly = false, CurrentUserOnly = true };
         using var mutex = new Mutex(true, Brand.Key + ".Singleton.v1", options, out var first);
@@ -37,6 +41,9 @@ internal static class Program
         try
         {
             return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont()
+#if WINDOWS
+                .With(new Win32PlatformOptions { DpiAwareness = Win32DpiAwareness.PerMonitorDpiAware })
+#endif
                 .StartWithClassicDesktopLifetime(args);
         }
         finally

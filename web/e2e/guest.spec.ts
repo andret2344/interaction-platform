@@ -13,6 +13,10 @@ test('sign-in, language, accessible responsive controls and session revocation',
   await page.goto('/')
   await expect(page.getByText('Welcome back')).toBeVisible()
   await expect(page).toHaveTitle('Sign in · Interaction Platform')
+  for (const colorScheme of ['dark','light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme)
+  }
   await page.getByRole('link', { name: 'Create an account' }).press('Enter')
   await expect(page.getByRole('heading', { name: 'Create an account' })).toBeFocused()
   await page.getByRole('link', { name: 'Sign in' }).press('Enter')

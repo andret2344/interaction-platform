@@ -6,6 +6,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Interaction.Desktop.Platform;
+using Interaction.Core;
 using Path = Avalonia.Controls.Shapes.Path;
 
 namespace Interaction.Desktop.Views;
@@ -13,31 +14,39 @@ namespace Interaction.Desktop.Views;
 internal sealed class Design(Preferences prefs)
 {
     public string L(string en, string pl) => prefs.L(en, pl);
-    public IBrush Background => Brush(prefs.Dark ? "#111522" : "#f5f6fb");
-    public IBrush Surface => Brush(prefs.Dark ? "#1c2132" : "#ffffff");
-    public IBrush Ink => Brush(prefs.Dark ? "#f5f6ff" : "#1d2439");
-    public IBrush Muted => Brush(prefs.Dark ? "#b1bad0" : "#5c657b");
-    public IBrush Line => Brush(prefs.Dark ? "#343b50" : "#e2e5ef");
-    public IBrush Soft => Brush(prefs.Dark ? "#282f44" : "#eef0f6");
-    public IBrush Danger => Brush(prefs.Dark ? "#ff9aa7" : "#b1243e");
-    public IBrush DangerSoft => Brush(prefs.Dark ? "#492635" : "#ffedf0");
-    public IBrush Success => Brush(prefs.Dark ? "#6fe6c0" : "#087454");
-    public IBrush Accent => Brush(prefs.Accent switch
+    // A single set of live brushes updates every existing window without replacing controls or timers.
+    public SolidColorBrush Background { get; } = new();
+    public SolidColorBrush Surface { get; } = new();
+    public SolidColorBrush Ink { get; } = new();
+    public SolidColorBrush Muted { get; } = new();
+    public SolidColorBrush Line { get; } = new();
+    public SolidColorBrush Soft { get; } = new();
+    public SolidColorBrush Danger { get; } = new();
+    public SolidColorBrush DangerSoft { get; } = new();
+    public SolidColorBrush Success { get; } = new();
+    public SolidColorBrush Accent { get; } = new();
+    public SolidColorBrush AccentFill { get; } = new();
+    public SolidColorBrush Tint { get; } = new();
+
+    public void ApplyTheme(bool dark)
     {
-        "ocean" => prefs.Dark ? "#82ccff" : "#0969af",
-        "forest" => prefs.Dark ? "#79e3bc" : "#087559",
-        _ => prefs.Dark ? "#b6a7ff" : "#5d48d4"
-    });
-    public IBrush AccentFill => Brush(prefs.Accent switch
-    {
-        "ocean" => "#0969af", "forest" => "#087559", _ => "#604bdb"
-    });
-    public IBrush Tint => Brush(prefs.Accent switch
-    {
-        "ocean" => prefs.Dark ? "#193956" : "#e4f2ff",
-        "forest" => prefs.Dark ? "#1a3e34" : "#e0f6ef",
-        _ => prefs.Dark ? "#302958" : "#eeebff"
-    });
+        Color Choose(string light, string night) => Color.Parse(dark ? night : light);
+        Background.Color = Choose("#f5f6fb", "#111522");
+        Surface.Color = Choose("#ffffff", "#1c2132");
+        Ink.Color = Choose("#1d2439", "#f5f6ff");
+        Muted.Color = Choose("#5c657b", "#b1bad0");
+        Line.Color = Choose("#e2e5ef", "#343b50");
+        Soft.Color = Choose("#eef0f6", "#282f44");
+        Danger.Color = Choose("#b1243e", "#ff9aa7");
+        DangerSoft.Color = Choose("#ffedf0", "#492635");
+        Success.Color = Choose("#087454", "#6fe6c0");
+        (Accent.Color, AccentFill.Color, Tint.Color) = prefs.Accent switch
+        {
+            "ocean" => (Choose("#0969af", "#82ccff"), Color.Parse("#0969af"), Choose("#e4f2ff", "#193956")),
+            "forest" => (Choose("#087559", "#79e3bc"), Color.Parse("#087559"), Choose("#e0f6ef", "#1a3e34")),
+            _ => (Choose("#5d48d4", "#b6a7ff"), Color.Parse("#604bdb"), Choose("#eeebff", "#302958")),
+        };
+    }
 
     public static SolidColorBrush Brush(string color) => new(Color.Parse(color));
 
@@ -108,36 +117,74 @@ internal sealed class Design(Preferences prefs)
         return grid;
     }
 
-    public static void FitWindow(Window window, double width, double height)
+    public static DisplayArea Area(Screen screen)
     {
-        var screens = window.Screens;
-        var screen = (window.IsVisible ? screens.ScreenFromWindow(window) : null) ??
-            screens.Primary ?? screens.All.FirstOrDefault();
-        if (screen != null)
-        {
-            // WorkingArea is in physical pixels and excludes the shell taskbar. Allow room for window decorations.
-            var bounds = screen.WorkingArea;
-            width = Math.Min(width, bounds.Width / screen.Scaling - 24);
-            height = Math.Min(height, bounds.Height / screen.Scaling - 56);
-        }
-        window.Width = Math.Max(width, window.MinWidth);
-        window.Height = Math.Max(height, window.MinHeight);
+        var bounds = screen.WorkingArea;
+        return new DisplayArea(screen.DisplayName ?? "", bounds.X, bounds.Y,
+            bounds.Width, bounds.Height, screen.Scaling, screen.IsPrimary);
     }
 
-    // The display used before hiding in the tray may no longer be attached.
+    private static Size Decoration(Window window)
+    {
+        if (window.FrameSize is { } frame && window.ClientSize is { Width: > 0, Height: > 0 } client)
+            return new Size(Math.Max(0, frame.Width - client.Width), Math.Max(0, frame.Height - client.Height));
+        // Estimate system chrome before the first map. Measured frame dimensions replace it after layout.
+        return new Size(16, 48);
+    }
+
+    private static void FitSize(Window window, WindowBounds bounds)
+    {
+        var main = window is ShellWindow;
+        window.MinWidth = Math.Min(main ? 510 : 390, bounds.Width);
+        window.MinHeight = Math.Min(main ? 280 : 260, bounds.Height);
+        window.Width = Math.Max(window.MinWidth, bounds.Width);
+        window.Height = Math.Max(window.MinHeight, bounds.Height);
+    }
+
+    public static void FitWindow(Window window, double width, double height, Screen? preferred = null)
+    {
+        var screens = window.Screens;
+        var screen = preferred ?? (window.IsVisible ? screens.ScreenFromWindow(window) : null) ??
+            screens.Primary ?? screens.All.FirstOrDefault();
+        var frame = Decoration(window);
+        if (screen != null && Area(screen) is { Usable: true } area)
+            FitSize(window, area.Fit(width, height, frame.Width, frame.Height));
+        else FitSize(window, new WindowBounds(0, 0, width, height));
+    }
+
+    public static WindowPlacement? Placement(Window window)
+    {
+        if (!window.IsVisible || window.WindowState != WindowState.Normal ||
+            window.Screens.ScreenFromWindow(window) is not { } screen || !Area(screen).Usable ||
+            window.ClientSize is not { Width: > 0, Height: > 0 } size) return null;
+        var frame = Decoration(window);
+        var position = window.Position;
+        var saved = Area(screen).Remember(position.X, position.Y, size.Width, size.Height, frame.Width, frame.Height);
+        return saved.Valid ? saved : null;
+    }
+
+    public static void Place(Window window, WindowPlacement saved)
+    {
+        if (DisplayArea.Select(window.Screens.All.Select(Area), saved) is not { } area) return;
+        var frame = Decoration(window);
+        var bounds = saved.Restore(area, frame.Width, frame.Height);
+        FitSize(window, bounds);
+        window.Position = new PixelPoint(bounds.X, bounds.Y);
+    }
+
+    // Re-evaluate the *current* display after the move. Never clamp a window to the previous display.
     public static void RestoreBounds(Window window)
     {
         if (!window.IsVisible || window.WindowState != WindowState.Normal) return;
-        FitWindow(window, window.Width, window.Height);
-        var screen = window.Screens.ScreenFromWindow(window) ?? window.Screens.Primary;
-        if (screen == null) return;
-        var area = screen.WorkingArea;
-        int Scale(double value) => (int)Math.Ceiling(value * screen.Scaling);
-        var size = window.FrameSize ?? new Size(window.Width + 12, window.Height + 48);
-        var right = Math.Max(area.X, area.Right - Scale(size.Width));
-        var bottom = Math.Max(area.Y, area.Bottom - Scale(size.Height));
+        var screen = window.Screens.ScreenFromWindow(window) ?? window.Screens.Primary ?? window.Screens.All.FirstOrDefault();
+        if (screen == null || Area(screen) is not { Usable: true } area) return;
+        var frame = Decoration(window);
         var current = window.Position;
-        var visible = new PixelPoint(Math.Clamp(current.X, area.X, right), Math.Clamp(current.Y, area.Y, bottom));
+        var bounds = area.Fit(window.Width, window.Height, frame.Width, frame.Height);
+        FitSize(window, bounds);
+        var maxX = area.Left + Math.Max(0, area.Width - area.Pixels(bounds.Width + frame.Width));
+        var maxY = area.Top + Math.Max(0, area.Height - area.Pixels(bounds.Height + frame.Height));
+        var visible = new PixelPoint(Math.Clamp(current.X, area.Left, maxX), Math.Clamp(current.Y, area.Top, maxY));
         if (visible != current) window.Position = visible;
     }
 
@@ -167,9 +214,9 @@ internal sealed class Design(Preferences prefs)
 
     public Button Button(string text, Action onClick, string variant = "soft", string? glyph = null)
     {
-        var (background, foreground) = variant switch
+        (IBrush background, IBrush foreground) = variant switch
         {
-            "primary" => (AccentFill, (IBrush)Brushes.White),
+            "primary" => ((IBrush)AccentFill, (IBrush)Brushes.White),
             "stop" => (DangerSoft, Danger),
             "danger" => (Brush("#ba2842"), (IBrush)Brushes.White),
             "flat" => (Brushes.Transparent, Muted),

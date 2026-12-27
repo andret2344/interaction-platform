@@ -5,6 +5,7 @@
     <UseWindowsForms Condition="'$(TargetFramework)' == 'net10.0-windows'">true</UseWindowsForms>
     <OutputType>WinExe</OutputType>
     <ApplicationIcon>Assets/app.ico</ApplicationIcon>
+    <ApplicationManifest Condition="'$(TargetFramework)' == 'net10.0-windows'">app.manifest</ApplicationManifest>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <Product>Interaction Platform</Product>
     <Version>0.1.0</Version>
