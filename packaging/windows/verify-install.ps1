@@ -114,6 +114,31 @@ public static bool HasIconBounds(System.IntPtr window) {
 // The self-contained .NET 10 WinForms NotifyIcon uses WM_USER + 1024 and icon ID 1.
 [System.Runtime.InteropServices.DllImport("user32.dll", ExactSpelling=true)]
 private static extern bool PostMessageW(System.IntPtr window, uint message, System.IntPtr item, System.IntPtr data);
+[System.Runtime.InteropServices.DllImport("user32.dll", ExactSpelling=true, CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+private static extern System.IntPtr FindWindowExW(System.IntPtr parent, System.IntPtr after, string cls, string title);
+[System.Runtime.InteropServices.DllImport("user32.dll", ExactSpelling=true, SetLastError=true)]
+private static extern bool RegisterHotKey(System.IntPtr window, int id, uint modifiers, uint key);
+[System.Runtime.InteropServices.DllImport("user32.dll", ExactSpelling=true)]
+private static extern bool UnregisterHotKey(System.IntPtr window, int id);
+public static bool ReserveKey(int key) {
+    if (RegisterHotKey(System.IntPtr.Zero, key, 0x4007, (uint)key)) return true;
+    if (System.Runtime.InteropServices.Marshal.GetLastWin32Error() == 1409) return false;
+    throw new System.InvalidOperationException("Hotkey test registration failed.");
+}
+public static void ReleaseKey(int key) {
+    if (!UnregisterHotKey(System.IntPtr.Zero, key)) throw new System.InvalidOperationException("Hotkey test cleanup failed.");
+}
+public static bool KeyFree(int key) {
+    if (!ReserveKey(key)) return false;
+    ReleaseKey(key);
+    return true;
+}
+// Send only the documented WM_HOTKEY callback to the test app's own message-only window.
+public static bool NotifyShortcut(int appPid, int key) {
+    var window = FindWindowExW(new System.IntPtr(-3), System.IntPtr.Zero, null, "Interaction Platform Emergency");
+    return window != System.IntPtr.Zero && OwnedBy(window, appPid) &&
+        PostMessageW(window, 0x0312, new System.IntPtr(0x4950 + key), new System.IntPtr((key << 16) | 7));
+}
 public static bool NotifyReceiver(System.IntPtr window, int appPid, bool menu) {
     if (window == System.IntPtr.Zero || !OwnedBy(window, appPid) || !HasIconBounds(window)) return false;
     System.IntPtr item = new System.IntPtr(1);
@@ -473,6 +498,46 @@ try {
     Wait-InteractionState { Test-InteractionControls $main @('Pause', 'Emergency stop') } 'UI did not resume after preview Stop.'
     Wait-InteractionState { (Get-InteractionPreference).safety.paused -eq $false } 'Resume after preview Stop was not persisted.'
     Write-Output 'Offline Message, Dismiss and preview Stop passed.'
+
+    Invoke-InteractionButton 'Settings'
+    if ((Get-InteractionPreference).stopShortcut -ne 'off' -or ![Test.InteractionShell]::KeyFree(0x77)) {
+        throw 'Expected no default emergency shortcut.'
+    }
+    Invoke-InteractionButton 'Ctrl+Alt+Shift+F8'
+    Wait-InteractionState {
+        (Get-InteractionPreference).stopShortcut -eq 'F8' -and ![Test.InteractionShell]::KeyFree(0x77)
+    } 'Could not register the selected emergency shortcut.'
+    if (![Test.InteractionShell]::ReserveKey(0x78)) { throw 'Expected F9 combination to be available.' }
+    try {
+        Invoke-InteractionButton 'Ctrl+Alt+Shift+F9'
+        Wait-InteractionState {
+            Find-InteractionControl 'That emergency shortcut is unavailable. Choose a different one in Settings.' ([System.Windows.Automation.ControlType]::Text) $main
+        } 'A conflicting shortcut did not report its status.'
+        if ((Get-InteractionPreference).stopShortcut -ne 'F8' -or [Test.InteractionShell]::KeyFree(0x77)) {
+            throw 'The old binding was lost after a conflict.'
+        }
+    } finally { [Test.InteractionShell]::ReleaseKey(0x78) }
+    Invoke-InteractionButton 'Playground'
+    Invoke-InteractionButton 'Run preview' $main
+    Wait-InteractionState { (Find-InteractionPreview) -ne [IntPtr]::Zero } 'Shortcut preview not found.'
+    if ($app.HasExited -or $app.Path -ne $exe -or ![Test.InteractionShell]::NotifyShortcut($app.Id, 0x77)) {
+        throw 'Could not signal this receiver shortcut.'
+    }
+    Wait-InteractionState {
+        (Find-InteractionPreview) -eq [IntPtr]::Zero -and (Get-InteractionPreference).safety.paused
+    } 'Shortcut did not close the active preview and persist Stop.'
+    Invoke-InteractionButton 'Resume' $main
+    Invoke-InteractionButton 'Settings'
+    Invoke-InteractionButton 'Ctrl+Alt+Shift+F9'
+    Wait-InteractionState {
+        (Get-InteractionPreference).stopShortcut -eq 'F9' -and [Test.InteractionShell]::KeyFree(0x77) -and ![Test.InteractionShell]::KeyFree(0x78)
+    } 'Shortcut change did not release the previous binding.'
+    Invoke-InteractionButton 'Off'
+    Wait-InteractionState {
+        (Get-InteractionPreference).stopShortcut -eq 'off' -and [Test.InteractionShell]::KeyFree(0x78)
+    } 'The disabled shortcut remained registered.'
+    Write-Output 'Shortcut registration, collision, simulated hotkey callback, Emergency stop and release passed.'
+    Invoke-InteractionButton 'Dashboard'
 
     # Reproduce contention in the disposable test profile. Stop is local first,
     # even if a reader temporarily prevents the settings file from being replaced.

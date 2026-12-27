@@ -21,6 +21,7 @@ internal sealed class Preferences
     public string Appearance { get; set; } = "system";
     public bool CloseToTray { get; set; } = true;
     public bool StartMinimized { get; set; }
+    public string StopShortcut { get; set; } = "off";
     public bool RememberSignIn { get; set; } = true;
     public bool Notifications { get; set; } = true;
     public HashSet<string> MutedKinds { get; set; } = [];
@@ -50,6 +51,7 @@ internal sealed class Preferences
             if (prefs.MainWindow is { Valid: false }) prefs.MainWindow = null;
             var safety = prefs.Safety;
             if (prefs.Appearance is not ("system" or "light" or "dark") ||
+                prefs.StopShortcut is not ("off" or "F8" or "F9" or "F10") ||
                 prefs.Locale is not ("en" or "pl") || prefs.Accent is not ("violet" or "ocean" or "forest") ||
                 prefs.MutedKinds.Count > 64 || prefs.MutedKinds.Any(kind => !Catalog.SafeText(kind, 32)) ||
                 prefs.Permissions.Length > 64 || prefs.Permissions.Any(string.IsNullOrWhiteSpace) ||

@@ -915,3 +915,11 @@ Previous checkpoint `e0ea4b2`.
 * Default to the operating system theme in both clients. Avalonia keeps live controls and interaction clocks during theme changes. Store window size in device-independent units and monitor-relative position. Recheck work areas on restoration, DPI changes and display removal. Set Windows Per-Monitor V2 before creating any windows.
 * Passed all seven geometry tests, 12 portable Windows settings tests (four native skips), both desktop builds, web build, 55 Vitest cases, the Chromium theme checks and five real Avalonia scale tests. The first overlay probe targeted Sound. Adjusted its location and reran all five scales successfully including dark/system switching, Overlay, Message, tray restore and restart. PowerShell syntax checked.
 * Both hosted checks passed on e0ea4b2. The current installer test adds Windows DPI context and window placement assertions. Physical mixed-DPI displays and Windows theme switches remain in the manual matrix. Next complete global emergency Stop, installer defaults and URL handling.
+
+## 107 · Optional system emergency shortcut
+
+Previous checkpoint `cdf2c9f`.
+
+* Added an off-by-default Windows shortcut with three fixed combinations in Settings. Register only the chosen key with Windows and dispatch Stop through a message-only window. Preserve the existing registration on a conflict, surface startup conflicts and release the shortcut on disable and Exit. No keyboard hook, raw input access or recording.
+* Both desktop builds passed. The preference suite passed 17 tests on Linux with four Windows-only skips. PowerShell syntax passed. The full Playground and browser-driven tray runs passed on cdf2c9f, including cancellation, reconnection, offline emergency Stop and Exit.
+* The hosted installed test now checks shortcut availability, conflicts, changing registration, a simulated hotkey notification during a preview and release. A physical combination with an unrelated app focused needs Windows. Next implement fresh-install startup defaults and the installation tests.

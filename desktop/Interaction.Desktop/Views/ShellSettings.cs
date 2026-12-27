@@ -105,6 +105,37 @@ internal sealed partial class ShellWindow
         return toggle;
     }
 
+#if WINDOWS
+    private Control ShortcutSettings()
+    {
+        var choices = new ContentControl();
+        void Choose(string shortcut)
+        {
+            if (!_host.StopShortcut.TrySet(shortcut))
+            {
+                _host.Alert(_host.ShortcutConflict);
+                return;
+            }
+            if (_host.Notice == _host.ShortcutConflict) _host.Alert(null);
+            _prefs.StopShortcut = shortcut;
+            _host.Save();
+            ShowOptions();
+        }
+        void ShowOptions()
+        {
+            var current = _host.StopShortcut.Current;
+            var keys = new[] { "off", "F8", "F9", "F10" };
+            choices.Content = Actions(keys.Select(key =>
+                _ui.Button(key == "off" ? L("Off", "Wyłączony") : "Ctrl+Alt+Shift+" + key,
+                    () => Choose(key), key == current ? "accent" : "soft", key == current ? "check" : null)).ToArray());
+        }
+        ShowOptions();
+        return _ui.Card(Stack(10, _ui.Title(L("Emergency stop shortcut", "Skrót awaryjnego zatrzymania"), 18),
+            _ui.Note(L("Stops interactions even while using another app. Windows handles this shortcut.",
+                "Zatrzymuje interakcje także w innych aplikacjach. Skrót obsługuje system Windows.")), choices));
+    }
+#endif
+
     private Control Settings()
     {
         var languages = new ComboBox { ItemsSource = new[] { "English", "Polski" }, SelectedIndex = _prefs.Locale == "pl" ? 1 : 0 };
@@ -170,6 +201,9 @@ internal sealed partial class ShellWindow
             }
         }
         var result = Stack(16, appearance, _ui.Card(system));
+#if WINDOWS
+        result.Children.Add(ShortcutSettings());
+#endif
         if (_host.Device != null)
         {
             if (_host.Attached)

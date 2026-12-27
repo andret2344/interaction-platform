@@ -289,6 +289,7 @@ Use separate, fully patched x64 machines under a standard account. Include an el
 | Install per user without elevation. Check icon, Start menu, name, onboarding and default-off startup. | ☐ | ☐ |
 | Find exactly one tray icon, including overflow. Check offline, connecting, connected, active and paused indications and localized tooltips. | ☐ | ☐ |
 | Verify Open application, status, Pause/Resume, Enable/Disable Open Links, Emergency stop, Settings and Exit application. | ☐ | ☐ |
+| Confirm the emergency shortcut starts disabled. In Settings choose Ctrl+Alt+Shift+F8. With notifications off, start an authorized interaction, minimize the dashboard and focus another app. Press the combination once. Verify immediate cancellation and persistent Stop, including offline. Switch to F9 or F10, confirm the prior combination is free and disable it. Check collision feedback and availability after Exit. | ☐ | ☐ |
 | Minimize to tray, then restore by double-click and by Open. Verify that X normally hides and optional close-to-exit terminates. | ☐ | ☐ |
 | Complete steps 1–11 above with the real browser and service. Check receipt while hidden, approval, dismissal and real message content. | ☐ | ☐ |
 | Launch a second copy while hidden and visible. Verify one receiver, one icon and restoration of the existing window. | ☐ | ☐ |

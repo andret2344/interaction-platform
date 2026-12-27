@@ -17,6 +17,8 @@ python scripts/package-windows.py
 
 The script verifies the x64 GUI executable's PE headers, checks the .NET and Windows Desktop runtime manifests and native dependencies, strips symbol files, collects dependency notices and reads every compressed ZIP entry back. All generated files go to the ignored `artifacts` directory. The runtime is bundled. No system-wide .NET installation is needed for an end user.
 
+The optional emergency shortcut starts off. Settings can register Ctrl+Alt+Shift plus F8, F9 or F10 with Windows `RegisterHotKey`. A message-only window handles only the selected `WM_HOTKEY` combination. The app installs no keyboard hook. A conflict when changing keys preserves the previous binding, and a conflict at startup opens a warning. Stop is always available on the dashboard and tray. Exit and Off release the registration. The disposable installer test probes actual shortcut availability and posts the specific callback to this receiver while a preview runs. Check a physical keypress with another focused application on Windows as well.
+
 For the current development version, compare the SHA-256 digest with a trusted copy before extracting. A checksum distributed with a build detects transfer damage. It cannot establish the publisher's identity.
 
 ```powershell

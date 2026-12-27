@@ -14,6 +14,11 @@ internal sealed class AppHost
 {
     private readonly IClassicDesktopStyleApplicationLifetime _lifetime;
     private readonly IStatusTray _tray;
+#if WINDOWS
+    internal WindowsStopShortcut StopShortcut { get; }
+    internal string ShortcutConflict => L("That emergency shortcut is unavailable. Choose a different one in Settings.",
+        "Ten skrót awaryjny jest niedostępny. Wybierz inny w Ustawieniach.");
+#endif
     private readonly Dictionary<string, InteractionWindow> _remote = new(StringComparer.Ordinal);
     private readonly DispatcherTimer _visibilityCheck = new() { Interval = TimeSpan.FromSeconds(4) };
     private InteractionWindow? _preview;
@@ -74,12 +79,18 @@ internal sealed class AppHost
         Application.Current!.ActualThemeVariantChanged += SystemAppearanceChanged;
         Theme();
         _tray = StatusTray.Create(Dispatch);
+#if WINDOWS
+        StopShortcut = new WindowsStopShortcut(() => { if (!Exiting) EmergencyStop(); });
+#endif
         Main = new ShellWindow(this);
         Program.RestoreWindow = () => Show();
     }
 
     public void Start()
     {
+#if WINDOWS
+        if (!StopShortcut.TrySet(Prefs.StopShortcut)) Alert(ShortcutConflict);
+#endif
         if (_loadError) Alert(L("Settings are unreadable or incomplete. Paused here. Check your account in Safety Center.",
             "Ustawienia są nieczytelne lub niepełne. Wstrzymano lokalnie. Sprawdź konto w sekcji Bezpieczeństwo."));
         try
@@ -497,6 +508,9 @@ internal sealed class AppHost
         _preview?.End();
         foreach (var window in _remote.Values.ToArray()) window.End();
         _remote.Clear();
+#if WINDOWS
+        StopShortcut.Dispose();
+#endif
         _tray.Dispose();
         if (!Prefs.Save()) Console.Error.WriteLine("Local settings could not be saved before exit.");
     }

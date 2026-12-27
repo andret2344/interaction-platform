@@ -19,8 +19,23 @@ public sealed class PreferenceFileTests : IDisposable
         Assert.False(failed);
         Assert.False(first.StartMinimized);
         Assert.Equal("system", first.Appearance);
+        Assert.Equal("off", first.StopShortcut);
         Assert.Null(first.EncryptedDevice);
         Assert.Empty(first.Permissions);
+    }
+
+    [Theory]
+    [InlineData("F8")]
+    [InlineData("F9")]
+    [InlineData("F10")]
+    public void ShortcutPersistsWithoutRelaxingSafety(string key)
+    {
+        var current = new Preferences { StopShortcut = key, Safety = new LocalSafety(true, true) };
+        Assert.True(current.SaveTo(_profile.FullName));
+        var loaded = Preferences.LoadFrom(_profile.FullName, out var failed);
+        Assert.False(failed);
+        Assert.Equal(key, loaded.StopShortcut);
+        Assert.Equal(current.Safety, loaded.Safety);
     }
 
     [Fact]
@@ -67,6 +82,8 @@ public sealed class PreferenceFileTests : IDisposable
 
     [Theory]
     [InlineData("""{"safety":null}""")]
+    [InlineData("""{"stopShortcut":"F12"}""")]
+    [InlineData("""{"stopShortcut":"A"}""")]
     [InlineData("""{"safety":{"pendingStop":true}}""")]
     [InlineData("""{"safety":{"pendingPause":true,"paused":false}}""")]
     [InlineData("""{"safety":{"pendingSuspend":true,"linksOff":false}}""")]
