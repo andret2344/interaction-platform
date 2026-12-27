@@ -7,9 +7,9 @@ export function privateGuestRequest(input: string, origin: string) {
     const query = decodeURIComponent(url.search)
     // Vite asset hashes can contain "l_". Look for the full v1 credential shape
     // anywhere and reject even short fragments in API paths and parameters.
-    if (/[lgwdt]_[a-zA-Z0-9_-]{43}/.test(path + query)) return false
+    if (/[lgwdtafjhvx]_[a-zA-Z0-9_-]{43}/.test(path + query)) return false
     if (path === '/guest') return !query
     if (!path.startsWith('/api/')) return !query.includes('l_')
-    return !query && /^\/api\/v1\/(guest\/(access|session)|socket\/ticket|requests(\/[a-f0-9]{32}\/cancel)?)$/.test(path)
+    return !query && /^\/api\/v1\/(guest\/(access|session|handoff)|socket\/ticket|requests(\/[a-f0-9]{32}\/cancel)?)$/.test(path)
   } catch { return false }
 }

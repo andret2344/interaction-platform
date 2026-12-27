@@ -7,6 +7,7 @@ import { isLive, newId, type GuestPanel, type Interaction } from '../models'
 import { guestSession, keepGuestSession, takeSecret } from '../guestSecret'
 import { validGuestState } from '../guestState'
 import Preferences from '../components/Preferences.vue'
+import DesktopOffer from '../components/DesktopOffer.vue'
 import Brand from '../components/Brand.vue'
 import RequestComposer from '../components/RequestComposer.vue'
 import RequestList from '../components/RequestList.vue'
@@ -60,6 +61,7 @@ const awaiting = computed(() => panel.value?.requests.some(r => r.id === sent.va
 let secret = takeSecret()
 let previous = guestSession()
 let guest = secret ? '' : previous
+const prepareDesktop = () => api('/guest/handoff', 'POST', {}, guest)
 if (secret) keepGuestSession('')
 let generation = 0
 let readVersion = 0
@@ -236,6 +238,7 @@ onBeforeUnmount(() => {
     <p v-else-if="active >= panel.maxConcurrent" class="notice" role="status">{{ t('Wait for a request to finish or cancel it below.', 'Poczekaj na zakończenie prośby lub anuluj ją poniżej.') }}</p>
     <p v-if="awaiting" class="notice" role="status">{{ t('Request sent. Connecting to the desktop.', 'Wysłano. Łączenie z komputerem.') }}</p>
     <RequestComposer v-if="!panel.used" :allowed="panel.permissions" :busy="sending" :error="error" :disabled="!canSend" @submit="send" />
+    <DesktopOffer :key="panel.sessionId" :prepare="prepareDesktop" />
     <section class="panel">
       <h2>{{ t('Your requests', 'Twoje prośby') }}</h2>
       <RequestList :items="panel.requests" :guest="guest" @changed="reload" />

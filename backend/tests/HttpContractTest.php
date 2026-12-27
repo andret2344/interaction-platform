@@ -101,6 +101,10 @@ final class HttpContractTest extends ApiCase
         $social = $this->send('POST', '/invitations', ['kind'=>'group', 'groupId'=>$shared, 'label'=>'Join'], $a, 201);
         $secret = ['token'=>parse_url($social['url'], PHP_URL_FRAGMENT)];
         $this->send('POST', '/invitations/preview', $secret);
+        $code = $this->send('POST', '/invitations/handoff', $secret, status: 201)['code'];
+        $ticket = $this->send('POST', '/handoffs/redeem', ['code'=>$code])['ticket'];
+        $other = $this->enroll($sam, []);
+        $this->send('POST', '/handoffs/accept', ['ticket'=>$ticket], $other['accountToken']);
         $this->send('POST', '/invitations/accept', $secret, $s);
         $this->send('GET', '/invitations', [], $a);
         $roster = $this->send('GET', '/shared-groups', [], $a);
@@ -125,6 +129,9 @@ final class HttpContractTest extends ApiCase
         $link = $issued['link']['id'];
         $exchange = ['token'=>parse_url($issued['url'], PHP_URL_FRAGMENT)];
         $first = $this->send('POST', '/guest/access', $exchange, status: 201);
+        $launch = $this->send('POST', '/guest/handoff', [], $first['token'], 201)['code'];
+        $guest = $this->send('POST', '/handoffs/redeem', ['code'=>$launch]);
+        $this->send('GET', '/guest/session', [], $guest['token']);
         $this->send('GET', '/guest/session', [], $first['token']);
         $request = $this->send('POST', '/requests', $this->message(), $first['token'], 201);
         $this->send('POST', '/requests/'.$request['id'].'/cancel', [], $first['token']);

@@ -124,6 +124,13 @@ const issuedInvitation = component('Invitation', record({
 }))
 component('InvitationPreview', record(invitation))
 component('InvitationSecret', record({ token: one(token('f'), token('j')) }))
+component('Handoff', record({ code: token('h'), expiresAt: time }))
+component('HandoffCode', record({ code: token('h') }))
+component('HandoffTicket', record({ ticket: token('x') }))
+component('HandoffPreview', one(
+  record({ ...invitation, ticket: token('x'), validUntil: time }),
+  record({ kind: either('guest'), token: token('v'), expiresAt: time }),
+))
 component('InvitationJoined', record({ kind: invitation.kind, joined: flag }))
 component('Invitations', record({ invitations: list(issuedInvitation, 300) }))
 component('NewInvitation', one(
@@ -279,7 +286,7 @@ const securitySchemes = {
   member: { type: 'apiKey', in: 'cookie', name: 'ip_session', description: 'Seven-day HttpOnly SameSite Strict browser session. Secure in production.' },
   desktop: { type: 'http', scheme: 'bearer', bearerFormat: 'opaque', description: 'Native account session bound to the enrollment. Cannot claim requests, use the socket or grant access on another device.' },
   device: { type: 'http', scheme: 'bearer', bearerFormat: 'opaque', description: 'A device token from password enrollment. It authorizes only this desktop.' },
-  guest: { type: 'http', scheme: 'bearer', bearerFormat: 'opaque', description: 'A temporary guest credential from POST /guest/access. The link fragment cannot be used as a bearer.' },
+  guest: { type: 'http', scheme: 'bearer', bearerFormat: 'opaque', description: 'A temporary credential for a guest visit, issued by POST /guest/access or its desktop handoff. The fragment and launch code are never bearers.' },
 }
 const parameters = {
   id: { name: 'id', in: 'path', required: true, schema: id },
@@ -396,6 +403,10 @@ route('Invitations', 'GET', '/invitations', 'invitations', 'List manageable invi
 route('Invitations', 'POST', '/invitations', 'createInvitation', 'Issue a Friend or Group Link and reveal its URL once', account, 'NewInvitation', 'InvitationIssued', 201)
 route('Invitations', 'DELETE', '/invitations/{id}', 'revokeInvitation', 'Revoke an invitation URL', account, 'Empty', 'IdReceipt')
 route('Invitations', 'POST', '/invitations/preview', 'previewInvitation', 'Preview who invited you before signing in', '', 'InvitationSecret', 'InvitationPreview')
+route('Invitations', 'POST', '/invitations/handoff', 'handoffInvitation', 'Prepare a one-use desktop code for at most 90 seconds', '', 'InvitationSecret', 'Handoff', 201)
+route('Guests', 'POST', '/guest/handoff', 'handoffVisit', 'Let the desktop continue this guest visit with its existing limits', guest, 'Empty', 'Handoff', 201)
+route('Invitations', 'POST', '/handoffs/redeem', 'redeemHandoff', 'Consume a launch code to preview an invitation or continue a visit', '', 'HandoffCode', 'HandoffPreview')
+route('Invitations', 'POST', '/handoffs/accept', 'acceptHandoff', 'Accept the previewed invitation once within ten minutes', 'desktop', 'HandoffTicket', 'InvitationJoined')
 route('Invitations', 'POST', '/invitations/accept', 'acceptInvitation', 'Join a group or make a friend without sharing access', account, 'InvitationSecret', 'InvitationJoined')
 route('Open Links', 'GET', '/links', 'listLinks', 'List current and previous links without secrets', account, null, 'OpenLinks', 200,
   'Default summary includes up to 200 rows with current links first. Current includes disabled links and used links with a live visit. All orders by creation time and ID, newest first, and returns next or null.')

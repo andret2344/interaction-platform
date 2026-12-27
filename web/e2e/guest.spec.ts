@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { dismissDesktopOffer } from './desktopOffer'
 import { recoverAccount } from './recovery'
 import { accessible, api, assertRevoked, button, createLink, guestToken, id, openGuest, origin, register, revoke, socketUrl } from './support'
 
@@ -149,6 +150,7 @@ test('PIN and mobile guest, live device, modified payload, acceptance and revoca
     await accessible(page)
     const visitor = await openGuest(browser, url, 'block')
     const pinField = visitor.getByLabel('PIN', { exact: true })
+    await expect(button(visitor, 'Use desktop app')).toHaveCount(0)
     await pinField.fill('0000')
     await button(visitor, 'Open guest panel').click()
     await expect(visitor.getByText(/Incorrect PIN/)).toBeVisible()
@@ -165,6 +167,7 @@ test('PIN and mobile guest, live device, modified payload, acceptance and revoca
     await expect(button(visitor, 'Send request')).toBeDisabled()
     await expect(button(visitor, 'Reaction')).toHaveCount(0)
     await accessible(visitor)
+    await dismissDesktopOffer(visitor)
     await visitor.reload()
     await expect(visitor.getByText('Guest panel', { exact: true })).toBeVisible()
     const guest = await guestToken(visitor)

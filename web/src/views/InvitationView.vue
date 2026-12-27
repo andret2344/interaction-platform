@@ -8,6 +8,7 @@ import { member, notify } from '../state'
 import { invitationRevision, invitationToken, forgetInvitation, type Preview } from '../invitations'
 import Brand from '../components/Brand.vue'
 import Preferences from '../components/Preferences.vue'
+import DesktopOffer from '../components/DesktopOffer.vue'
 
 const router = useRouter()
 const preview = ref<Preview>()
@@ -32,6 +33,7 @@ watch(invitationRevision, async (revision, _, cleanup) => {
     if (active) failure.value = message(e)
   }
 }, { immediate: true })
+const prepareDesktop = () => api('/invitations/handoff', 'POST', { token: invitationToken() })
 function accept() {
   const token = invitationToken()
   const current = preview.value
@@ -75,6 +77,7 @@ function close() {
           <RouterLink class="button primary" :to="{ path:'/login', query:{ next:'/invite' } }">{{ t('Sign in', 'Zaloguj się') }}</RouterLink>
           <RouterLink class="button outline" :to="{ path:'/register', query:{ next:'/invite' } }">{{ t('Create an account', 'Utwórz konto') }}</RouterLink>
         </div>
+        <DesktopOffer :key="invitationRevision" :prepare="prepareDesktop" />
       </template>
       <template v-else-if="failure">
         <h1>{{ t('Invitation unavailable', 'Zaproszenie niedostępne') }}</h1>

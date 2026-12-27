@@ -944,3 +944,11 @@ Previous checkpoint `dd56680`.
 Previous checkpoint `be772ca`.
 
 * Hosted Windows verified that both numeric resources equal 0.2.0.0. The comparison failed on trailing spaces in Inno Setup's fixed-width FileVersion text. Ignore trailing padding and retain strict comparisons of all four numeric parts and the complete displayed value. PowerShell syntax passed. The rest of the installer checks must run again.
+
+## 111 · Optional invitation handoffs from the browser
+
+Previous checkpoint `b4c413f`.
+
+* Added short-lived one-use desktop launch codes, explicit account acceptance tickets and guest aliases. The guest must already have obtained a valid visit, including any PIN. Redis stores only references behind token digests. Both clients share the visit, caps, history, revocation and expiry. Extended the contract and negative tests. The browser asks before offering a native protocol link. It retains all browser functionality after dismissal or an unavailable handler.
+* Passed 91 PHP tests (10,921 assertions), PHPStan, OpenAPI validation, 56 Vitest checks, web typecheck and production build. Three Chromium scenarios passed, including simulated unavailable handler, no credential in storage or request URLs, registration from a Friend Link and anonymous PIN entry.
+* Next wire the fixed protocol into the installer and single-instance desktop, add native previews, explicit social acceptance and an account-free guest sender.

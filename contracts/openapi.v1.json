@@ -2455,6 +2455,186 @@
         }
       }
     },
+    "/invitations/handoff": {
+      "post": {
+        "tags": [
+          "Invitations"
+        ],
+        "operationId": "handoffInvitation",
+        "summary": "Prepare a one-use desktop code for at most 90 seconds",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationSecret"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Handoff"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/guest/handoff": {
+      "post": {
+        "tags": [
+          "Guests"
+        ],
+        "operationId": "handoffVisit",
+        "summary": "Let the desktop continue this guest visit with its existing limits",
+        "security": [
+          {
+            "guest": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Handoff"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/handoffs/redeem": {
+      "post": {
+        "tags": [
+          "Invitations"
+        ],
+        "operationId": "redeemHandoff",
+        "summary": "Consume a launch code to preview an invitation or continue a visit",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HandoffCode"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoffPreview"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/handoffs/accept": {
+      "post": {
+        "tags": [
+          "Invitations"
+        ],
+        "operationId": "acceptHandoff",
+        "summary": "Accept the previewed invitation once within ten minutes",
+        "security": [
+          {
+            "desktop": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HandoffTicket"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationJoined"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/invitations/accept": {
       "post": {
         "tags": [
@@ -4113,7 +4293,7 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "opaque",
-        "description": "A temporary guest credential from POST /guest/access. The link fragment cannot be used as a bearer."
+        "description": "A temporary credential for a guest visit, issued by POST /guest/access or its desktop handoff. The fragment and launch code are never bearers."
       }
     },
     "parameters": {
@@ -5660,6 +5840,141 @@
         },
         "required": [
           "token"
+        ]
+      },
+      "Handoff": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^h_[A-Za-z0-9_-]{43}$",
+            "description": "Secret. Never log this value."
+          },
+          "expiresAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        },
+        "required": [
+          "code",
+          "expiresAt"
+        ]
+      },
+      "HandoffCode": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^h_[A-Za-z0-9_-]{43}$",
+            "description": "Secret. Never log this value."
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "HandoffTicket": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ticket": {
+            "type": "string",
+            "pattern": "^x_[A-Za-z0-9_-]{43}$",
+            "description": "Secret. Never log this value."
+          }
+        },
+        "required": [
+          "ticket"
+        ]
+      },
+      "HandoffPreview": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "friend",
+                  "group"
+                ]
+              },
+              "label": {
+                "$ref": "#/components/schemas/Label"
+              },
+              "group": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Label"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "handle": {
+                "$ref": "#/components/schemas/Handle"
+              },
+              "displayName": {
+                "$ref": "#/components/schemas/Label"
+              },
+              "expiresAt": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Timestamp"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "ticket": {
+                "type": "string",
+                "pattern": "^x_[A-Za-z0-9_-]{43}$",
+                "description": "Secret. Never log this value."
+              },
+              "validUntil": {
+                "$ref": "#/components/schemas/Timestamp"
+              }
+            },
+            "required": [
+              "kind",
+              "label",
+              "group",
+              "handle",
+              "displayName",
+              "expiresAt",
+              "ticket",
+              "validUntil"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "guest"
+                ]
+              },
+              "token": {
+                "type": "string",
+                "pattern": "^v_[A-Za-z0-9_-]{43}$",
+                "description": "Secret. Never log this value."
+              },
+              "expiresAt": {
+                "$ref": "#/components/schemas/Timestamp"
+              }
+            },
+            "required": [
+              "kind",
+              "token",
+              "expiresAt"
+            ]
+          }
         ]
       },
       "InvitationJoined": {

@@ -95,8 +95,12 @@ final readonly class Invitations
     private function lookup(Input $input): array
     {
         $token = $input->only('token')->pattern('token', '/^[fj]_[A-Za-z0-9_-]{43}$/D');
-        $row = $this->db->one(self::SELECT.'WHERE l.digest = ?', [Secrets::digest($token)])
-            ?? throw new Fault('link_invalid', 404);
+        return $this->active($this->db->one(self::SELECT.'WHERE l.digest = ?', [Secrets::digest($token)]));
+    }
+
+    private function active(?array $row): array
+    {
+        if ($row === null) throw new Fault('link_invalid', 404);
         $state = $this->state($row);
         Fault::require($state === 'active', 'link_'.$state, 410);
         return $row;
@@ -108,12 +112,44 @@ final readonly class Invitations
         return $this->describe($this->lookup($input));
     }
 
-    public function accept(Principal $actor, Input $input, string $ip): array
+    public function handoffReference(Input $input): array
+    {
+        $row = $this->lookup($input);
+        return [$row['id'], $row['expires_at']];
+    }
+
+    private function byId(string $id): array
+    {
+        return $this->active($this->db->one(self::SELECT.'WHERE l.id = ?', [$id]));
+    }
+
+    public function handoffPreview(string $id): array
+    {
+        return $this->describe($this->byId($id));
+    }
+
+    private function limitJoins(Principal $actor, string $ip): void
     {
         $this->limits->take('invite-join-ip', $ip, 40, 600);
         $this->limits->take('invite-join', $actor->owner, 20, 600);
-        $candidate = $this->lookup($input);
-        return $this->db->transaction(function () use ($actor, $input, $candidate) {
+    }
+
+    public function accept(Principal $actor, Input $input, string $ip): array
+    {
+        $this->limitJoins($actor, $ip);
+        return $this->join($actor, $this->lookup($input));
+    }
+
+    public function acceptHandoff(Principal $actor, string $id, string $ip): array
+    {
+        $actor->require('desktop');
+        $this->limitJoins($actor, $ip);
+        return $this->join($actor, $this->byId($id));
+    }
+
+    private function join(Principal $actor, array $candidate): array
+    {
+        return $this->db->transaction(function () use ($actor, $candidate) {
             $owner = $candidate['owner_id'];
             $group = $candidate['group_id'];
             Fault::require($actor->owner !== $owner, 'own_invitation', 409);
@@ -123,7 +159,7 @@ final readonly class Invitations
                 $this->db->lockUsers($owner, $actor->owner);
                 $this->auth->current($actor);
             }
-            $row = $this->lookup($input);
+            $row = $this->byId($candidate['id']);
             $added = $group ? $this->groups->join($actor, $group, $members) : $this->contacts->befriend($owner, $actor->owner);
             if ($added) {
                 $updated = $this->db->execute('UPDATE invitation_links SET uses_count = uses_count + 1 WHERE id = ? AND '.self::ACTIVE,

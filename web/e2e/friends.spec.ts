@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { dismissDesktopOffer } from './desktopOffer'
 import { accessible, api, button, id, liveDevice, origin, register } from './support'
 
 test('two members grant per desktop, use a private group, then block from either end', async ({ browser, page }) => {
@@ -17,12 +18,13 @@ test('two members grant per desktop, use a private group, then block from either
     let leaked = false
     peer.on('request', request => {
       const location = new URL(request.url())
-      if (location.origin !== origin || /[fj]_[a-zA-Z0-9_-]{43}/.test(location.pathname + location.search + (request.headers().referer ?? ''))) leaked = true
+      if (location.origin !== origin || /[fjhvx]_[a-zA-Z0-9_-]{43}/.test(location.pathname + location.search + (request.headers().referer ?? ''))) leaked = true
     })
     await peer.goto(url)
     await expect(peer.getByRole('heading', { name:'Friend invitation' })).toBeVisible()
     expect(peer.url() === origin + '/invite').toBe(true)
     await accessible(peer)
+    await dismissDesktopOffer(peer)
     await peer.getByRole('link', { name:'Create an account' }).click()
     const handle = 'social_' + id().slice(0,12), password = id()
     await peer.getByLabel('Display name').fill('Sam')

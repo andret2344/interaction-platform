@@ -16,16 +16,32 @@ final readonly class Auth
 
     public function identify(#[\SensitiveParameter] string $credential, bool $cookie = false): Principal
     {
-        Fault::require((bool) preg_match('/^[wadg]_[A-Za-z0-9_-]{43}$/D', $credential), 'unauthorized', 401);
+        Fault::require((bool) preg_match('/^[wadgv]_[A-Za-z0-9_-]{43}$/D', $credential), 'unauthorized', 401);
         $kind = match ($credential[0]) {
             'w' => 'member',
             'd' => 'device',
             'a' => 'desktop',
-            'g' => 'guest',
+            'g', 'v' => 'guest',
             default => throw new Fault('unauthorized', 401),
         };
         Fault::require($cookie === ($kind === 'member'), 'unauthorized', 401);
+        if ($credential[0] === 'v') {
+            $visit = $this->redis->get('handoff:visit:'.Secrets::digest($credential));
+            Fault::require(is_string($visit), 'unauthorized', 401);
+            return $this->lookup('guest', $visit, false);
+        }
         return $this->lookup($kind, Secrets::digest($credential), true);
+    }
+
+    /** A second transport for an existing visit. It never renews the visit or consumes another seat. */
+    public function guestAlias(string $visit): array
+    {
+        $guest = $this->lookup('guest', $visit, false);
+        $ttl = $guest->expires - time();
+        Fault::require($ttl > 0, 'link_expired', 410);
+        $alias = Secrets::token('v');
+        $this->redis->setex('handoff:visit:'.Secrets::digest($alias), $ttl, $guest->id);
+        return ['kind'=>'guest', 'token'=>$alias, 'expiresAt'=>$guest->expires];
     }
 
     /** Recheck after acquiring the recipient lock, on ticket consumption and each live snapshot. */

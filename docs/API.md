@@ -30,6 +30,13 @@ A device calls `PATCH /availability` with `availability` set to `dnd` or `offlin
 
 The recipient may `POST /requests/{id}/report` with `category` set to `spam`, `harassment`, `unsafe` or `other`. This stops the guest visit, flow or individual request. Only the first report per interaction is recorded. Revoke a reusable URL or block a registered sender separately to prevent further attempts.
 
+## Optional web-to-desktop handoff
+
+1. Use the normal HTTPS landing page first. The visitor can stay in the browser. Only on request, call `POST /invitations/handoff` with the fragment in a JSON `token` field, or `POST /guest/handoff` with an empty object and the current visit bearer. A protected Open Link requires successful PIN entry first. A 201 response contains `code` and `expiresAt`.
+2. Offer a regular, user-activated link with exact syntax `interaction-platform://invite/<code>`. Only a freshly generated `h_` code plus 43 base64url characters belongs here. It lasts at most 90 seconds. Never pass a permanent fragment, account credential, PIN, arbitrary URL or command to a protocol handler.
+3. The app uses its compiled origin for `POST /handoffs/redeem` with only the `code` field. Atomic consumption returns either the invitation preview with a one-use `ticket` and `validUntil`, or a guest response with `kind` equal to `guest`, a visit alias `token` and the existing `expiresAt`. Expired, missing and reused codes return 410 `handoff_expired`. Request a fresh one from the landing page.
+4. A social invitation still needs explicit confirmation from a signed-in desktop. Submit only the `ticket` to `POST /handoffs/accept` with the native account bearer within ten minutes and before link expiry. A guest needs no account. The guest alias uses the same visit, permissions, history, use counters and deadline as the browser. Ending the visit on either client ends it on both. A new handoff cannot revive withdrawn access.
+
 ## Invitations and shared groups
 
 Create a Friend Link with `POST /invitations` using `{kind: "friend", label}`. A Group Link needs kind `group` and `groupId` for a shared group you own or administer. Optional `expiresIn` is 60 to 31,536,000 seconds and `maxUses` is 1 to 1,000. Omit either value or send null to leave it unlimited. Capture the full URL once. Only its digest is stored. `GET /invitations` shows manageable entries. `DELETE /invitations/{id}` prevents future joins.

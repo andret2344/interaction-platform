@@ -1,5 +1,10 @@
 # Decisions
 
+## Invitation handoff
+
+* Open a first-party web page first. Prepare the launch code only on explicit request. A second real link gesture supports browsers that require direct user activation for external protocols. Keep the original browser flow available even when the visitor declines the system prompt or has no installed app.
+* Use separate Redis namespaces for 90-second launch references, ten-minute social invitation tickets and aliases for existing guest sessions. Store only digests as keys and references as values. Atomic redemption and current database checks keep expired or withdrawn access from returning. A social ticket authorizes a preview pending a separate signed-in action. An Open Link visitor keeps the same visit after changing apps, including any PIN requirement, frequency limits and remaining uses.
+
 ## Windows sign-in and installation
 
 * A new per-user installation selects sign-in startup by default and discloses tray behavior on the installer task page. Use the existing installation and actual current-user Run command to preserve opt-out on upgrade, including an entry removed outside the app. The installer and app recognize only their own quoted target. An explicit uninstall removes owned startup and local credentials. A portable launch alone never edits startup.
