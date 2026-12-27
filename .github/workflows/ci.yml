@@ -57,6 +57,8 @@ jobs:
           test "$(cat "$release/REVISION")" = "$GITHUB_SHA"
           php -r 'if (json_decode(file_get_contents($argv[1]), true, flags: JSON_THROW_ON_ERROR)["dev"] !== false) exit(1);' "$release/backend/vendor/composer/installed.json"
           echo "IP_TEST_RELEASE=$release" >> "$GITHUB_ENV"
+          echo "IP_TEST_BUNDLE=$bundle" >> "$GITHUB_ENV"
+          echo "IP_TEST_BUNDLE_SHA256=$(sha256sum "artifacts/$bundle" | cut -d' ' -f1)" >> "$GITHUB_ENV"
       - name: Install browser test dependencies
         run: |
           cd web
@@ -84,6 +86,25 @@ jobs:
           curl -fsS http://127.0.0.1:5173/sw.js -o "$RUNNER_TEMP/served-worker.js"
           cmp "$IP_TEST_RELEASE/web/dist/sw.js" "$RUNNER_TEMP/served-worker.js"
           IP_TEST_PWA=1 npm run test:e2e
+      - name: Confirm the tested archive before handoff
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/develop/')
+        working-directory: artifacts
+        run: |
+          sha256sum --check "$IP_TEST_BUNDLE.sha256"
+          test "$(sha256sum "$IP_TEST_BUNDLE" | cut -d' ' -f1)" = "$IP_TEST_BUNDLE_SHA256"
+          test "$(tar -xOf "$IP_TEST_BUNDLE" REVISION)" = "$GITHUB_SHA"
+          sha256sum "$IP_TEST_BUNDLE"
+      - name: Keep the service bundle for review
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/develop/')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: service-bundle
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            artifacts/${{ env.IP_TEST_BUNDLE }}
+            artifacts/${{ env.IP_TEST_BUNDLE }}.sha256
   web:
     runs-on: ubuntu-latest
     defaults:

@@ -44,6 +44,13 @@ sha256sum --check Interaction-Platform-service-*.tar.gz.sha256
 
 The script reads a limited set of tracked paths at HEAD. It installs production PHP dependencies from the lockfile without plugins or scripts, checks the platform, builds the Vue app from `npm ci` and inspects the archive members. The resulting archive contains `REVISION`, `backend` including vendor and migrations, `contracts`, `infra/debian` and `web/dist`. The generated `web/dist/third-party-notices.txt` carries the terms for bundled web dependencies, including the font and icon set. Serve it at the root with the static files. It is also available for download in Settings. Keep build dependencies off the runtime host. Verify the SHA-256 against a value obtained through a trusted channel. Checksums do not prove authorship.
 
+On pushes to `develop/**`, the [platform workflow](../.github/workflows/ci.yml) retains the tested service archive and its checksum as the `service-bundle` artifact for seven days. Use a successful run of the intended revision. Unzip the Actions download in an empty directory, compare the inner tarball digest with the **Confirm the tested archive before handoff** step and check the full commit ID before extracting. The separate Windows testing filesystem is disposable and contains no deployment bundle.
+
+```sh
+sha256sum --check Interaction-Platform-service-*.tar.gz.sha256
+tar -xOf Interaction-Platform-service-*.tar.gz REVISION
+```
+
 ### 2. Prepare the machine
 
 The following host commands assume a root shell, except for application services, which always run unprivileged. Use an existing organizational provisioning process for the MySQL 8.4 LTS repository, backups, firewall, TLS and system updates. On a dedicated host install the runtime components. The instance launched by `interaction-api.service` uses its own pool and Unix socket. Disable a default pool only if you know it is unused.
