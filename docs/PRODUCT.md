@@ -7,15 +7,19 @@ Interaction Platform connects people through short invitations. A member can sen
 | Goal | Use | Who decides |
 | --- | --- | --- |
 | Try an interaction alone | Desktop **Playground**, even when offline | The person at the keyboard chooses the example and can cancel the preview. No account data or points change. |
-| Invite a guest or an audience | Web **Open Links** | The owner chooses one named desktop, specific types, time, use and traffic limits and an optional PIN. Each visitor receives a separate session. Allowed interactions start automatically. Expiry and total uses are optional. |
-| Connect two members | Web **Connections** and **Interactions** | Both accept the friendship. Each grants access separately for each receiving device. A sender can keep a private group of up to five recipients. Each receiving device checks the grant locally. |
+| Invite a guest or an audience | Desktop **New Open Link** or web **Open Links** | The owner chooses one named desktop, specific types, time, use and traffic limits and an optional PIN. Each visitor receives a separate session. Allowed interactions start automatically. Expiry and total uses are optional. |
+| Connect two members | Desktop **People** or web **Connections** and **Interactions** | Both accept the friendship. Each grants access separately for each receiving device. A sender can keep a private group of up to five recipients. Each receiving device checks the grant locally. |
 | Run a sequence | Web **Flows** | The recipient opts in to automation on one grant. The sender builds and validates a graph. Both can end a run. Every step needs current access and completes or stops. |
 | Maintain a personal points balance | Web **Rewards** | The owner opts in, defines rewards or achievements and can record positive entries. A remote award needs explicit permission and a confirmed completion. |
 | See what happened or withdraw access | **Activity**, **Safety Center**, **Settings** and desktop tray | Review incoming and outgoing records, end a visit, remove permission, change your password, block a member, revoke a device or browser, pause or stop. |
 
+## Desktop home
+
+After signing in, use **Invite a friend** or **New Open Link** for a one-time display of the URL. **People** shows invitations, friends and group members. View a person or group to grant access, check effective permissions, choose a receiving computer, send an interaction or cancel a running one. The remote editor offers the available catalog subset. Playground remains a separate local experience. **Links** lists current Open Links on this computer, visits and manageable invitations. **Activity** combines social and security events with request controls. Notification settings can mute any individual interaction type independently of access. **Settings → Devices and sessions** manages computer names, revocation and browser sign-out.
+
 ## Permission presets
 
-Create a preset in Settings to reuse a selection with friends, the people selected in a shared group, or guests. Applying it fills the draft with the types available on this computer. Review any skipped types before saving. Changing a preset leaves existing access unchanged. Withdraw a permission on the relevant person, group or link.
+Create a preset in web Settings or desktop Permissions to reuse a selection with friends, the people selected in a shared group, or guests. Applying it fills the draft with the types available on this computer. Review any skipped types before saving. Changing a preset leaves existing access unchanged. Withdraw a permission on the relevant person, group or link.
 
 To report an incoming interaction, open its details in Activity, choose **Report abuse** and select a reason. Reporting ends the associated visit, flow or interaction. You can also block the sender or revoke the shared URL.
 

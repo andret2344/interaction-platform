@@ -9,7 +9,10 @@ using static Interaction.Desktop.Views.Design;
 
 namespace Interaction.Desktop.Views;
 
-internal sealed class Playground(AppHost host)
+internal sealed record SendTarget(string Name, string[] Allowed, Action<InteractionSpec> Send);
+
+/// <summary>One catalog editor. Playground is always local. Only a selected grant provides a sender.</summary>
+internal sealed class Playground(AppHost host, SendTarget? target = null)
 {
     private readonly Design _ui = host.Ui;
     private readonly ContentControl _editor = new();
@@ -24,6 +27,7 @@ internal sealed class Playground(AppHost host)
         var list = Stack(4);
         foreach (var (kind, definition) in host.Catalog.Interactions)
         {
+            if (target != null && !target.Allowed.Contains(kind)) continue;
             var button = _ui.Button(definition.Title.In(Locale), () => Select(kind), "flat");
             button.HorizontalAlignment = HorizontalAlignment.Stretch;
             button.HorizontalContentAlignment = HorizontalAlignment.Left;
@@ -31,6 +35,7 @@ internal sealed class Playground(AppHost host)
             list.Children.Add(button);
         }
         string[] kinds = _choices.Keys.ToArray();
+        if (kinds.Length == 0) return _ui.Note(L("No supported interactions.", "Brak obsługiwanych interakcji."));
         _picker.ItemsSource = kinds.Select(kind => host.Catalog.Interactions[kind].Title.In(Locale)).ToArray();
         AutomationProperties.SetName(_picker, L("Interaction type", "Typ interakcji"));
         _picker.SelectionChanged += (_, _) =>
@@ -40,7 +45,7 @@ internal sealed class Playground(AppHost host)
         };
         var menu = _ui.Card(list, 10);
         var columns = Columns("205,*", 14, menu, _editor);
-        var body = Stack(13, _ui.Note(L("Private practice. Nothing here is sent to another person.",
+        var body = Stack(13, _ui.Note(target != null ? L("Send to ", "Wyślij do ") + target.Name : L("Private practice. Nothing here is sent to another person.",
                 "Prywatne próby. Niczego nie wysyłamy innym osobom.")), _picker, columns);
         body.SizeChanged += (_, e) =>
         {
@@ -51,7 +56,7 @@ internal sealed class Playground(AppHost host)
             columns.ColumnDefinitions[0].Width = new GridLength(narrow ? 0 : 205);
             columns.ColumnSpacing = narrow ? 0 : 14;
         };
-        Select("message");
+        Select(kinds[0]);
         return body;
     }
 
@@ -93,6 +98,7 @@ internal sealed class Playground(AppHost host)
                     var options = Stack(3);
                     foreach (var name in field.Options!)
                     {
+                        if (target != null && !target.Allowed.Contains(name)) continue;
                         pool[name] = _ui.Check(host.Catalog.Interactions[name].Title.In(Locale),
                             value.EnumerateArray().Any(v => v.GetString() == name));
                         options.Children.Add(pool[name]);
@@ -139,22 +145,23 @@ internal sealed class Playground(AppHost host)
         error.IsVisible = false;
         controls.Children.Add(error);
         controls.Children.Add(ResponsiveColumns("Auto,Auto", 8, 356,
-            _ui.Button(L("Run preview", "Uruchom podgląd"), () =>
+            _ui.Button(target == null ? L("Run preview", "Uruchom podgląd") : L("Send", "Wyślij"), () =>
             {
                 var config = JsonSerializer.SerializeToElement(extract.ToDictionary(e => e.Key, e => e.Value()));
                 var spec = new InteractionSpec(kind, config, Read(duration));
                 error.IsVisible = false;
-                if (host.Paused || !host.Catalog.Validate(spec))
+                if ((host.Paused && target == null) || !host.Catalog.Validate(spec))
                 {
                     error.IsVisible = true;
-                    error.Text = host.Paused ? L("Resume interactions to preview.", "Wznów interakcje, aby uruchomić podgląd.")
+                    error.Text = host.Paused && target == null ? L("Resume interactions to preview.", "Wznów interakcje, aby uruchomić podgląd.")
                         : L("Check the fields and use unique options.", "Sprawdź pola i użyj różnych opcji.");
                     return;
                 }
-                host.Preview(spec);
+                if (target == null) host.Preview(spec);
+                else target.Send(spec);
             }, "primary", "play"),
             _ui.Button(L("Reset example", "Przywróć przykład"), () => Select(kind))));
-        controls.Children.Add(_ui.Note(L("Use Dismiss or Escape to cancel at any time.", "Anuluj w dowolnej chwili przyciskiem Zamknij lub Escape.")));
+        if (target == null) controls.Children.Add(_ui.Note(L("Use Dismiss or Escape to cancel at any time.", "Anuluj w dowolnej chwili przyciskiem Zamknij lub Escape.")));
         var card = _ui.Card(controls);
         card.VerticalAlignment = VerticalAlignment.Top;
         _editor.Content = card;

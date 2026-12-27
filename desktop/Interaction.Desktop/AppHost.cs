@@ -19,6 +19,7 @@ internal sealed class AppHost
     private InteractionWindow? _preview;
     private DeviceApi? _api;
     private bool _ready;
+    private bool _revocationShown;
     private bool _localPause;
     private bool _busy;
     private readonly bool _loadError;
@@ -184,6 +185,12 @@ internal sealed class AppHost
         ServiceException { Code: "invalid_credentials" } => L("Check your handle and password.", "Sprawdź nazwę i hasło."),
         ServiceException { Code: "invalid_code" } => L("Check the code or request a new one.", "Sprawdź kod lub poproś o nowy."),
         ServiceException { Status: 429 } => L("Too many attempts. Try again later.", "Zbyt wiele prób. Spróbuj później."),
+        ServiceException { Code: "empty_members" } => L("Choose at least one group member.", "Wybierz co najmniej jednego członka grupy."),
+        ServiceException { Code: "empty_scope" } => L("Choose at least one interaction.", "Wybierz co najmniej jedną interakcję."),
+        ServiceException { Code: "invalid_pool" } => L("Choose two more types for Surprise.", "Wybierz dwa dodatkowe typy dla niespodzianki."),
+        ServiceException { Code: "device_unavailable" } => L("This computer is unavailable.", "Ten komputer jest niedostępny."),
+        ServiceException { Code: "preset_changed" } => L("The preset changed. Reopen it before editing.", "Zestaw uległ zmianie. Otwórz go ponownie przed edycją."),
+        ServiceException { Code: "permission_denied" } => L("Access has changed. Check current permissions.", "Dostęp się zmienił. Sprawdź bieżące uprawnienia."),
         ServiceException { Status: 422 } => L("Check the fields and permissions.", "Sprawdź pola i uprawnienia."),
         ServiceException { Status: 401 } => L("This device is no longer authorized.", "To urządzenie nie ma już dostępu."),
         ServiceException { Code: "conflict" } => L("That handle is already in use.", "Ta nazwa użytkownika jest już zajęta."),
@@ -231,6 +238,7 @@ internal sealed class AppHost
         _preview?.End();
         Receipts.Clear();
         _api = api;
+        _revocationShown = false;
         Device = device;
         Client = new Receiver(api, device, Catalog, Prefs.Safety);
         Client.Changed += Update;
@@ -346,6 +354,11 @@ internal sealed class AppHost
         if (Client?.Status == ConnectionStatus.Revoked)
         {
             Receipts.Clear();
+            if (!_revocationShown && _ready)
+            {
+                _revocationShown = true;
+                Main.Navigate("home");
+            }
             if (Prefs.EncryptedDevice != null)
             {
                 Prefs.Remember(null);
@@ -359,7 +372,7 @@ internal sealed class AppHost
             window.PlaceBeside(ActiveWindows);
             _remote[invite.Request.Id] = window;
             window.Show();
-            if (Prefs.Notifications && !Main.IsVisible)
+            if (Prefs.NotifyFor(invite.Request.Kind) && !Main.IsVisible)
                 _tray.Notify(Brand.Name, L("An authorized interaction started.", "Rozpoczęto dozwoloną interakcję."));
         }
         var color = Paused || Availability.Current == "dnd" ? "paused" : Active > 0 ? "active" :

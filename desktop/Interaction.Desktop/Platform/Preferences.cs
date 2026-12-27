@@ -23,6 +23,8 @@ internal sealed class Preferences
     public bool StartMinimized { get; set; }
     public bool RememberSignIn { get; set; } = true;
     public bool Notifications { get; set; } = true;
+    public HashSet<string> MutedKinds { get; set; } = [];
+    public bool NotifyFor(string kind) => Notifications && !MutedKinds.Contains(kind);
     public bool ReducedMotion { get; set; }
     public bool Onboarded { get; set; }
     public string? EncryptedDevice { get; set; }
@@ -46,6 +48,7 @@ internal sealed class Preferences
                 ?? throw new JsonException();
             var safety = prefs.Safety;
             if (prefs.Locale is not ("en" or "pl") || prefs.Accent is not ("violet" or "ocean" or "forest") ||
+                prefs.MutedKinds.Count > 64 || prefs.MutedKinds.Any(kind => !Catalog.SafeText(kind, 32)) ||
                 prefs.Permissions.Length > 64 || prefs.Permissions.Any(string.IsNullOrWhiteSpace) ||
                 prefs.Permissions.Distinct(StringComparer.Ordinal).Count() != prefs.Permissions.Length ||
                 !AvailabilityState.Valid(safety.Availability) || (safety.PendingAvailability && AvailabilityState.Allows(safety.Availability)) ||

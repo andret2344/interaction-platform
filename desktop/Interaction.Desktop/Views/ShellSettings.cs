@@ -56,7 +56,13 @@ internal sealed partial class ShellWindow
         {
             if (_page == "permissions" && section.IsLoaded) checks.Values.First().Focus();
         }, DispatcherPriority.Loaded);
-        return _ui.Card(section);
+        return Stack(14, _ui.Card(section), _ui.Card(Stack(10,
+            _ui.Title(L("People and links", "Osoby i linki"), 18),
+            _ui.Note(L("Choose who can start interactions within the limits above. A preset only fills in the form.",
+                "Wybierz, kto może uruchamiać interakcje w powyższych granicach. Zestaw tylko wypełnia formularz.")),
+            Actions(_ui.Button(L("Friends and groups", "Znajomi i grupy"), () => Navigate("people"), "accent"),
+                _ui.Button(L("Open Links", "Otwarte linki"), () => Navigate("links"), "accent"),
+                _ui.Button(L("Presets", "Zestawy"), PresetEditor, "soft")))));
     }
 
     private Control Safety()
@@ -133,7 +139,7 @@ internal sealed partial class ShellWindow
                 "Minimalizacja chowa okno do zasobnika. Wybierz Zakończ, aby zamknąć aplikację.")));
         }
         else system.Children.Add(_ui.Note(L("No tray detected. Closing will exit the application.", "Nie wykryto zasobnika. Zamknięcie zakończy aplikację.")));
-        system.Children.Add(Setting(L("Desktop notifications", "Powiadomienia systemowe"), _prefs.Notifications, v => _prefs.Notifications = v));
+        system.Children.Add(_ui.Button(L("Interaction notifications", "Powiadomienia o interakcjach"), NotificationSettings, "accent"));
         if (Preferences.SupportsStartup)
         {
             try
@@ -158,7 +164,11 @@ internal sealed partial class ShellWindow
         var result = Stack(16, appearance, _ui.Card(system));
         if (_host.Device != null)
         {
-            if (_host.Attached) result.Children.Insert(0, AccountSecurity(_host.Device));
+            if (_host.Attached)
+            {
+                result.Children.Insert(0, AccountSecurity(_host.Device));
+                result.Children.Insert(1, _ui.Button(L("Devices and sessions", "Urządzenia i sesje"), Devices, "accent", "desktop"));
+            }
             var confirm = new ContentControl();
             var remove = _ui.Button(L("Sign out", "Wyloguj się"), () =>
                 confirm.Content = Stack(10,
@@ -188,8 +198,8 @@ internal sealed partial class ShellWindow
                 };
                 device.Children.Add(remember);
             }
-            device.Children.Add(_ui.Note(L("Without a saved sign-in, the next launch needs a new enrollment. Remove unused desktops in web Settings.",
-                "Bez zapisanego logowania następne uruchomienie wymaga nowej rejestracji. Usuń nieużywane komputery w ustawieniach w przeglądarce.")));
+            device.Children.Add(_ui.Note(L("Without a saved sign-in, the next launch needs a new enrollment. Remove unused desktops in Devices and sessions.",
+                "Bez zapisanego logowania następne uruchomienie wymaga nowej rejestracji. Usuń nieużywane komputery w sekcji Urządzenia i sesje.")));
             device.Children.Add(remove);
             device.Children.Add(confirm);
             result.Children.Add(_ui.Card(device));

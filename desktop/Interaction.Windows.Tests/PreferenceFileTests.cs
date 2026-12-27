@@ -22,6 +22,23 @@ public sealed class PreferenceFileTests : IDisposable
         Assert.Empty(first.Permissions);
     }
 
+    [Fact]
+    public void NotificationChoicesAreIndependentOfDevicePermissionsAndSafety()
+    {
+        var current = new Preferences { Permissions = ["message", "reaction"], Safety = new LocalSafety(true, true) };
+        Assert.True(current.NotifyFor("reaction"));
+        current.MutedKinds.Add("reaction");
+        Assert.True(current.SaveTo(_profile.FullName));
+        var loaded = Preferences.LoadFrom(_profile.FullName, out var failed);
+        Assert.False(failed);
+        Assert.True(loaded.NotifyFor("message"));
+        Assert.False(loaded.NotifyFor("reaction"));
+        loaded.Notifications = false;
+        Assert.False(loaded.NotifyFor("message"));
+        Assert.Equal(current.Permissions, loaded.Permissions);
+        Assert.Equal(current.Safety, loaded.Safety);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("{")]

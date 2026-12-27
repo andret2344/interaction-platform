@@ -22,6 +22,8 @@ internal sealed partial class ShellWindow : Window
     private ContentControl _notice = new();
     private ContentControl _status = new();
     private ContentControl _body = new();
+    private ScrollViewer _scroll = new();
+    private bool _inPanel;
     private ContentControl _toolbar = new();
     private string L(string en, string pl) => _prefs.L(en, pl);
 
@@ -51,6 +53,12 @@ internal sealed partial class ShellWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         KeyDown += (_, args) =>
         {
+            if (_inPanel && args.Key == Key.Escape && args.KeyModifiers == KeyModifiers.None)
+            {
+                Navigate(_page);
+                args.Handled = true;
+                return;
+            }
             if (args.KeyModifiers != KeyModifiers.Control || !_host.Attached) return;
             if (args.Key == Key.P)
             {
@@ -90,6 +98,9 @@ internal sealed partial class ShellWindow : Window
     {
         ["home"] = (L("Dashboard", "Pulpit"), "home"),
         ["play"] = (L("Playground", "Plac zabaw"), "play"),
+        ["people"] = (L("People", "Kontakty"), "people"),
+        ["links"] = (L("Links", "Linki"), "link"),
+        ["activity"] = (L("Activity", "Aktywność"), "clock"),
         ["permissions"] = (L("Permissions", "Uprawnienia"), "permissions"),
         ["safety"] = (L("Safety Center", "Bezpieczeństwo"), "shield"),
         ["settings"] = (L("Settings", "Ustawienia"), "settings"),
@@ -97,6 +108,8 @@ internal sealed partial class ShellWindow : Window
 
     public void Render()
     {
+        _inPanel = false;
+        if (!_host.Attached && _page is "people" or "links" or "activity" or "permissions") _page = "home";
         Background = _ui.Background;
         Foreground = _ui.Ink;
         _notice = new();
@@ -107,6 +120,7 @@ internal sealed partial class ShellWindow : Window
         var labels = new List<Control>();
         foreach (var (key, (name, glyph)) in Pages)
         {
+            if (!_host.Attached && key is "people" or "links" or "activity" or "permissions") continue;
             var item = _ui.Button(name, () => Navigate(key), key == _page ? "accent" : "flat", glyph);
             item.HorizontalAlignment = HorizontalAlignment.Stretch;
             item.HorizontalContentAlignment = HorizontalAlignment.Left;
@@ -139,12 +153,12 @@ internal sealed partial class ShellWindow : Window
         var title = _ui.Title(Pages[_page].Title, 25);
         var heading = ResponsiveGrid("Auto,*", 15, 4, 400, title, _status);
         var header = ResponsiveColumns("*,Auto", 8, 504, heading, _toolbar);
-        var scroll = new ScrollViewer
+        _scroll = new ScrollViewer
         {
             Content = _body, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
         };
-        var main = Rows("Auto,Auto,*", 12, header, _notice, scroll);
+        var main = Rows("Auto,Auto,*", 12, header, _notice, _scroll);
         main.Margin = new Thickness(28, 24, 28, 20);
         var layout = Columns("212,*", 0, aside, main);
         bool? compact = null;
@@ -222,7 +236,7 @@ internal sealed partial class ShellWindow : Window
         pause.IsEnabled = controls.PauseEnabled;
         _toolbar.Content = Row(8, pause,
             _ui.Button(L("Emergency stop", "Zatrzymaj wszystko"), _host.EmergencyStop, "stop", "stop"));
-        if (_lastState != "" && (_page == "safety" || (_page == "home" && _host.Device != null) ||
+        if (_lastState != "" && !_inPanel && (_page == "safety" || (_page == "home" && _host.Device != null) ||
             (_page == "settings" && _host.Client?.Status == ConnectionStatus.Revoked) ||
             (_page == "permissions" && _lastPermissions != permissions))) FillBody();
         _lastPermissions = permissions;
@@ -231,10 +245,14 @@ internal sealed partial class ShellWindow : Window
 
     private void FillBody()
     {
+        _inPanel = false;
         _body.Content = _page switch
         {
             "home" when _host.Device == null => Connect(),
             "home" => Dashboard(),
+            "people" => AccountView(People),
+            "links" => AccountView(ManageLinks),
+            "activity" => AccountView(Activity),
             "permissions" => Permissions(),
             "safety" => Safety(),
             "settings" => Settings(),
@@ -357,43 +375,4 @@ internal sealed partial class ShellWindow : Window
         return _ui.Field(L("Availability", "Dostępność"), picker);
     }
 
-    private Control Dashboard()
-    {
-        var device = _host.Device!;
-        var primary = _host.Client?.Status == ConnectionStatus.Revoked
-            ? _ui.Button(L("Reconnect", "Połącz ponownie"), () => _host.Run(() => _host.Disconnect(false)), "primary")
-            : _ui.Button(L("Manage Open Links", "Zarządzaj linkami"), () => Web("/links"), "primary", "link");
-        var hero = _ui.Card(Stack(13,
-            _ui.Text(L("THIS COMPUTER", "TEN KOMPUTER"), 11, _ui.Accent, FontWeight.Bold),
-            _ui.Title(_host.Client?.Gate.ServerLabel ?? device.Label, 28), AvailabilityPicker(),
-            _ui.Text(_host.Paused
-                ? L("Incoming interactions are paused.", "Interakcje przychodzące są wstrzymane.")
-                : L("Allowed interactions start automatically. You can stop them at any time.",
-                    "Dozwolone interakcje uruchamiają się automatycznie. Możesz je w każdej chwili zatrzymać.")),
-            ResponsiveColumns("Auto,Auto", 10, 372, primary, _ui.Button(L("Playground", "Plac zabaw"), () => Navigate("play"), "soft", "play"))), 25, _ui.Tint);
-        var permissions = _ui.Card(Stack(9, _ui.Title(L("Allowed interactions", "Dozwolone interakcje"), 16),
-            _ui.Note(L($"{_host.EffectivePermissions.Length} of 13 allowed locally", $"Lokalnie dozwolone: {_host.EffectivePermissions.Length} z 13")),
-            _ui.Button(L("Review permissions", "Sprawdź uprawnienia"), () => Navigate("permissions"), "soft", "permissions")));
-        var sessions = _ui.Card(Stack(9, _ui.Title(L("Current activity", "Bieżąca aktywność"), 16),
-            _ui.Note(_host.Active > 0 ? L($"Active windows: {_host.Active}", $"Aktywne okna: {_host.Active}") : L("No active interactions", "Brak aktywnych interakcji")),
-            _host.Active > 0 ? _ui.Button(L("Review activity", "Sprawdź aktywność"), _host.BringForward, "accent")
-                : _ui.Button(L("Safety Center", "Bezpieczeństwo"), () => Navigate("safety"), "soft", "shield")));
-        var history = Stack(12, _ui.Title(L("This session", "Ta sesja"), 17));
-        if (_host.Receipts.Count == 0) history.Children.Add(_ui.Note(L("Finished interactions will appear here.", "Tutaj pojawią się zakończone interakcje.")));
-        foreach (var item in _host.Receipts)
-        {
-            var label = _host.Catalog.Interactions[item.Kind].Title.In(_prefs.Locale);
-            var status = item.Status switch
-            {
-                ReceiptStatus.Completed => L("Completed", "Ukończono"),
-                ReceiptStatus.Dismissed => L("Dismissed", "Zamknięto"),
-                ReceiptStatus.Stopped => L("Stopped", "Zatrzymano"),
-                _ => L("Unconfirmed", "Niepotwierdzone"),
-            };
-            var source = item.Local ? L("Playground", "Plac zabaw") : L("Incoming", "Przychodzące");
-            history.Children.Add(Columns("*,Auto,Auto", 12, Stack(3, _ui.Text(label), _ui.Note(source)),
-                _ui.Note(status), _ui.Note(item.Time.ToString("HH:mm"))));
-        }
-        return Stack(16, hero, ResponsiveColumns("*,*", 16, 548, permissions, sessions), _ui.Card(history));
-    }
 }

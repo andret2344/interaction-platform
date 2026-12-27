@@ -899,3 +899,11 @@ Previous checkpoint `c612d6d`.
 
 * Added validated native views of the account, sessions, grants, shared groups, visits, invitations, presets and activity. Kept routes fixed and verified that returned invitation URLs match the expected service, exact fragment type and route. User-provided identifiers cannot change API routes. The control client cannot use an account credential as a delivery token.
 * Core built without warnings. Six targeted tests passed including URL rejection, redirects, authorization receipts and a live native scenario. The real client created a group, issued and revoked invitations, shared a permanent Open Link and verified that editing a preset did not change it. Next use the transport in the desktop shell.
+
+## 105 · Desktop home and permission administration
+
+Previous checkpoint `ce4795d`.
+
+* Simplified the authenticated dashboard around availability, quick sharing, active interactions, friends and groups. The signed-out shell hides all account and permissions panels. Added native contacts, group roles, grant editing with templates, invitation and Open Link management, visit termination, reports, blocking, account activity, renaming and remote revocation. The catalog editor only sends when opened with an explicit target. Playground has no sender. Muting notifications by interaction type leaves access, tray and safety untouched.
+* Both desktop targets built without warnings. The isolated X11 and Chromium receiver test passed in 73 seconds including stop, restore, withdrawal, session recovery and exit. Reviewed actual Avalonia captures of dashboard, people, activity and the scoped Open Link editor. The settings suite passed 12 tests on Linux with 4 Windows-only skips. Both hosted checks passed on ce4795d.
+* Resumed after the environment paused. Confirmed the remote head and the locally completed UI tests before restarting the test-only services. Next implement system appearance and monitor-aware restoration with DPI coverage.

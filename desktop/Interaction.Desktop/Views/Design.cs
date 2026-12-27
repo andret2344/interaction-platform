@@ -209,6 +209,7 @@ internal sealed class Design(Preferences prefs)
     {
         var path = key switch
         {
+            "people" => "M9 3 A4 4 0 1 1 8.99 3 M2 21 V19 Q2 14 9 14 Q16 14 16 19 V21 M16 4 Q22 7 16 11 M18 14 Q22 15 22 21",
             "home" => "M3 10 L12 3 21 10 V21 H15 V14 H9 V21 H3 Z",
             "play" => "M12 2 A10 10 0 1 1 11.99 2 M10 8 L16 12 10 16 Z",
             "shield" => "M12 2 L21 6 V11 Q21 18 12 22 Q3 18 3 11 V6 Z M8 12 L11 15 16 9",
