@@ -89,6 +89,7 @@ final class HttpContractTest extends ApiCase
         $generation = $this->online($device);
         $this->send('POST', '/socket/ticket', ['protocol' => 2], $device['token']);
 
+        $this->send('PATCH', '/availability', ['availability'=>'away', 'safetyRevision'=>$this->safetyVersion($a)], $device['token']);
         $connection = $this->friends($sam, $alex);
         $target = ['delivery'=>'automatic', 'deviceId'=>$deviceId, 'permissions'=>$permissions, 'expiresIn'=>900];
         $shared = $this->send('POST', '/shared-groups', ['label'=>'Our club'], $a, 201)['id'];

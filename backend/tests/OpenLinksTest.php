@@ -552,6 +552,52 @@ final class OpenLinksTest extends ApiCase
         self::assertSame('used', $this->send('GET', '/links', [], $owner['token'])['links'][0]['state']);
     }
 
+    public function testDeviceStatusAndEmergencyReleaseAreIsolatedAcrossReceivers(): void
+    {
+        $owner = $this->member();
+        $auth = $owner['token'];
+        $first = $this->enroll($owner);
+        $second = $this->enroll($owner);
+        $generation = $this->online($first);
+        $this->online($second);
+        [, $key] = $this->link($owner, $first);
+        [, $another] = $this->link($owner, $second);
+        $visitor = $this->join($key);
+        $peer = $this->join($another);
+        $availability = '/availability';
+        foreach ([$auth, $visitor] as $token) {
+            $this->send('PATCH', $availability, ['availability'=>'dnd'], $token, 403);
+        }
+        $this->send('PATCH', $availability, ['availability'=>'unknown'], $first['token'], 422);
+        $this->send('PATCH', $availability, ['availability'=>'away'], $first['token'], 422);
+        $v = $this->safetyVersion($auth);
+        $this->send('PATCH', $availability, ['availability'=>'away', 'safetyRevision'=>$v], $first['token']);
+        $id = $this->send('POST', '/requests', $this->message(), $visitor, 201)['id'];
+        $this->command($id, $first, $generation, 'claim');
+        $this->command($id, $first, $generation, 'start');
+        foreach (['dnd', 'offline'] as $setting) {
+            $this->send('PATCH', $availability, ['availability'=>$setting], $first['token']);
+            $this->send('POST', '/requests', $this->message(), $visitor, 409);
+            self::assertFalse($this->send('GET', '/guest/session', [], $visitor)['online']);
+            self::assertTrue($this->send('GET', '/guest/session', [], $peer)['online']);
+            $this->send('PATCH', $availability, ['availability'=>'online', 'safetyRevision'=>$v], $first['token'], 409);
+        }
+        $this->command($id, $first, $generation, 'complete', [], 409);
+        $this->send('PATCH', $availability, ['availability'=>'online', 'safetyRevision'=>$this->safetyVersion($auth)], $first['token']);
+        $this->send('POST', '/safety', ['action'=>'emergency_stop'], $auth);
+        foreach ([$auth, $first['token']] as $token) {
+            foreach (['resume','enable_links'] as $action) {
+                $this->send('POST', '/safety', ['action'=>$action, 'safetyRevision'=>$this->safetyVersion($auth)], $token);
+            }
+            $state = $this->s->state->snapshot($this->s->auth->identify($first['token']), $generation);
+            self::assertSame($token === $auth, $state['paused']);
+            self::assertSame($token === $auth, $state['linksSuspended']);
+            self::assertSame([], $state['requests']);
+        }
+        self::assertTrue($this->send('GET', '/guest/session', [], $this->join($key))['online']);
+        self::assertFalse($this->send('GET', '/guest/session', [], $this->join($another))['online']);
+    }
+
     public function testDisableAndEmergencyStopCannotResurrectOldWork(): void
     {
         $owner = $this->member();

@@ -70,10 +70,10 @@ final readonly class SharedGroups
         $now = time();
         $grants = $this->db->all(
             'SELECT p.*, m.id member_id, d.label, d.permissions device_scope, d.live_until, d.expires_at device_expiry,
-                u.paused, u.rewards_enabled
+                u.paused, dc.availability, dc.stopped, u.rewards_enabled
              FROM group_grants p JOIN group_members m ON m.group_id = p.group_id
               AND m.user_id = IF(p.owner_id = ?, p.sender_id, p.owner_id)
-             JOIN devices d ON d.id = p.device_id AND d.owner_id = p.owner_id JOIN users u ON u.id = p.owner_id
+             JOIN devices d ON d.id = p.device_id AND d.owner_id = p.owner_id JOIN device_controls dc ON dc.device_id = d.id JOIN users u ON u.id = p.owner_id
              WHERE (p.owner_id = ? OR p.sender_id = ?) AND p.expires_at > ? AND d.expires_at > ?
              ORDER BY d.label, p.id', [$me, $me, $me, $now, $now]
         );
@@ -85,7 +85,9 @@ final readonly class SharedGroups
                 'direction'=>$row['owner_id'] === $me ? 'receive' : 'send',
                 'permissions'=>$permissions, 'allowed'=>$this->catalog->effective(Json::decode($row['device_scope']),
                     $permissions, (bool) $row['rewards_enabled']),
-                'allowFlows'=>false, 'available'=>!$row['paused'] && $row['live_until'] > $now,
+                'allowFlows'=>false, 'available'=>!$row['paused'] && !$row['stopped'] && $row['live_until'] > $now &&
+                    in_array($row['availability'], ['online','away'], true),
+                'availability' => $row['live_until'] > $now ? $row['availability'] : 'offline',
                 'expiresAt'=>min($row['device_expiry'], $row['expires_at']),
             ];
         }

@@ -79,8 +79,8 @@ test('loopback reads and emergency stop with a live receiver', { timeout: 90000 
     const history = await request('GET', '/activity', undefined, cookie)
     assert.equal(history.interactions.find(row => row.id === sent.id)?.status, 'cancelled')
     t.diagnostic('Stop with ' + label + ', HTTP ' + ms(stopped.at - start) + ', receiver snapshot ' + ms(seen - start))
-    const resume = await request('POST', '/safety', { action: 'resume', safetyRevision: stopped.safetyRevision }, cookie)
-    await request('POST', '/safety', { action: 'enable_links', safetyRevision: resume.safetyRevision }, cookie)
+    const resume = await request('POST', '/safety', { action: 'resume', safetyRevision: stopped.safetyRevision }, device.token)
+    await request('POST', '/safety', { action: 'enable_links', safetyRevision: resume.safetyRevision }, device.token)
     await desktop.wait(data => !data.paused && !data.linksSuspended && !data.requests.length, 'empty resume')
     await request('GET', '/guest/session', undefined, guest, 410)
   }

@@ -24,7 +24,7 @@ final readonly class Access
     public function scope(string $id, ?string $guestId, ?string $senderId): array
     {
         $device = 'd.id device_id, d.owner_id, d.generation, d.live_until, d.permissions device_permissions,
-                   d.expires_at device_expires, u.paused, u.links_suspended, u.rewards_enabled, u.locale';
+                   d.expires_at device_expires, dc.availability, dc.stopped, dc.links_blocked, u.paused, u.links_suspended, u.rewards_enabled, u.locale';
         if ($guestId !== null) {
             $row = $this->db->one(
                 "SELECT $device, l.permissions, LEAST(g.expires_at, COALESCE(l.expires_at, g.expires_at)) expires_at,
@@ -32,6 +32,7 @@ final readonly class Access
                  FROM open_links l JOIN guests g ON g.link_id = l.id
                  JOIN open_link_usage q ON q.link_id = l.id
                  JOIN devices d ON d.id = l.device_id AND d.owner_id = l.owner_id
+                 JOIN device_controls dc ON dc.device_id = d.id
                  JOIN users u ON d.owner_id = u.id
                  WHERE l.id = ? AND g.id = ? AND l.revoked_at IS NULL AND g.revoked_at IS NULL",
                 [$id, $guestId]
@@ -43,6 +44,7 @@ final readonly class Access
                   EXISTS(SELECT 1 FROM flow_permissions WHERE grant_id = p.id) allow_flows
                  FROM permissions p JOIN connections c ON c.id = p.connection_id
                  JOIN devices d ON d.id = p.device_id AND d.owner_id = p.owner_id
+                 JOIN device_controls dc ON dc.device_id = d.id
                  JOIN users u ON d.owner_id = u.id JOIN users s ON s.id = p.sender_id
                  WHERE p.id = ? AND p.sender_id = ? AND c.accepted_at IS NOT NULL
                  AND ((c.low_id = s.id AND c.high_id = u.id) OR (c.high_id = s.id AND c.low_id = u.id))
@@ -52,6 +54,7 @@ final readonly class Access
             ) ?? $this->db->one(
                 "SELECT $device, p.permissions, p.expires_at, s.paused sender_paused, 0 allow_flows
                  FROM group_grants p JOIN devices d ON d.id = p.device_id AND d.owner_id = p.owner_id
+                 JOIN device_controls dc ON dc.device_id = d.id
                  JOIN users u ON d.owner_id = u.id JOIN users s ON s.id = p.sender_id
                  JOIN group_members a ON a.group_id = p.group_id AND a.user_id = p.owner_id
                  JOIN group_members b ON b.group_id = p.group_id AND b.user_id = p.sender_id
@@ -65,7 +68,9 @@ final readonly class Access
         Fault::require(!$row['paused'], 'paused', 403);
         Fault::require($row['expires_at'] > $now, 'permission_expired', 410);
         $row['expires_at'] = min($row['expires_at'], $row['device_expires']);
-        $row['online'] = $row['generation'] !== null && $row['live_until'] > $now && $row['device_expires'] > $now;
+        $row['online'] = !$row['stopped'] && (!$guestId || !$row['links_blocked']) &&
+            in_array($row['availability'], ['online', 'away'], true) &&
+            $row['generation'] !== null && $row['live_until'] > $now && $row['device_expires'] > $now;
         $row['allowed'] = $this->catalog->effective(
             Json::decode($row['device_permissions']), Json::decode($row['permissions']), (bool) $row['rewards_enabled']
         );
@@ -87,7 +92,7 @@ final readonly class Access
     /** A separate policy list allows the receiver to reject an ungranted request even in a valid snapshot. */
     public function rules(array $device): array
     {
-        if ($device['paused']) {
+        if ($device['paused'] || !in_array($device['availability'], ['online', 'away'], true)) {
             return [];
         }
         $now = time();

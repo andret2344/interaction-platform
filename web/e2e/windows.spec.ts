@@ -164,15 +164,20 @@ test('installed Windows receiver runs authorized browser interactions automatica
       delivery: 'automatic', safetyRevision: (await api(page,'/me')).safetyRevision,
       label: 'After restart', deviceId: device.id, permissions: ['message'], singleUse: false, expiresIn: 600,
     })
-    const blocked = await visit(fresh.url)
-    await blocked.guest.getByLabel('Your message').fill(id())
-    await button(blocked.guest, 'Send request').click()
-    await expect(blocked.guest.getByText('Cancelled', { exact: true })).toBeVisible()
-    expect((await api(page, '/activity')).interactions[0]).toMatchObject({ status: 'cancelled', reason: 'dismissed' })
-    await receiver.step('vetoed', 'cancelled')
-    await button(blocked.guest, 'Leave session').click()
-    await expect(blocked.guest.getByText('You left the session.')).toBeVisible()
-    await blocked.guest.context().close()
+    const blocked = await openGuest(browser, fresh.url)
+    await expect(button(blocked, 'Send request')).toBeDisabled()
+    await expect(blocked.getByText('Desktop offline', { exact: true })).toBeVisible()
+    const attempt = await blocked.request.post(origin + '/api/v1/requests', {
+      headers: { Authorization: 'Bearer ' + await guestToken(blocked), 'X-Interaction-Client': '1' },
+      data: { requestId: id(), kind: 'message', duration: 30, config: { text: id() } },
+    })
+    expect(attempt.status()).toBe(409)
+    expect((await attempt.json()).error).toBe('device_unavailable')
+    expect(restored.devices[0]).toMatchObject({ stopped: true, linksBlocked: true })
+    await receiver.step('vetoed', 'blocked')
+    await button(blocked, 'Leave session').click()
+    await expect(blocked.getByText('You left the session.')).toBeVisible()
+    await blocked.context().close()
     await api(page, '/devices/' + device.id, {}, 'DELETE')
     await receiver.step('forgotten', 'removed')
     expect(await receiver.close()).toBe(0)

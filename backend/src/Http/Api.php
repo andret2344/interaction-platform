@@ -63,6 +63,7 @@ final readonly class Api
         $this->route('PATCH', '/devices/{id}', 'member device', fn ($a, $b, $id) => $account->device($a, $id, $b));
         $this->route('DELETE', '/devices/{id}', 'member device', fn ($a, $b, $id) => $account->device($a, $id, null));
         $this->route('POST', '/safety', 'member device', fn ($a, $b) => $account->safety($a, $b));
+        $this->route('PATCH', '/availability', 'device', fn ($a, $b) => $account->availability($a, $b));
         $this->route('GET', '/connections', 'member', fn ($a) => $s->connections->list($a));
         $this->route('POST', '/connections', 'member', fn ($a, $b) => $s->connections->invite($a, $b), 201);
         $this->route('PATCH', '/connections/{id}', 'member', fn ($a, $b, $id) => $s->connections->respond($a, $id, $b));

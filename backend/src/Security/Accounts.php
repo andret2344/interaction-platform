@@ -130,6 +130,7 @@ final readonly class Accounts
             'INSERT INTO devices (id, owner_id, label, digest, permissions, created_at, expires_at) VALUES (?,?,?,?,?,?,?)',
             [$id, $owner, $label, Secrets::digest($token), Json::encode($permissions), time(), $expires]
         );
+        $this->db->execute('INSERT INTO device_controls (device_id) VALUES (?)', [$id]);
         $this->db->audit($owner, 'device_enrolled', $id);
         return compact('id', 'label', 'token', 'expires', 'permissions');
     }
@@ -143,12 +144,17 @@ final readonly class Accounts
             [$actor->owner]
         ) ?? throw new Fault('unauthorized', 401);
         $devices = $this->db->all(
-            'SELECT id, label, permissions, created_at createdAt, last_seen lastSeen, expires_at expiresAt, live_until
-             FROM devices WHERE owner_id = ? ORDER BY created_at DESC, id', [$actor->owner]
+            'SELECT id, label, permissions, created_at createdAt, last_seen lastSeen, expires_at expiresAt, live_until,
+                c.availability, c.stopped, c.links_blocked linksBlocked
+             FROM devices d JOIN device_controls c ON c.device_id = d.id
+             WHERE owner_id = ? ORDER BY created_at DESC, id', [$actor->owner]
         );
         foreach ($devices as &$device) {
             $device['permissions'] = Json::decode($device['permissions']);
-            $device['online'] = $device['live_until'] > time() && $device['expiresAt'] > time();
+            $device['online'] = $device['live_until'] > time() && $device['expiresAt'] > time() && $device['availability'] !== 'offline';
+            $device['stopped'] = (bool) $device['stopped'];
+            $device['linksBlocked'] = (bool) $device['linksBlocked'];
+            if (!$device['online']) $device['availability'] = 'offline';
             unset($device['live_until']);
         }
         $sessions = $this->db->all(
@@ -270,6 +276,25 @@ final readonly class Accounts
         }
     }
 
+    /** A receiver may only change its own availability. Restricting access always takes precedence. */
+    public function availability(Principal $actor, Input $input): array
+    {
+        $actor->require('device');
+        $value = $input->enum('availability', ['online', 'away', 'dnd', 'offline']);
+        $block = in_array($value, ['dnd', 'offline'], true);
+        $input->only('availability', ...($block ? [] : ['safetyRevision']));
+        $expected = $block ? null : $input->integer('safetyRevision', 0, PHP_INT_MAX);
+        return $this->db->transaction(function () use ($actor, $value, $block, $expected) {
+            $this->db->lockUsers($actor->owner);
+            $this->auth->current($actor);
+            $revision = $this->life->advanceSafety($actor->owner, $expected);
+            $this->db->execute('UPDATE device_controls SET availability = ? WHERE device_id = ?', [$value, $actor->id]);
+            if ($block) $this->life->stop('device_id = ?', [$actor->id], 'device_unavailable');
+            $this->db->changed($actor->owner);
+            return ['availability'=>$value, 'safetyRevision'=>$revision];
+        });
+    }
+
     public function safety(Principal $actor, Input $input): array
     {
         $action = $input->enum('action', ['pause', 'resume', 'suspend_links', 'enable_links', 'emergency_stop']);
@@ -284,6 +309,15 @@ final readonly class Accounts
             $revision = $this->life->advanceSafety($owner, $expected);
             $pause = in_array($action, ['pause', 'emergency_stop'], true);
             $suspend = in_array($action, ['suspend_links', 'emergency_stop'], true);
+            if ($action === 'emergency_stop') {
+                // Account changes cannot release a receiver's emergency stop, even if it was offline.
+                $this->db->execute('UPDATE device_controls c JOIN devices d ON d.id = c.device_id
+                    SET c.stopped = 1, c.links_blocked = 1 WHERE d.owner_id = ?', [$owner]);
+            } elseif ($actor->kind === 'device' && $action === 'resume') {
+                $this->db->execute('UPDATE device_controls SET stopped = 0 WHERE device_id = ?', [$actor->id]);
+            } elseif ($actor->kind === 'device' && $action === 'enable_links') {
+                $this->db->execute('UPDATE device_controls SET links_blocked = 0 WHERE device_id = ?', [$actor->id]);
+            }
             if ($pause || $action === 'resume') {
                 $this->db->execute('UPDATE users SET paused = ? WHERE id = ?', [$pause, $owner]);
             }

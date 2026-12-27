@@ -153,7 +153,7 @@ Wait-InteractionState {
 if ((Find-Delivery) -ne [IntPtr]::Zero) { throw 'Interaction replayed after relaunch.' }
 Confirm-Step 'remembered-restart'
 
-$null = Read-BrowserInput '^cancelled$'
+$null = Read-BrowserInput '^blocked$'
 if ((Find-Delivery) -ne [IntPtr]::Zero -or
     !(Test-InteractionControls $main @('Resume', 'Emergency stop', 'Exit application'))) {
     throw 'The local veto did not survive a fresh interaction.'

@@ -46,7 +46,12 @@ const expiresIn = { ...int(60, 2592000), description: 'In seconds. The credentia
 const direction = either('incoming', 'outgoing')
 component('BrowserSessionIssued', record({ expiresAt: time }))
 const sessionFields = { id, label, createdAt: time, expiresAt: time }
-const deviceInfo = component('Device', record({ ...sessionFields, permissions: policy, lastSeen: time, online: flag }))
+const availability = either('online', 'away', 'dnd', 'offline')
+component('ChangeAvailability', one(record({ availability: either('dnd','offline') }),
+  record({ availability: either('online','away'), safetyRevision: int() })))
+component('Availability', record({ availability, safetyRevision: int() }))
+const deviceInfo = component('Device', record({ ...sessionFields, permissions: policy, lastSeen: time, online: flag,
+  availability, stopped: flag, linksBlocked: flag }))
 const session = component('BrowserSession', record(sessionFields))
 const profileFields = { displayName: label, locale, rewardsEnabled: flag }
 const safetyFields = { paused: flag, linksSuspended: flag, safetyRevision: int() }
@@ -89,7 +94,7 @@ component('SafetyCommand', one(
 
 const grant = component('Grant', record({
   id, deviceId: id, label, direction: either('send', 'receive'), permissions: scope, allowed: policy,
-  allowFlows: flag, available: flag, expiresAt: time,
+  allowFlows: flag, available: flag, availability, expiresAt: time,
 }))
 const contact = component('Connection', record({
   id, handle, displayName: label, status: either('sent', 'received', 'friends'),
@@ -353,6 +358,7 @@ route('Accounts', 'DELETE', '/me', 'deleteAccount', 'Confirm the password and er
 route('Accounts', 'DELETE', '/sessions/{id}', 'revokeSession', 'Revoke an owned browser session', member, 'Empty', 'IdReceipt')
 route('Desktop', 'POST', '/devices/register', 'registerDesktop', 'Create an account and its first desktop without a browser session', '', 'RegisterDesktop', 'Enrollment', 201)
 route('Desktop', 'POST', '/devices/enroll', 'enroll', 'Enroll a named desktop with account credentials', '', 'Enroll', 'Enrollment', 201)
+route('Desktop', 'PATCH', '/availability', 'setAvailability', 'Change the availability of this receiver', 'device', 'ChangeAvailability', 'Availability')
 route('Desktop', 'PATCH', '/devices/{id}', 'editDevice', 'Change the local policy or reduce it from a browser', owner, 'DeviceEdit', 'IdReceipt')
 route('Desktop', 'DELETE', '/devices/{id}', 'removeDevice', 'Remove an owned device or disconnect this device', owner, 'Empty', 'IdReceipt')
 route('Safety', 'POST', '/safety', 'safety', 'Pause, resume, control links or stop immediately', owner, 'SafetyCommand', 'Safety', 200,

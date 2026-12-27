@@ -65,8 +65,10 @@ final readonly class State
         return $this->db->transaction(function () use ($actor, $generation) {
             $this->db->lockUsers($actor->owner);
             $device = $this->db->one(
-                'SELECT d.*, u.paused, u.links_suspended, u.rewards_enabled, COALESCE(v.revision, 0) safety_revision
-                 FROM devices d JOIN users u ON u.id = d.owner_id LEFT JOIN safety_versions v ON v.owner_id = u.id
+                'SELECT d.*, c.availability, u.paused OR c.stopped AS paused, u.links_suspended OR c.links_blocked AS links_suspended,
+                    u.rewards_enabled, COALESCE(v.revision, 0) safety_revision
+                 FROM devices d JOIN device_controls c ON c.device_id = d.id
+                 JOIN users u ON u.id = d.owner_id LEFT JOIN safety_versions v ON v.owner_id = u.id
                  WHERE d.id = ? AND d.generation = ? AND d.expires_at > ?',
                 [$actor->id, $generation, time()]
             ) ?? throw new Fault('stale_connection', 409);
@@ -91,7 +93,7 @@ final readonly class State
             }
             return [
                 'protocol' => Auth::DEVICE_PROTOCOL, 'deviceId' => $actor->id, 'label' => $device['label'], 'generation' => $generation, 'expiresAt' => $device['expires_at'],
-                'paused' => (bool) $device['paused'], 'linksSuspended' => (bool) $device['links_suspended'],
+                'availability' => $device['availability'], 'paused' => (bool) $device['paused'], 'linksSuspended' => (bool) $device['links_suspended'],
                 'safetyRevision' => (int) $device['safety_revision'], 'permissions' => Json::decode($device['permissions']),
                 'grants' => $this->access->rules($device), 'requests' => $requests,
             ];
@@ -114,27 +116,30 @@ final readonly class State
              LEFT JOIN safety_versions v ON v.owner_id = users.id WHERE users.id = ?', [$now, $now, $now, $id]
         ) ?? throw new Fault('unauthorized', 401);
         $devices = $this->db->all(
-            'SELECT id, live_until > ? AND expires_at > ? AS online FROM devices WHERE owner_id = ? ORDER BY id',
+            'SELECT id, availability, stopped, links_blocked, live_until > ? AND expires_at > ? AS online
+             FROM devices d JOIN device_controls c ON c.device_id = d.id WHERE owner_id = ? ORDER BY id',
             [$now, $now, $id]
         );
         // Only accepted friends affect this opaque change signal. No device metadata leaves the service.
         $friends = $this->db->all(
             'SELECT c.id, u.display_name, u.paused, u.rewards_enabled, d.id device, d.live_until > ? online,
                 p.id permission_id, IF(p.id IS NULL, NULL, d.permissions) allowed,
-                IF(p.id IS NULL, NULL, d.label) label
+                IF(p.id IS NULL, NULL, d.label) label, dc.availability, dc.stopped
              FROM connections c JOIN users u ON u.id = IF(c.low_id = ?, c.high_id, c.low_id)
              LEFT JOIN devices d ON d.owner_id = u.id AND d.expires_at > ?
+             LEFT JOIN device_controls dc ON dc.device_id = d.id
              LEFT JOIN permissions p ON p.connection_id = c.id AND p.device_id = d.id AND p.expires_at > ?
              WHERE c.accepted_at IS NOT NULL AND (c.low_id = ? OR c.high_id = ?) ORDER BY c.id, d.id',
             [$now, $id, $now, $now, $id, $id]
         );
         $groups = $this->db->all(
             'SELECT m.id, m.role, u.display_name, u.paused, g.id permission_id, g.permissions,
-                d.label, d.live_until > ? online, u.rewards_enabled
+                d.label, d.live_until > ? online, u.rewards_enabled, dc.availability, dc.stopped
              FROM group_members me JOIN group_members m ON m.group_id = me.group_id JOIN users u ON u.id = m.user_id
              LEFT JOIN group_grants g ON g.group_id = m.group_id AND g.owner_id = m.user_id AND g.sender_id = me.user_id
                 AND g.expires_at > ?
              LEFT JOIN devices d ON d.id = g.device_id AND d.expires_at > ?
+             LEFT JOIN device_controls dc ON dc.device_id = d.id
              WHERE me.user_id = ? ORDER BY m.id, g.id', [$now, $now, $now, $id]);
         return [
             'paused' => (bool) $user['paused'], 'linksSuspended' => (bool) $user['links_suspended'],

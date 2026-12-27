@@ -854,6 +854,53 @@
         }
       }
     },
+    "/availability": {
+      "patch": {
+        "tags": [
+          "Desktop"
+        ],
+        "operationId": "setAvailability",
+        "summary": "Change the availability of this receiver",
+        "security": [
+          {
+            "device": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeAvailability"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Availability"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/devices/{id}": {
       "patch": {
         "tags": [
@@ -3973,6 +4020,70 @@
           "expiresAt"
         ]
       },
+      "ChangeAvailability": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "availability": {
+                "type": "string",
+                "enum": [
+                  "dnd",
+                  "offline"
+                ]
+              }
+            },
+            "required": [
+              "availability"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "availability": {
+                "type": "string",
+                "enum": [
+                  "online",
+                  "away"
+                ]
+              },
+              "safetyRevision": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "availability",
+              "safetyRevision"
+            ]
+          }
+        ]
+      },
+      "Availability": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "availability": {
+            "type": "string",
+            "enum": [
+              "online",
+              "away",
+              "dnd",
+              "offline"
+            ]
+          },
+          "safetyRevision": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "availability",
+          "safetyRevision"
+        ]
+      },
       "Device": {
         "type": "object",
         "additionalProperties": false,
@@ -3997,6 +4108,21 @@
           },
           "online": {
             "type": "boolean"
+          },
+          "availability": {
+            "type": "string",
+            "enum": [
+              "online",
+              "away",
+              "dnd",
+              "offline"
+            ]
+          },
+          "stopped": {
+            "type": "boolean"
+          },
+          "linksBlocked": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -4006,7 +4132,10 @@
           "expiresAt",
           "permissions",
           "lastSeen",
-          "online"
+          "online",
+          "availability",
+          "stopped",
+          "linksBlocked"
         ]
       },
       "BrowserSession": {
@@ -4680,6 +4809,15 @@
           "available": {
             "type": "boolean"
           },
+          "availability": {
+            "type": "string",
+            "enum": [
+              "online",
+              "away",
+              "dnd",
+              "offline"
+            ]
+          },
           "expiresAt": {
             "$ref": "#/components/schemas/Timestamp"
           }
@@ -4693,6 +4831,7 @@
           "allowed",
           "allowFlows",
           "available",
+          "availability",
           "expiresAt"
         ]
       },
@@ -5328,6 +5467,15 @@
                       "available": {
                         "type": "boolean"
                       },
+                      "availability": {
+                        "type": "string",
+                        "enum": [
+                          "online",
+                          "away",
+                          "dnd",
+                          "offline"
+                        ]
+                      },
                       "expiresAt": {
                         "$ref": "#/components/schemas/Timestamp"
                       },
@@ -5344,6 +5492,7 @@
                       "allowed",
                       "allowFlows",
                       "available",
+                      "availability",
                       "expiresAt",
                       "memberId"
                     ]

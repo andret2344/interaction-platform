@@ -61,7 +61,8 @@ final readonly class Connections
         $now = time();
         $rows = $this->db->all(
             'SELECT c.id, c.inviter_id, c.accepted_at, c.created_at, u.handle, u.display_name,
-             (c.accepted_at IS NOT NULL AND EXISTS (SELECT 1 FROM devices d WHERE d.owner_id = u.id
+             (c.accepted_at IS NOT NULL AND EXISTS (SELECT 1 FROM devices d JOIN device_controls dc ON dc.device_id = d.id
+                WHERE d.owner_id = u.id AND dc.availability <> \'offline\'
                 AND d.live_until > ? AND d.expires_at > ?)) online
              FROM connections c JOIN users u ON u.id = IF(c.low_id = ?, c.high_id, c.low_id)
              WHERE c.low_id = ? OR c.high_id = ? ORDER BY c.created_at DESC, c.id',
@@ -70,8 +71,9 @@ final readonly class Connections
         $scopes = $this->db->all(
             'SELECT p.*, EXISTS(SELECT 1 FROM flow_permissions WHERE grant_id = p.id) allow_flows,
                 d.permissions available, d.label, d.live_until, d.expires_at device_expires,
-                u.paused, u.rewards_enabled
+                u.paused, dc.availability, dc.stopped, u.rewards_enabled
              FROM permissions p JOIN devices d ON p.device_id = d.id AND p.owner_id = d.owner_id
+             JOIN device_controls dc ON dc.device_id = d.id
              JOIN users u ON p.owner_id = u.id WHERE (p.owner_id = ? OR p.sender_id = ?) AND p.expires_at > ?
              ORDER BY d.label, p.id', [$me, $me, $now]
         );
@@ -86,7 +88,9 @@ final readonly class Connections
                 'direction' => $scope['owner_id'] === $me ? 'receive' : 'send',
                 'permissions' => Json::decode($scope['permissions']), 'allowed' => $allowed,
                 'allowFlows' => (bool) $scope['allow_flows'],
-                'available' => !$scope['paused'] && $scope['live_until'] > $now,
+                'available' => !$scope['paused'] && !$scope['stopped'] && $scope['live_until'] > $now &&
+                    in_array($scope['availability'], ['online','away'], true),
+                'availability' => $scope['live_until'] > $now ? $scope['availability'] : 'offline',
                 'expiresAt' => $expires,
             ];
         }

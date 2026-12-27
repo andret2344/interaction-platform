@@ -95,11 +95,16 @@ export async function verifyMultipleReceivers(t, { request, connect }, account, 
     { action: 'resume', safetyRevision: cut.safetyRevision - 1 }, targets[1].device.token, 409)
   assert.equal(stale.error, 'safety_changed')
   const resume = await request('POST', '/safety', { action: 'resume', safetyRevision: cut.safetyRevision }, cookie)
-  await request('POST', '/safety', { action: 'enable_links', safetyRevision: resume.safetyRevision }, cookie)
+  let current = await request('POST', '/safety', { action: 'enable_links', safetyRevision: resume.safetyRevision }, cookie)
   await Promise.all(guests.map(guest => request('GET', '/guest/session', null, guest.token, 410)))
   for (const target of targets) {
+    await target.stream.wait(s => s.paused && s.linksSuspended && !s.requests.length &&
+      s.safetyRevision === current.safetyRevision, 'web resume leaves the device stopped')
+    for (const action of ['resume', 'enable_links'])
+      current = await request('POST', '/safety', { action, safetyRevision: current.safetyRevision }, target.device.token)
     await target.stream.wait(s => !s.paused && !s.linksSuspended && !s.requests.length && s.grants.length === 1, 'no replay')
     await request('DELETE', '/devices/' + target.device.id, {}, cookie)
+    current = await request('GET', '/me', null, cookie)
     await target.stream.wait(s => s.error === 'unauthorized', 'individual device retired')
   }
 }
