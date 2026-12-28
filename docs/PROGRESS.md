@@ -1075,3 +1075,10 @@ Previous checkpoint `f695275`.
 
 * Recaptured the sign-in, dashboard, post-login permissions, Open Link, browser guest, message, activity and safety views and the flow editor using a running Avalonia receiver and Chromium with a synthetic account. All six browser samples passed the automated accessibility and horizontal overflow checks. The mobile Polish view remained identical.
 * Replaced the previous images in the [walkthrough](WALKTHROUGH.md) and moved the 0.2.0 review evidence into its own history section. Native Windows and real mobile checks are separate from these Linux and browser captures.
+
+## 126 · Identify project references from the .NET dependency manifest
+
+Previous checkpoint `5eecd01`.
+
+* The Windows packaging check rejected the renamed Core assembly while collecting third-party notices. The old project name prefix was still embedded in that step. Use the dependency manifest's project type so package and runtime notices remain mandatory even for external packages named like the product.
+* Exercised the collector with the actual Windows publish manifest. It included all 21 external entries, omitted the two local projects and rejected a synthetic missing NuGet package with the product prefix. The offline Playground also passed all 13 modules, audio cancellation, emergency stop and Exit. The first service archive passed its 1,769 entry check.

@@ -65,8 +65,10 @@ def notices(libraries):
     output = ['Third-party components bundled with Yours Remotely',
               'These notices apply to their respective components only.', '']
     texts = {}
-    for key in sorted(libraries):
-        if key.startswith('Interaction.'):
+    for key, metadata in sorted(libraries.items()):
+        # Local project references have no NuGet folder. Keep checking every external
+        # package and runtime pack, even if a package shares the product's prefix.
+        if metadata['type'] == 'project':
             continue
         coords = key.removeprefix('runtimepack.').lower()
         folder = next((p / coords for p in packages if (p / coords).is_dir()), None)
