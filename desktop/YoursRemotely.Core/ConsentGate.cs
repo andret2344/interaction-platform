@@ -14,18 +14,48 @@ public sealed class ConsentGate(Catalog catalog, string deviceId, long enrolledU
     private long _serverClock;
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private long _timeFloor;
+    private long _floorAt;
     private long _observedAt;
     private long _observedUtc;
+    private bool _leaseExpired;
     private ServiceClock? _timing;
     private const int WatchdogSeconds = 5;
     private const int MaxRemembered = 65_536;
 
     // A wall-clock correction must not extend consent. A suspended device also has to see a fresh generation.
     private long UtcNow => _clock.GetUtcNow().ToUnixTimeSeconds();
-    private double Elapsed => _clock.GetElapsedTime(_observedAt).TotalSeconds;
-    public long CurrentTime => _generation == null ? UtcNow : Math.Max(_timing?.Now ?? UtcNow, _timeFloor + (long)Elapsed);
-    public bool Fresh => _generation != null && Elapsed < WatchdogSeconds && UtcNow - _observedUtc < WatchdogSeconds &&
-        _timing?.Now != long.MaxValue;
+    public long CurrentTime => _generation == null ? UtcNow : AdvanceFloor(_timing?.Now ?? UtcNow);
+    public bool Fresh
+    {
+        get
+        {
+            if (_generation == null || _leaseExpired) return false;
+            var elapsed = _clock.GetElapsedTime(_observedAt).TotalSeconds;
+            _leaseExpired = _timing?.Now == long.MaxValue || elapsed is < 0 or >= WatchdogSeconds ||
+                UtcNow - _observedUtc >= WatchdogSeconds;
+            return !_leaseExpired;
+        }
+    }
+
+    // Keep a separate monotonic anchor for deadlines. Restarting it on every heartbeat
+    // discards fractional seconds and can freeze time when the local clock falls back.
+    private long AdvanceFloor(long observed)
+    {
+        var at = _clock.GetTimestamp();
+        if (_generation != null)
+        {
+            var elapsed = _clock.GetElapsedTime(_floorAt, at);
+            if (_leaseExpired || elapsed < TimeSpan.Zero || observed == long.MaxValue)
+            {
+                _leaseExpired = true;
+                return long.MaxValue;
+            }
+            var floor = _timeFloor + elapsed.Ticks / TimeSpan.TicksPerSecond;
+            if (observed <= floor) return floor;
+        }
+        _floorAt = at;
+        return _timeFloor = observed;
+    }
 
     public bool RestartRequired { get; private set; }
     public bool LocalPause { get; private set; }
@@ -69,6 +99,7 @@ public sealed class ConsentGate(Catalog catalog, string deviceId, long enrolledU
         _generation = null;
         _serverClock = 0;
         _timing = null;
+        _leaseExpired = false;
         _active.Clear();
         // Keep the replay set across network failures. The same delivery may never reopen.
     }
@@ -118,11 +149,12 @@ public sealed class ConsentGate(Catalog catalog, string deviceId, long enrolledU
         var now = frame.Timing?.Now ?? localUtc;
         if (now == long.MaxValue || frame.ServerTime < now - WatchdogSeconds || frame.ServerTime > now + WatchdogSeconds)
             throw new ClockSkewException();
-        if ((_generation != null && !Fresh) || (frame.Timing != null && frame.ServerTime < frame.Timing.IssuedAt) ||
-            data.ExpiresAt <= Math.Max(now, frame.ServerTime))
+        if ((_generation != null && !Fresh) || (frame.Timing != null && frame.ServerTime < frame.Timing.IssuedAt))
             throw new InvalidDataException("Expired live policy");
+        var effective = AdvanceFloor(Math.Max(frame.ServerTime, now));
+        if (frame.ServerTime < effective - WatchdogSeconds) throw new ClockSkewException();
+        if (data.ExpiresAt <= effective) throw new InvalidDataException("Expired live policy");
         _timing = frame.Timing;
-        _timeFloor = Math.Max(frame.ServerTime, _generation == null ? now : CurrentTime);
         _sequence = frame.Seq;
         _generation = data.Generation;
         _serverClock = frame.ServerTime;
@@ -147,7 +179,7 @@ public sealed class ConsentGate(Catalog catalog, string deviceId, long enrolledU
             var first = _seen.Add(request.Id);
             if (!first && !_active.ContainsKey(request.Id)) continue;
             if (Paused || !Available || (LinksOff && request.Source == "link") ||
-                !grants.TryGetValue(request.GrantId, out var grant) || !Permitted(request, grant, data, _timeFloor))
+                !grants.TryGetValue(request.GrantId, out var grant) || !Permitted(request, grant, data, effective))
                 continue;
             if (first)
             {

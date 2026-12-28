@@ -446,6 +446,58 @@ public sealed class ReceiverTests
         clock.Adjust(0, 60);
         Assert.False(gate.IsCurrent(RequestId, Generation));
         Assert.False(gate.Fresh);
+        clock.Adjust(0, -60);
+        Assert.False(gate.Fresh);
+        Assert.Throws<InvalidDataException>(() => gate.Apply(Frame(State, 2), Now));
+        Assert.Empty(gate.Active);
+    }
+
+    [Fact]
+    public void FrequentFramesCannotDiscardFractionalElapsedTimeAfterRollback()
+    {
+        var clock = new ManualClock();
+        var gate = new ConsentGate(Catalog, Device, State.ExpiresAt, ["message"], clock);
+        var expires = State with { Requests = [Request with { Deadline = Now + 2 }] };
+        gate.Apply(Frame(expires), Now);
+        clock.Adjust(0, -1);
+        for (var seq = 2; seq <= 6; seq++)
+        {
+            clock.TickMilliseconds(400);
+            gate.Apply(Frame(expires, seq), Now - 1);
+        }
+        Assert.True(gate.Fresh);
+        Assert.Equal(Now + 2, gate.CurrentTime);
+        Assert.Empty(gate.Active);
+    }
+
+    [Fact]
+    public void ReversingAnObservedWallCorrectionCannotReopenAnExpiredRequest()
+    {
+        var clock = new ManualClock();
+        var gate = new ConsentGate(Catalog, Device, State.ExpiresAt, ["message"], clock);
+        gate.Apply(Frame(State with { Requests = [Request with { Deadline = Now + 2 }] }), Now);
+        clock.Adjust(0, 2);
+        Assert.False(gate.IsCurrent(RequestId, Generation));
+        clock.Adjust(0, -2);
+        Assert.False(gate.IsCurrent(RequestId, Generation));
+        Assert.Equal(Now + 2, gate.CurrentTime);
+    }
+
+    [Fact]
+    public void RepeatedOldServiceTimestampsCannotRefreshAConnectionWithAFrozenClock()
+    {
+        var clock = new ManualClock();
+        var gate = new ConsentGate(Catalog, Device, State.ExpiresAt, ["message"], clock);
+        gate.Apply(Frame(State), Now);
+        for (var seq = 2; seq <= 6; seq++)
+        {
+            clock.Adjust(1, 0);
+            gate.Apply(Frame(State, seq), Now);
+        }
+        clock.Adjust(1, 0);
+        Assert.Throws<ClockSkewException>(() => gate.Apply(Frame(State, 7), Now));
+        Assert.Empty(gate.Active);
+        Assert.False(gate.Fresh);
     }
 
     [Fact]
@@ -663,10 +715,11 @@ public sealed class ReceiverTests
     {
         private long _ticks;
         private long _utc = Now;
-        public override long TimestampFrequency => 1;
+        public override long TimestampFrequency => 1000;
         public override long GetTimestamp() => _ticks;
         public override DateTimeOffset GetUtcNow() => DateTimeOffset.FromUnixTimeSeconds(_utc);
-        public void Adjust(long elapsed, long wall) { _ticks += elapsed; _utc += wall; }
+        public void Adjust(long elapsed, long wall) { _ticks += elapsed * TimestampFrequency; _utc += wall; }
+        public void TickMilliseconds(int elapsed) => _ticks += elapsed;
     }
 
     [Theory]
