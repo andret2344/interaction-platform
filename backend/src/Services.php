@@ -55,8 +55,9 @@ final readonly class Services
         $this->links = new OpenLinks($this->db, $this->auth, $this->catalog, $this->life, $this->limits, $config->origin);
         $this->access = new Access($this->db, $this->catalog);
         $this->rewards = new Rewards($this->db, $this->auth, $this->limits);
-        $this->requests = new Requests($this->db, $this->auth, $this->catalog, $this->life, $this->access, $this->limits, $this->rewards);
         $this->connections = new Connections($this->db, $this->auth, $this->catalog, $this->life, $this->limits);
+        $this->requests = new Requests($this->db, $this->auth, $this->catalog, $this->life, $this->access,
+            $this->limits, $this->rewards, $this->connections);
         $this->groups = new Groups($this->db, $this->auth, $this->catalog, $this->requests, $this->limits);
         $this->shared = new SharedGroups($this->db, $this->auth, $this->catalog, $this->life, $this->limits);
         $this->invitations = new Invitations($this->db, $this->auth, $this->limits, $this->connections, $this->shared, $config->origin);

@@ -297,6 +297,28 @@ test('PIN and mobile guest, live device, modified payload, automatic execution a
       delivery: 'automatic', safetyRevision: (await api(page,'/me')).safetyRevision,
       label, deviceId:desktop.id, permissions, expiresIn:600, singleUse:false, maxGuests:3,
     })).url as string
+    const unsafe = await linkFor('Reported link', ['message'])
+    await visitor.evaluate(url => location.assign(url), unsafe)
+    await visitor.getByLabel('Your message').fill('Test')
+    await button(visitor, 'Send request').click()
+    await expect(visitor.getByText('Delivering')).toBeVisible()
+    const reported = await guestToken(visitor)
+    await page.goto('/activity')
+    await page.locator('.record').filter({ hasText: 'Reported link' }).getByRole('button', { name: /Request details/ }).click()
+    await timeline.getByText('Report abuse').click()
+    await expect(timeline.getByText(/does not prevent another visit/)).toBeVisible()
+    await expect(button(page, 'Report and revoke link')).toBeDisabled()
+    await timeline.getByLabel('Reason for reporting').selectOption('harassment')
+    await accessible(page)
+    await button(page, 'Report and revoke link').click()
+    await expect(timeline.getByText('Report saved. The link can no longer be used.')).toBeVisible()
+    await assertRevoked(visitor, reported)
+    const retry = await visitor.request.post(origin + '/api/v1/guest/access', {
+      headers: { 'X-Yours-Remotely-Client': '1' }, data: { token: new URL(unsafe).hash.slice(1) },
+    })
+    expect(retry.status()).toBe(410)
+    await button(page, 'Close').click()
+    await page.goto('/links')
     const first = await linkFor('Notes', ['message', 'reaction'])
     const second = await linkFor('Confetti', ['reaction'])
     // Navigations between fragments on /guest use the same mounted document.
@@ -374,8 +396,8 @@ test('PIN and mobile guest, live device, modified payload, automatic execution a
       await expect(detail.getByRole('button', { name: 'Cancel request' })).toHaveCount(0)
       await detail.getByText('Report abuse').click()
       await detail.getByLabel('Reason for reporting').selectOption('spam')
-      await button(page, 'Send report').click()
-      await expect(detail.getByText('Report received.')).toBeVisible()
+      await button(page, 'Report only').click()
+      await expect(detail.getByText('Report saved. No further access was blocked.')).toBeVisible()
       await button(page, 'Close').click()
       await expect(button(visitor, 'Send request')).toBeEnabled()
       expect(await guestToken(visitor) === current).toBe(true)

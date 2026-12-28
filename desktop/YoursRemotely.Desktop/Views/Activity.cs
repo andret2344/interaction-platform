@@ -56,18 +56,39 @@ internal sealed partial class ShellWindow
     private void Report(Enrollment device, ActivityItem item)
     {
         var keys = new[] { "spam", "harassment", "unsafe", "other" };
+        var guest = item.GuestId != null;
         var reason = new ComboBox
         {
             ItemsSource = new[] { "Spam", L("Harassment", "Nękanie"), L("Unsafe content", "Niebezpieczne treści"), L("Other", "Inne") },
             SelectedIndex = 0,
         };
+        var actions = Stack(10);
+        Button Send(string label, ReportProtection choice, string style, string receipt) =>
+            Commit(device, label, async service =>
+            {
+                actions.IsEnabled = false;
+                try { await service.ReportAsync(device, item.Id, keys[reason.SelectedIndex], choice); }
+                finally { actions.IsEnabled = true; }
+            }, style, () => { Navigate(_page); _host.Alert(receipt); });
+        actions.Children.Add(guest
+            ? Send(L("Report and revoke link", "Zgłoś i cofnij link"), ReportProtection.RevokeLink, "danger",
+                L("Report saved. The link can no longer be used.", "Zapisano zgłoszenie. Link już nie działa."))
+            : Send(L("Report and block sender", "Zgłoś i zablokuj nadawcę"), ReportProtection.BlockSender, "danger",
+                L("Report saved. Sender blocked.", "Zapisano zgłoszenie. Nadawca jest zablokowany.")));
+        actions.Children.Add(Send(L("Report only", "Tylko zgłoś"), ReportProtection.None, "soft",
+            L("Report saved. No further access was blocked.", "Zapisano zgłoszenie bez dodatkowych blokad.")));
         Panel(L("Report abuse", "Zgłoś nadużycie"), _ui.Card(Stack(12,
             _ui.Title(KindLabel(item.Kind) + " · " + When(item.CreatedAt), 17),
+            _ui.Text((guest ? L("Open Link · ", "Otwarty link · ") : "@") + item.Peer),
             _ui.Field(L("Reason", "Powód"), reason),
-            _ui.Note(L("This records your reason without copying any content and stops the interaction and its visit or flow.",
-                "Zapiszemy powód bez kopiowania treści i zatrzymamy interakcję oraz powiązaną wizytę lub scenariusz.")),
-            Commit(device, L("Send report", "Wyślij zgłoszenie"),
-                service => service.ReportAsync(device, item.Id, keys[reason.SelectedIndex]), "danger"))));
+            _ui.Note(L("The report saves the reason and references for review without copying content. It stops this interaction and its visit or flow.",
+                "Zapiszemy powód i identyfikatory do sprawdzenia bez kopiowania treści. Zatrzymamy interakcję oraz powiązaną wizytę lub scenariusz.")),
+            _ui.Text(guest
+                ? L("A report alone does not prevent another visit. Revoking this link permanently ends access for everyone using it.",
+                    "Samo zgłoszenie nie zapobiega kolejnej wizycie. Cofnięcie linku na stałe odbierze dostęp wszystkim osobom, które z niego korzystają.")
+                : L("A report alone does not prevent new requests. Blocking ends your friendship and shared permissions. It cannot stop anonymous visits.",
+                    "Samo zgłoszenie nie zapobiega kolejnym prośbom. Blokada usuwa znajomość i wzajemne uprawnienia. Nie powstrzyma anonimowych wizyt.")),
+            actions)));
     }
 
     private void NotificationSettings()

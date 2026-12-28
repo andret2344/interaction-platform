@@ -1123,3 +1123,11 @@ Previous checkpoint `2dcab2f`. Third independent review finding.
 * Reproduced replacement of a pending mail job and denial after four requests from one address. Recovery now preserves the first pending or delivered job, deadline and transport retry budget under the account lock. A lost delivery can require waiting out its original 15 minutes. Verification mail keeps the existing address ceiling and replacement behavior.
 * Added independent IP, address and source-pair limits to both request and submission paths before account lookup. Kept eight attempts per pair and raised the distributed reset ceiling to 80. Recovery codes now use 20 hex characters (80 bits) to improve resistance to guessing. Updated both clients, EN and PL, and the HTTP schema. Existing 16-character verification codes are unaffected.
 * All seven recovery PHP cases passed (863 assertions), including one delivery across 40 requests, expiry replacement, source isolation, absent addresses and reuse denial. The live native recovery test and the Chromium sign-in scenario both reused the first private test email after another request. Web build and 61 Vitest tests passed. No external mail was sent.
+
+## 131 · Protect a recipient while recording abuse
+
+Previous checkpoint `2bb04be`. Independent review finding 4a.
+
+* The browser and native Activity views now offer a prominent, explicit link revocation or sender block beside Report only. Both languages explain that a report on its own cannot prevent another visit or request. Receipts and the shared activity event describe storage without promising a moderation response.
+* The service validates the choice against the original incoming interaction, accepts no caller-supplied target and commits both actions together. Reusing the existing safety logic withdraws direct and shared grants and active work or closes every visit to the reported link. A second submission can add protection without duplicating an existing report or repeating an existing withdrawal.
+* Passed 11 PHP cases (1,853 assertions), web build and type check, 61 Vitest tests, Linux and Windows cross-builds, both targeted Chromium scenarios and the native 13-module live socket scenario. The guest regression confirms HTTP 410 on re-entry. The CLI and independent retention follow in the next checkpoint.

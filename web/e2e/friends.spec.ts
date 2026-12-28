@@ -149,6 +149,27 @@ test('two members grant per desktop, use a private group, then block from either
     await expect(peer.getByText('You haven’t blocked anyone.')).toBeVisible()
     expect((await api(peer, '/connections')).connections).toHaveLength(0)
     await accessible(peer)
+    // Reconnect deliberately. The report action should have the same protective effect as Block.
+    const invitation = await api(page, '/connections', { handle: recipient.handle })
+    await api(peer, '/connections/' + invitation.id, { accept: true }, 'PATCH')
+    const grant = await api(peer, '/connections/' + invitation.id + '/permission', {
+      deviceId: receiver.id, permissions: ['message'], expiresIn: 600, delivery: 'automatic',
+      safetyRevision: (await api(peer, '/connections')).safetyRevision,
+    }, 'PUT')
+    await api(page, '/requests', { grantId: grant.id, requestId: id(), kind: 'message', duration: 10, config: { text: 'Test' } })
+    await expect.poll(() => receiver!.requests().length).toBe(1)
+    await peer.goto('/activity')
+    await peer.locator('.record').filter({ hasText: 'Delivering' }).getByRole('button', { name: /Request details/ }).click()
+    const detail = peer.getByRole('dialog', { name: 'Request details' })
+    await detail.getByText('Report abuse').click()
+    await expect(detail.getByText(/does not prevent new requests/)).toBeVisible()
+    await detail.getByLabel('Reason for reporting').selectOption('unsafe')
+    await button(peer, 'Report and block sender').click()
+    await expect(detail.getByText('Report saved. Sender blocked.')).toBeVisible()
+    await expect.poll(() => receiver!.requests().length).toBe(0)
+    expect((await api(peer, '/connections')).connections).toHaveLength(0)
+    await peer.goto('/safety')
+    await expect(button(peer, 'Unblock')).toBeVisible()
   } finally {
     receiver?.close()
     await recipient?.cleanup()

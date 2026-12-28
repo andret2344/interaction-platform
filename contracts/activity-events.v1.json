@@ -25,7 +25,7 @@
   "guest_joined": {"en": "Guest joined", "pl": "Rozpoczęto wizytę gościa"},
   "guest_left": {"en": "Guest left", "pl": "Gość zakończył wizytę"},
   "guest_removed": {"en": "Guest session ended", "pl": "Zamknięto sesję gościa"},
-  "interaction_reported": {"en": "Abuse report received", "pl": "Przyjęto zgłoszenie nadużycia"},
+  "interaction_reported": {"en": "Abuse report saved", "pl": "Zapisano zgłoszenie nadużycia"},
   "invitation_accepted": {"en": "Friend invitation accepted", "pl": "Przyjęto zaproszenie do znajomych"},
   "invitation_link_created": {"en": "Invitation link created", "pl": "Utworzono link z zaproszeniem"},
   "invitation_link_revoked": {"en": "Invitation link revoked", "pl": "Unieważniono link z zaproszeniem"},

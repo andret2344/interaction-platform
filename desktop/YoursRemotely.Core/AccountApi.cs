@@ -59,8 +59,17 @@ public sealed partial class DeviceApi
         Save(device, HttpMethod.Patch, "connections/" + Wire.RouteId(contact), new { accept }, contact, ct);
     public Task BlockAsync(Enrollment device, string handle, CancellationToken ct = default) =>
         Save(device, HttpMethod.Post, "blocks", new { handle }, null, ct);
-    public Task ReportAsync(Enrollment device, string id, string category, CancellationToken ct = default) =>
-        Save(device, HttpMethod.Post, $"requests/{Wire.RouteId(id)}/report", new { category }, id, ct);
+    public Task ReportAsync(Enrollment device, string id, string category, ReportProtection choice, CancellationToken ct = default)
+    {
+        var protection = choice switch
+        {
+            ReportProtection.None => "none",
+            ReportProtection.RevokeLink => "revoke_link",
+            ReportProtection.BlockSender => "block_sender",
+            _ => throw new ArgumentOutOfRangeException(nameof(choice)),
+        };
+        return Save(device, HttpMethod.Post, $"requests/{Wire.RouteId(id)}/report", new { category, protection }, id, ct);
+    }
     public Task UpdateLabelAsync(Enrollment device, string label, string[] permissions, CancellationToken ct = default) =>
         Save(device, HttpMethod.Patch, "devices/" + Wire.RouteId(device.Id), new { label, permissions }, device.Id, ct);
 
@@ -164,3 +173,4 @@ public sealed partial class DeviceApi
 }
 
 public enum AccountItem { Device, Session, Contact, Block, Group, GroupGrant, Grant, Invitation, Link, Visit, Preset }
+public enum ReportProtection { None, RevokeLink, BlockSender }

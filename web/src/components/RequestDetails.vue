@@ -19,14 +19,15 @@ const item = computed(() => data.value?.interaction)
 const now = useClock()
 const ended = ref(false)
 const withdrawn = ref(false)
-const reported = ref(false)
+type Protection = 'none' | 'revoke_link' | 'block_sender'
+const reported = ref<Protection>()
 const category = ref('')
-function report() {
+function report(protection: Protection) {
   const request = item.value
   if (!request || request.id !== props.requestId || request.direction !== 'incoming' || !category.value) return
   void run(async () => {
-    await api('/requests/' + request.id + '/report', 'POST', { category: category.value })
-    reported.value = true
+    await api('/requests/' + request.id + '/report', 'POST', { category: category.value, protection })
+    reported.value = protection
     if (request.guestId) ended.value = true
     withdrawn.value = true
     emit('changed')
@@ -94,10 +95,13 @@ function withdraw(visit: boolean) {
         <button class="outline" :disabled="busy" @click="withdraw(true)"><UserMinus />{{ t('End guest session', 'Zakończ sesję gościa') }}</button>
       </div>
       <p v-else-if="ended" class="notice" role="status">{{ t('Guest session ended.', 'Zakończono sesję gościa.') }}</p>
-      <p v-if="reported" class="notice" role="status">{{ t('Report received.', 'Przyjęto zgłoszenie.') }}</p>
+      <p v-if="reported" class="notice" role="status">{{ reported === 'revoke_link'
+        ? t('Report saved. The link can no longer be used.', 'Zapisano zgłoszenie. Link już nie działa.')
+        : reported === 'block_sender' ? t('Report saved. Sender blocked.', 'Zapisano zgłoszenie. Nadawca jest zablokowany.')
+        : t('Report saved. No further access was blocked.', 'Zapisano zgłoszenie bez dodatkowych blokad.') }}</p>
       <details v-else-if="item.direction === 'incoming'">
         <summary>{{ t('Report abuse', 'Zgłoś nadużycie') }}</summary>
-        <form class="form-stack" @submit.prevent="report">
+        <div class="form-stack">
           <label class="field">{{ t('Reason for reporting', 'Powód zgłoszenia') }}
             <select v-model="category" required>
               <option value="" disabled>{{ t('Choose a reason', 'Wybierz powód') }}</option>
@@ -107,9 +111,17 @@ function withdraw(visit: boolean) {
               <option value="other">{{ t('Other', 'Inny powód') }}</option>
             </select>
           </label>
-          <small>{{ t('This records the reason without copying any content. It also stops this interaction and its visit or flow.', 'Zapiszemy powód bez kopiowania treści. Zatrzymamy też tę interakcję i powiązaną wizytę lub scenariusz.') }}</small>
-          <button class="danger" :disabled="busy || !category">{{ t('Send report', 'Wyślij zgłoszenie') }}</button>
-        </form>
+          <small>{{ t('The report saves the reason and references for review without copying content. It stops this interaction and its visit or flow.',
+            'Zapiszemy powód i identyfikatory do sprawdzenia bez kopiowania treści. Zatrzymamy interakcję oraz powiązaną wizytę lub scenariusz.') }}</small>
+          <p v-if="item.guestId" class="warning">{{ t('A report alone does not prevent another visit. Revoking this link permanently ends access for everyone using it.',
+            'Samo zgłoszenie nie zapobiega kolejnej wizycie. Cofnięcie linku na stałe odbierze dostęp wszystkim osobom, które z niego korzystają.') }}</p>
+          <p v-else class="warning">{{ t('A report alone does not prevent new requests. Blocking ends your friendship and shared permissions. It cannot stop anonymous visits.',
+            'Samo zgłoszenie nie zapobiega kolejnym prośbom. Blokada usuwa znajomość i wzajemne uprawnienia. Nie powstrzyma anonimowych wizyt.') }}</p>
+          <button type="button" class="danger" :disabled="busy || !category" @click="report(item.guestId ? 'revoke_link' : 'block_sender')">
+            {{ item.guestId ? t('Report and revoke link', 'Zgłoś i cofnij link') : t('Report and block sender', 'Zgłoś i zablokuj nadawcę') }}
+          </button>
+          <button type="button" class="outline" :disabled="busy || !category" @click="report('none')">{{ t('Report only', 'Tylko zgłoś') }}</button>
+        </div>
       </details>
       <small>{{ t('This history omits message text and request settings.',
         'Treść wiadomości i ustawienia prośby nie są wyświetlane w historii.') }}</small>

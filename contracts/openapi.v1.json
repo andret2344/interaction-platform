@@ -1282,7 +1282,7 @@
           "Safety"
         ],
         "operationId": "report",
-        "summary": "Report an incoming interaction and stop its visit, run or request",
+        "summary": "Record a recipient report, stop the visit, run or request and optionally revoke the link or block the sender",
         "security": [
           {
             "member": []
@@ -5627,6 +5627,16 @@
               "unsafe",
               "other"
             ]
+          },
+          "protection": {
+            "type": "string",
+            "enum": [
+              "none",
+              "revoke_link",
+              "block_sender"
+            ],
+            "default": "none",
+            "description": "Optional atomic protection. Revoke only the originating guest link or block only the registered sender. A report alone does not prevent a new visit or a later request."
           }
         },
         "required": [

@@ -48,7 +48,7 @@ The receiving client checks the permission, live connection and limits. It opens
 
 * **Cancel request** ends one interaction. **End guest session** stops all work from one visit. A reusable link can still admit a fresh visitor.
 * Under **Open Links**, limit the allowed types, disable the link temporarily or revoke it permanently. If a link was shared too widely, revoke it.
-* Under **Activity**, open an incoming interaction to report abuse. Blocking a registered user does not prevent anonymous visits through a public link.
+* Under **Activity**, open an incoming interaction to report abuse. Use **Report and revoke link** to stop new visits as well. **Report only** leaves the URL usable. **Report and block sender** closes account access between you. Anyone who knows another public URL can still visit anonymously.
 * **Emergency stop** works locally even offline. The service must receive the stop before it can apply across the account. After reconnecting, resume explicitly on each stopped computer. Enable Open Links separately if desired. Old interactions stay cancelled.
 
 <details>

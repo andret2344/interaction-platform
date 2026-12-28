@@ -33,7 +33,9 @@ If you forgot your password, use the verified address on either client. Check yo
 
 Create a preset in web Settings or desktop Permissions to reuse a selection with friends, the people selected in a shared group, or guests. Applying it fills the draft with the types available on this computer. Review any skipped types before saving. Changing a preset leaves existing access unchanged. Withdraw a permission on the relevant person, group or link.
 
-To report an incoming interaction, open its details in Activity, choose **Report abuse** and select a reason. Reporting ends the associated visit, flow or interaction. You can also block the sender or revoke the shared URL.
+To report an incoming interaction, open its details in Activity, choose **Report abuse** and select a reason. On desktop choose **Activity → Report**. Select **Report and revoke link** to permanently close that URL for all visitors, including active sessions. For a registered sender, **Report and block sender** removes the friendship and permissions between you. Blocking cannot identify someone who comes back anonymously.
+
+**Report only** saves the first reason and stops that visit, flow or interaction. The same person can visit a reusable link again or make another authorized request. A saved report does not guarantee action by an operator.
 
 ## Availability
 

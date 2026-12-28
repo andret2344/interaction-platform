@@ -398,5 +398,13 @@ public sealed class LiveServiceTests
             var rewards = await owner.GetFromJsonAsync<JsonElement>("rewards", ct);
             Assert.Equal(catalog.Interactions["points"].Examples["pl"].GetProperty("amount").GetInt32(),
                 rewards.GetProperty("balance").GetInt32());
+            var item = (await api.ActivityAsync(device, ct)).Interactions.First();
+            Assert.NotNull(item.GuestId);
+            await api.ReportAsync(device, item.Id, "harassment", ReportProtection.RevokeLink, ct);
+            using var closed = await guest.GetAsync("guest/session", ct);
+            Assert.Equal(HttpStatusCode.Gone, closed.StatusCode);
+            guest.DefaultRequestHeaders.Authorization = null;
+            using var repeated = await guest.PostAsJsonAsync("guest/access", new { token = new Uri(url).Fragment[1..] }, ct);
+            Assert.Equal(HttpStatusCode.Gone, repeated.StatusCode);
         });
 }

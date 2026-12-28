@@ -30,7 +30,9 @@ A device calls `PATCH /availability` with `availability` set to `dnd` or `offlin
 
 `GET /presets` lists up to 24 templates for one account. `POST /presets` takes a label and non-empty catalog permission list. `PUT /presets/{id}` requires the current integer revision as well. A concurrent change returns 409. `DELETE /presets/{id}` removes only the template. Copy the intersection with the current device policy into a draft, remove invalid Surprise choices, and show it for review. The only way to grant access is to submit the full explicit scope, target, limits and current safety revision through the appropriate grant or Open Link endpoint.
 
-The recipient may `POST /requests/{id}/report` with `category` set to `spam`, `harassment`, `unsafe` or `other`. This stops the guest visit, flow or individual request. Only the first report per interaction is recorded. Revoke a reusable URL or block a registered sender separately to prevent further attempts.
+The recipient may `POST /requests/{id}/report` with `category` set to `spam`, `harassment`, `unsafe` or `other`. The optional field `protection` defaults to `none`. A report alone stops the associated guest visit, flow or individual request. This still permits fresh visits to a reusable link or further authorized requests from a member.
+
+Use `revoke_link` for a guest to revoke the originating Open Link and stop all its visits, or `block_sender` for a member to remove the friendship, withdraw direct and shared group grants and end work in both directions. Blocking an account cannot identify anonymous visitors. The authenticated recipient never supplies a target ID. Mismatched actions, extra fields or free text return 422. Senders and unrelated accounts get 404. The first reason is saved under the participant locks. A second submission can add protection without duplicating that record. Protection and recording commit together. Success returns `{id}` for the interaction and makes no promise of moderation. The limit is 12 submissions per recipient in ten minutes.
 
 ## Optional web-to-desktop handoff
 

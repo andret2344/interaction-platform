@@ -204,22 +204,27 @@ final readonly class Connections
         $peer = $this->peer($owner, $input);
         return $this->db->transaction(function () use ($actor, $owner, $peer) {
             $this->lock($actor, $peer);
-            $id = $this->db->value('SELECT id FROM connections WHERE low_id = ? AND high_id = ?', self::pair($owner, $peer));
-            if ($id) $this->remove($id, $owner, $peer);
-            // Group senders do not have to be friends. Unblocking must never revive their access.
-            $pair = [$owner, $peer, $peer, $owner];
-            $where = '(owner_id = ? AND sender_id = ?) OR (owner_id = ? AND sender_id = ?)';
-            $this->life->stop($where, $pair, 'blocked');
-            $this->db->execute("DELETE FROM group_grants WHERE $where", $pair);
-            foreach ([$owner, $peer] as $user) $this->life->advanceSafety($user);
-            $this->db->changed($peer);
-            $this->db->execute(
-                'INSERT INTO blocks (owner_id, blocked_id, created_at) VALUES (?,?,?) ON DUPLICATE KEY UPDATE created_at = ?',
-                [$owner, $peer, time(), time()]
-            );
-            $this->db->audit($owner, 'blocked', $peer);
+            $this->blockLocked($owner, $peer);
             return ['id' => $peer];
         });
+    }
+
+    /** Caller holds both user locks and has revalidated the blocking account. */
+    public function blockLocked(string $owner, string $peer): void
+    {
+        Fault::require($owner !== $peer, 'contact_unavailable', 404);
+        if ($this->db->value('SELECT 1 FROM blocks WHERE owner_id = ? AND blocked_id = ?', [$owner, $peer])) return;
+        $id = $this->db->value('SELECT id FROM connections WHERE low_id = ? AND high_id = ?', self::pair($owner, $peer));
+        if ($id) $this->remove($id, $owner, $peer);
+        // Group senders do not have to be friends. Unblocking must never revive their access.
+        $pair = [$owner, $peer, $peer, $owner];
+        $where = '(owner_id = ? AND sender_id = ?) OR (owner_id = ? AND sender_id = ?)';
+        $this->life->stop($where, $pair, 'blocked');
+        $this->db->execute("DELETE FROM group_grants WHERE $where", $pair);
+        foreach ([$owner, $peer] as $user) $this->life->advanceSafety($user);
+        $this->db->changed($peer);
+        $this->db->execute('INSERT INTO blocks (owner_id, blocked_id, created_at) VALUES (?,?,?)', [$owner, $peer, time()]);
+        $this->db->audit($owner, 'blocked', $peer);
     }
 
     public function unblock(Principal $actor, string $peer): array

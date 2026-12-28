@@ -5,6 +5,7 @@ namespace YoursRemotely\Delivery;
 
 use YoursRemotely\Rewards\Rewards;
 use YoursRemotely\Security\{Auth, Limiter, Principal};
+use YoursRemotely\Sharing\Connections;
 use YoursRemotely\Support\{Database, Fault, Input, Json, Secrets};
 
 final readonly class Requests
@@ -17,6 +18,7 @@ final readonly class Requests
         private Access $access,
         private Limiter $limits,
         private Rewards $rewards,
+        private Connections $connections,
     ) {}
 
     public function send(Principal $actor, Input $input): array
@@ -129,19 +131,34 @@ final readonly class Requests
     public function report(Principal $actor, string $id, Input $input): array
     {
         $this->limits->take('report', $actor->owner, 12, 600);
-        $category = $input->only('category')->enum('category', ['spam', 'harassment', 'unsafe', 'other']);
-        $candidate = $this->row($id);
-        Fault::require($candidate['owner_id'] === $actor->owner, 'not_found', 404);
-        return $this->db->transaction(function () use ($actor, $id, $category, $candidate) {
+        $category = $input->only('category', 'protection')->enum('category', ['spam', 'harassment', 'unsafe', 'other']);
+        $protection = $input->enum('protection', ['none', 'revoke_link', 'block_sender'], 'none');
+        if ($protection === 'block_sender') $this->limits->take('block', $actor->owner, 60);
+        $query = 'SELECT owner_id, sender_id, guest_id, link_id, run_id FROM interactions WHERE id = ? AND owner_id = ?';
+        $candidate = $this->db->one($query, [$id, $actor->owner]) ?? throw new Fault('not_found', 404);
+        return $this->db->transaction(function () use ($actor, $id, $category, $protection, $candidate, $query) {
             $this->lock($candidate);
             $this->auth->current($actor);
-            $row = $this->row($id);
+            $row = $this->db->one($query.' FOR UPDATE', [$id, $actor->owner]) ?? throw new Fault('not_found', 404);
+            Fault::require($row === $candidate, 'not_found', 404);
+            $guest = $row['guest_id'] !== null;
+            Fault::require($protection === 'none' || $protection === ($guest ? 'revoke_link' : 'block_sender'), field: 'protection');
             if (!$this->db->value('SELECT 1 FROM interaction_reports WHERE interaction_id = ?', [$id])) {
                 $this->db->execute('INSERT INTO interaction_reports (interaction_id, category, reported_at) VALUES (?,?,?)',
                     [$id, $category, time()]);
                 $this->db->audit($actor->owner, 'interaction_reported', $id);
             }
-            if ($row['guest_id']) {
+            // A retry can add protection to an earlier report. Never accept a caller-supplied target.
+            if ($protection === 'block_sender') {
+                $this->connections->blockLocked($actor->owner, $row['sender_id']);
+            } elseif ($protection === 'revoke_link') {
+                $link = $this->db->one('SELECT owner_id, revoked_at FROM open_links WHERE id = ? FOR UPDATE', [$row['link_id']]);
+                if ($link && !$link['revoked_at']) {
+                    Fault::require($link['owner_id'] === $actor->owner, 'not_found', 404);
+                    $this->life->advanceSafety($actor->owner);
+                    $this->life->narrowLink($actor->owner, $row['link_id'], []);
+                }
+            } elseif ($guest) {
                 $this->db->execute('UPDATE guests SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL', [time(), $row['guest_id']]);
                 $this->life->stop('guest_id = ?', [$row['guest_id']], 'guest_removed', false);
             } elseif ($row['run_id']) {
