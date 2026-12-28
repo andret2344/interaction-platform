@@ -21,6 +21,10 @@ After signing in, use **Invite a friend** or **New Open Link** for a one-time di
 
 A permanent Open Link has no scheduled expiry. When a computer’s sign-in expires, guest interactions stop. Sign in, review **Permissions**, then use **Links → Use on this computer** on desktop or **Open Links → Choose computer** on the web. Confirming ends old visits and preserves the URL, PIN and limits. Removing a computer deletes its attached links.
 
+## Changing a password
+
+Use **Settings → Change password** in the browser. All browsers sign out. By default all computers also sign out, interactions stop and you must grant access and share new links again. Leave the keep option off if someone else could have used the password. For a routine change you can review each listed computer, including those offline, and explicitly keep them signed in with full account access and existing sharing.
+
 ## Permission presets
 
 Create a preset in web Settings or desktop Permissions to reuse a selection with friends, the people selected in a shared group, or guests. Applying it fills the draft with the types available on this computer. Review any skipped types before saving. Changing a preset leaves existing access unchanged. Withdraw a permission on the relevant person, group or link.

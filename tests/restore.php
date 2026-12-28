@@ -111,7 +111,11 @@ function change(Services $s, array $data): array
     $s->connections->block($owner, new Input(['handle' => $users['blocked']['handle']]));
     $s->rewards->manual($owner, new Input(['amount' => 2, 'label' => 'Later', 'requestId' => Secrets::id()]));
     $next = Secrets::token('p');
-    $s->accounts->changePassword($owner, new Input(['password' => $users['owner']['password'], 'newPassword' => $next]));
+    // Keep an active receiver and guest for the separate restore quarantine to retire.
+    $s->accounts->changePassword($owner, new Input([
+        'password' => $users['owner']['password'], 'newPassword' => $next, 'keepDesktops' => true,
+        'expectedDeviceIds' => [$s->auth->identify($data['device'])->id],
+    ]));
     return $data + ['next' => $next];
 }
 

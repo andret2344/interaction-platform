@@ -377,20 +377,36 @@ final readonly class Accounts
 
     public function changePassword(Principal $actor, Input $input): array
     {
-        $input->only('password', 'newPassword');
+        $keep = $input->flag('keepDesktops', false);
+        $input->only('password', 'newPassword', 'keepDesktops', ...($keep ? ['expectedDeviceIds'] : []));
+        $reviewed = $keep ? $input->strings('expectedDeviceIds', 0, 20, 32) : [];
+        foreach ($reviewed as $id) {
+            Fault::require((bool) preg_match('/^[0-9a-f]{32}$/D', $id), field: 'expectedDeviceIds');
+        }
+        sort($reviewed, SORT_STRING);
         $password = $input->string('password', 1, 128, false);
         $next = $input->string('newPassword', 12, 128, false);
         Fault::require($next !== $password, 'same_password');
         $user = $this->confirmPassword($actor, $password);
         $hash = Secrets::password($next);
-        return $this->db->transaction(function () use ($actor, $user, $hash) {
-            $this->lockVerified($user);
+        return $this->db->transaction(function () use ($actor, $user, $hash, $keep, $reviewed) {
+            $owner = $this->lockVerified($user);
             $this->auth->current($actor);
-            $this->db->execute('UPDATE users SET password_hash = ? WHERE id = ?', [$hash, $actor->owner]);
-            $this->db->execute('DELETE FROM account_codes WHERE owner_id = ?', [$actor->owner]);
-            $this->life->stopBrowserWork($actor->owner);
-            $this->db->execute('DELETE FROM sessions WHERE user_id = ?', [$actor->owner]);
-            $this->db->audit($actor->owner, 'password_changed');
+            if ($keep) {
+                // Enrollment takes the same lock. Never retain a computer added after the review.
+                $current = $this->db->all('SELECT id FROM devices WHERE owner_id = ? AND expires_at > ? ORDER BY id',
+                    [$owner, time()]);
+                Fault::require(array_column($current, 'id') === $reviewed, 'devices_changed', 409);
+            }
+            $this->db->execute('UPDATE users SET password_hash = ? WHERE id = ?', [$hash, $owner]);
+            if ($keep) {
+                $this->db->execute('DELETE FROM account_codes WHERE owner_id = ?', [$owner]);
+                $this->life->stopBrowserWork($owner);
+                $this->db->execute('DELETE FROM sessions WHERE user_id = ?', [$owner]);
+                $this->db->audit($owner, 'password_changed', context: ['keptDesktops'=>count($reviewed)]);
+            } else {
+                $this->endAccess($owner, 'password_changed');
+            }
             return ['changed' => true];
         });
     }

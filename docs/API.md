@@ -55,11 +55,13 @@ Both registration endpoints accept an optional `email`. Existing members and enr
 
 Use `POST /auth/recover` with `{email}`. A valid request returns `{requested: true}` for both known and unknown addresses. Only a verified address gets a code. Submit `{email, code, newPassword}` to `POST /auth/reset` then sign in again. Codes consist of 16 hexadecimal characters, expire in 15 minutes, and are single-use and bound to the purpose and account. A resend supersedes the older code.
 
-Members and devices may call `POST /auth/logout-all` with `{password}`. This action and successful recovery stop all active work, retire desktop credentials, revoke grants and links, and invalidate sessions, tickets and pending codes. Retired device entries remain visible until removal or routine cleanup. A password change while signed in keeps its independent device semantics below.
+Members and devices may call `POST /auth/logout-all` with `{password}`. This action and successful recovery stop all active work, retire desktop credentials, revoke grants and links, and invalidate sessions, tickets and pending codes. Retired device entries remain visible until removal or routine cleanup. Only a signed-in browser changing a known password can opt out of retiring computers and sharing.
 
 ## Password and browser session management
 
-`PATCH /me/password` accepts exactly `password` and `newPassword` for the signed-in member. Use a different new password of 12–128 characters. Success returns `{"changed":true}`, clears the browser cookie and ends all browser sessions on the account. Sign in again. Enrolled desktops, Open Links and existing grants are independent. If access may be compromised, use Emergency stop and review these separately.
+`PATCH /me/password` accepts `password` and a different `newPassword` of 12–128 characters for the signed-in browser member. Success returns `{"changed":true}`, clears the cookie, invalidates outstanding codes and ends all browser sessions and their work. Omit `keepDesktops` or send false to retire all receiver and desktop account credentials, stop active work and revoke the owner's grants, Open Links, visits and invitation links. Old device records can remain in history.
+
+To keep desktops signed in and preserve sharing, explicitly send `keepDesktops: true` and `expectedDeviceIds`, a unique array of all unexpired IDs reviewed from `GET /me` (0–20, including offline computers). A kept desktop retains full native account access. The service compares the complete set under the account lock. A mismatch returns 409 `devices_changed` without changing the password or any session. Refresh the list and require another explicit choice. Never retry automatically.
 
 Wrong current passwords return 403. Reusing the current password or submitting a short password returns 422. Password changes and account deletion share a limit of five password confirmations per account per ten minutes. Emergency controls remain independent of this limit. A new login beyond 24 active sessions ends the oldest browser session and records the action.
 

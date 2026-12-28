@@ -75,7 +75,11 @@ component('EditProfile', one(
   record({ displayName: label, locale, rewardsEnabled: { const: false } }),
   record({ displayName: label, locale, rewardsEnabled: { const: true }, safetyRevision: int() }),
 ))
-component('ChangePassword', record({ password, newPassword: { ...password, minLength: 12 } }))
+const change = { password, newPassword: { ...password, minLength: 12 } }
+component('ChangePassword', one(
+  record({ ...change, keepDesktops: { const: false, default: false } }, ['keepDesktops']),
+  record({ ...change, keepDesktops: { const: true }, expectedDeviceIds: unique(id, 20) }),
+))
 component('PasswordChanged', record({ changed: { const: true } }))
 component('DeleteAccount', record({ password }))
 component('Enroll', record({ handle, password, label }))
@@ -368,7 +372,7 @@ route('Accounts', 'GET', '/me', 'getProfile', 'Read the profile, safety state, s
 route('Accounts', 'PATCH', '/me', 'editProfile', 'Update display preferences and reward participation', member, 'EditProfile', 'Member', 200,
   'Omit rewardsEnabled for display-only changes. Opt-in requires the last observed safetyRevision.')
 route('Accounts', 'PATCH', '/me/password', 'changePassword', 'Change the password and end all browser sessions', member, 'ChangePassword', 'PasswordChanged', 200,
-  'Requires the current password and a different 12–128 character password. Signs out all browsers, including this one. Device credentials and Open Links remain separately manageable.')
+  'Requires the current password and a different 12–128 character password. Ends all browsers and by default retires every desktop, native account credential, grant, visit, Open Link and invitation link. Explicit keepDesktops=true retains full desktop access and sharing. Supply all reviewed unexpired desktop IDs, including offline ones, as expectedDeviceIds. A changed set returns 409 devices_changed without changing the password.')
 route('Accounts', 'DELETE', '/me', 'deleteAccount', 'Confirm the password and erase the account', member, 'DeleteAccount', 'Deleted')
 route('Accounts', 'DELETE', '/sessions/{id}', 'revokeSession', 'Revoke an owned browser session', account, 'Empty', 'IdReceipt')
 route('Desktop', 'POST', '/devices/register', 'registerDesktop', 'Create an account and its first desktop without a browser session', '', 'RegisterDesktop', 'Enrollment', 201)

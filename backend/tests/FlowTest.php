@@ -288,6 +288,8 @@ final class FlowTest extends ApiCase
         self::assertTrue($this->read($armed)['armed']);
         $this->send('PATCH', '/me/password', [
             'password'=>$this->sender['password'], 'newPassword'=>Secrets::token('p'),
+            // Even the opt-out must retire work started by the browser.
+            'keepDesktops'=>true, 'expectedDeviceIds'=>[],
         ], $this->sender['token']);
         $result = $this->read($armed, $this->receiver['token']);
         self::assertSame('cancelled', $result['status']);

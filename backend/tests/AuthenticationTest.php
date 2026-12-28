@@ -92,11 +92,72 @@ final class AuthenticationTest extends ApiCase
         self::assertTrue($this->send('GET', '/me', [], $m['token'])['paused']);
     }
 
-    public function testPasswordRotationExpiresAllBrowserProofsAndKeepsIndependentDevices(): void
+    public function testPasswordRotationDefaultsToEndingAllAccess(): void
+    {
+        $m = $this->member();
+        $d = $this->enroll($m);
+        $other = $this->enroll($m);
+        $generation = $this->online($d);
+        $friend = $this->member();
+        $grant = $this->grant($this->friends($m, $friend), $m, $d);
+        $invite = $this->send('POST', '/invitations', ['kind'=>'friend','label'=>'Friends'], $m['token'], 201);
+        $link = $this->send('POST', '/links', [
+            'delivery'=>'automatic', 'safetyRevision'=>$this->safetyVersion($m['token']),
+            'deviceId'=>$d['id'], 'permissions'=>['message'], 'singleUse'=>false, 'label'=>'Guests',
+        ], $m['token'], 201);
+        $secret = ['token'=>parse_url($link['url'], PHP_URL_FRAGMENT)];
+        $visit = $this->send('POST', '/guest/access', $secret, status: 201);
+        $id = $this->send('POST', '/requests', $this->message(), $visit['token'], 201)['id'];
+        $this->command($id, $d, $generation, 'claim');
+        $this->command($id, $d, $generation, 'start');
+        $ticket = $this->send('POST', '/socket/ticket', ['protocol'=>2], $other['token'])['ticket'];
+        $this->send('PATCH', '/me/password', [
+            'password'=>$m['password'], 'newPassword'=>Secrets::token('p'),
+        ], $m['token']);
+        foreach ([$d, $other] as $retired) {
+            $this->send('GET', '/me', [], $retired['accountToken'], 401);
+            $this->send('POST', '/socket/ticket', ['protocol'=>2], $retired['token'], 401);
+            $this->send('POST', '/requests', $this->message(), $retired['accountToken'], 401);
+        }
+        $this->send('GET', '/me', [], $m['token'], 401);
+        $this->send('GET', '/guest/session', [], $visit['token'], 410);
+        $this->send('POST', '/guest/access', $secret, status: 404);
+        $this->send('POST', '/invitations/preview', ['token'=>parse_url($invite['url'], PHP_URL_FRAGMENT)], status: 410);
+        self::assertSame(0, $this->s->db->value('SELECT COUNT(*) FROM permissions WHERE id = ?', [$grant]));
+        self::assertSame('cancelled', $this->s->db->value('SELECT status FROM interactions WHERE id = ?', [$id]));
+        self::assertNull($this->s->db->value('SELECT config FROM interactions WHERE id = ?', [$id]));
+        $this->expectException(Fault::class);
+        $this->s->auth->redeem($ticket);
+    }
+
+    public function testNewEnrollmentInvalidatesTheReviewedSetButNeverBlocksDefaultEviction(): void
+    {
+        $m = $this->member();
+        $first = $this->enroll($m);
+        $review = ['keepDesktops'=>true, 'expectedDeviceIds'=>[$first['id']]];
+        $second = $this->enroll($m);
+        $change = ['password'=>$m['password'], 'newPassword'=>Secrets::token('p')];
+        foreach ([['keepDesktops'=>1], ['keepDesktops'=>true], ['expectedDeviceIds'=>[]],
+            ['keepDesktops'=>true, 'expectedDeviceIds'=>[$first['id'], $first['id']]]] as $bad) {
+            $this->send('PATCH', '/me/password', $change + $bad, $m['token'], 422);
+        }
+        $stale = $this->send('PATCH', '/me/password', $change + $review, $m['token'], 409);
+        self::assertSame('devices_changed', $stale['error']);
+        $this->send('PATCH', '/me/password', $change + ['keepDesktops'=>false], $m['token']);
+        foreach ([$first, $second] as $retired) $this->send('GET', '/me', [], $retired['accountToken'], 401);
+    }
+
+    public function testPasswordRotationExpiresBrowserProofsAndKeepsOnlyExplicitlyReviewedDesktops(): void
     {
         $m = $this->member();
         $other = $this->member();
         $device = $this->enroll($m);
+        $grant = $this->grant($this->friends($m, $other), $m, $device);
+        $link = $this->send('POST', '/links', [
+            'delivery'=>'automatic', 'safetyRevision'=>$this->safetyVersion($m['token']),
+            'deviceId'=>$device['id'], 'permissions'=>['message'], 'singleUse'=>false, 'label'=>'Guests',
+        ], $m['token'], 201);
+        $visit = $this->send('POST', '/guest/access', ['token'=>parse_url($link['url'], PHP_URL_FRAGMENT)], status: 201);
         $old = ['handle' => $m['handle'], 'password' => $m['password']];
         $second = $this->call('POST', '/auth/login', $old)->headers->getCookies()[0]->getValue();
         $ticket = $this->send('POST', '/socket/ticket', [], $second)['ticket'];
@@ -111,7 +172,9 @@ final class AuthenticationTest extends ApiCase
         $this->send('PATCH', $path, ['password'=>Secrets::token('p')] + $change, $m['token'], 403);
         self::assertCount(2, $this->send('GET', '/me', [], $second)['sessions']);
 
-        $response = $this->call('PATCH', $path, $change, $m['token']);
+        $response = $this->call('PATCH', $path, $change + [
+            'keepDesktops'=>true, 'expectedDeviceIds'=>[$device['id']],
+        ], $m['token']);
         self::assertSame(200, $response->getStatusCode());
         self::assertTrue($response->headers->getCookies()[0]->isCleared());
         foreach ([$m['token'], $second] as $browser) {
@@ -127,6 +190,9 @@ final class AuthenticationTest extends ApiCase
         $this->send('POST', '/auth/login', $old, status: 401);
         $this->send('POST', '/devices/enroll', $old + ['label'=>'New'], status: 401);
         $this->send('POST', '/socket/ticket', ['protocol' => 2], $device['token']);
+        $this->send('GET', '/me', [], $device['accountToken']);
+        $this->send('GET', '/guest/session', [], $visit['token']);
+        self::assertSame($grant, $this->s->db->value('SELECT id FROM permissions WHERE id = ?', [$grant]));
         $this->send('GET', '/me', [], $other['token']);
         $login = $this->call('POST', '/auth/login', ['password'=>$change['newPassword']] + $old);
         self::assertSame(200, $login->getStatusCode());

@@ -77,14 +77,25 @@ test('sign-in, language, accessible responsive controls and session revocation',
     await other.locator('#password').fill(password)
     await button(other, 'Sign in').click()
     await expect(other.getByText('Hello, Alex R.!')).toBeVisible()
+    const enroll = (label: string) => api(page, '/devices/enroll', { handle: user.handle, password, label })
+    const original = await enroll('Bedroom desktop')
     await button(page, 'Change password').click()
     const modal = page.getByRole('dialog')
+    const keep = modal.getByRole('checkbox', { name: 'Keep computers signed in and preserve sharing' })
+    await expect(keep).not.toBeChecked()
+    await expect(modal.getByText(/retains full account access/)).toBeVisible()
+    await expect(modal.getByText('Bedroom desktop')).toBeVisible()
     const stop = modal.getByRole('button', { name: 'Emergency stop' })
     await expect(stop).not.toBeFocused()
     await expect(modal.getByRole('alert')).toContainText('Stop is unconfirmed')
     await stop.click()
     await expect(modal.getByText('Interactions paused. Open Links are off.')).toBeVisible()
     await expect(page.locator('.stop-failed')).toHaveCount(0)
+    await keep.check()
+    const additional = await enroll('Another desktop')
+    await expect(modal.getByText('Another desktop')).toBeVisible()
+    await expect(keep).not.toBeChecked()
+    await expect(modal.getByText(/computer list changed/)).toBeVisible()
     await accessible(page)
     const replacement = id()
     await modal.locator('[name=current-password]').fill(id())
@@ -100,6 +111,12 @@ test('sign-in, language, accessible responsive controls and session revocation',
     await expect(page.getByText('Welcome back')).toBeVisible()
     await expect(other.getByText('Welcome back')).toBeVisible()
     password = replacement
+    for (const computer of [original, additional]) {
+      const response = await page.request.get(origin + '/api/v1/me', {
+        headers: { 'X-Yours-Remotely-Client': '1', Authorization: 'Bearer ' + computer.accountToken },
+      })
+      expect(response.status()).toBe(401)
+    }
     await page.getByLabel('Handle').fill(user.handle)
     await page.locator('#password').fill(password)
     await button(page, 'Sign in').click()

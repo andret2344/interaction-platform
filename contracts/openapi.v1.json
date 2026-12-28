@@ -666,7 +666,7 @@
         ],
         "operationId": "changePassword",
         "summary": "Change the password and end all browser sessions",
-        "description": "Requires the current password and a different 12–128 character password. Signs out all browsers, including this one. Device credentials and Open Links remain separately manageable.",
+        "description": "Requires the current password and a different 12–128 character password. Ends all browsers and by default retires every desktop, native account credential, grant, visit, Open Link and invitation link. Explicit keepDesktops=true retains full desktop access and sharing. Supply all reviewed unexpired desktop IDs, including offline ones, as expectedDeviceIds. A changed set returns 409 devices_changed without changing the password.",
         "security": [
           {
             "member": []
@@ -5055,27 +5055,73 @@
         ]
       },
       "ChangePassword": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "password": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "format": "password",
-            "writeOnly": true
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "password": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "format": "password",
+                "writeOnly": true
+              },
+              "newPassword": {
+                "type": "string",
+                "minLength": 12,
+                "maxLength": 128,
+                "format": "password",
+                "writeOnly": true
+              },
+              "keepDesktops": {
+                "const": false,
+                "default": false
+              }
+            },
+            "required": [
+              "password",
+              "newPassword"
+            ]
           },
-          "newPassword": {
-            "type": "string",
-            "minLength": 12,
-            "maxLength": 128,
-            "format": "password",
-            "writeOnly": true
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "password": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "format": "password",
+                "writeOnly": true
+              },
+              "newPassword": {
+                "type": "string",
+                "minLength": 12,
+                "maxLength": 128,
+                "format": "password",
+                "writeOnly": true
+              },
+              "keepDesktops": {
+                "const": true
+              },
+              "expectedDeviceIds": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Id"
+                },
+                "minItems": 0,
+                "maxItems": 20,
+                "uniqueItems": true
+              }
+            },
+            "required": [
+              "password",
+              "newPassword",
+              "keepDesktops",
+              "expectedDeviceIds"
+            ]
           }
-        },
-        "required": [
-          "password",
-          "newPassword"
         ]
       },
       "PasswordChanged": {

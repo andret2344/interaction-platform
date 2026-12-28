@@ -179,11 +179,14 @@ test('live HTTP and WebSocket lifecycle, concurrency, revocation, disconnect and
   }
   await request('GET', '/me', null, cookie, 401)
   await member.wait(s => s.error === 'unauthorized', 'password change closed member socket')
+  await restored.wait(s => s.error === 'unauthorized', 'password change closed receiver socket')
+  await request('POST', '/socket/ticket', { protocol: 2 }, device.token, 401)
+  await request('GET', '/me', null, device.accountToken, 401)
   const stale = await connect(null, pendingTicket)
   assert.equal(stale.first.error, 'unauthorized')
   const profile = await request('GET', '/me', null, fresh.cookie)
   assert.equal(profile.sessions.length, 1)
-  assert.ok(profile.devices.some(d => d.id === device.id && d.online))
+  assert.ok(profile.devices.some(d => d.id === device.id && !d.online && d.permissions.length === 0))
 })
 
 function infoFor(token) {
