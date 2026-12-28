@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Sharing;
+namespace YoursRemotely\Sharing;
 
-use Interaction\Delivery\{Catalog, Lifecycle};
-use Interaction\Security\{Auth, Limiter, Principal};
-use Interaction\Support\{Database, Fault, Input, Json, Secrets};
+use YoursRemotely\Delivery\{Catalog, Lifecycle};
+use YoursRemotely\Security\{Auth, Limiter, Principal};
+use YoursRemotely\Support\{Database, Fault, Input, Json, Secrets};
 
 /** A friendship is symmetric. Each permission is directional, device-specific and replaceable. */
 final readonly class Connections

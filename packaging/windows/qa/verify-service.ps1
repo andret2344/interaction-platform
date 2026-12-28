@@ -4,12 +4,12 @@ if (!$IsWindows -or $env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -
     throw 'The combined receiver check requires a disposable Windows Actions runner.'
 }
 $archive = Join-Path $env:RUNNER_TEMP 'service-test\rootfs.tar'
-if ($env:IP_QA_SHA256 -notmatch '^[a-f0-9]{64}$' -or
-    (Get-FileHash $archive -Algorithm SHA256).Hash -ne $env:IP_QA_SHA256) {
+if ($env:YR_QA_SHA256 -notmatch '^[a-f0-9]{64}$' -or
+    (Get-FileHash $archive -Algorithm SHA256).Hash -ne $env:YR_QA_SHA256) {
     throw 'QA service image checksum mismatch.'
 }
 $web = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\web')).Path
-$id = 'InteractionQA-' + [guid]::NewGuid().ToString('N')
+$id = 'YoursRemotelyQA-' + [guid]::NewGuid().ToString('N')
 $temp = Join-Path $env:RUNNER_TEMP $id
 $linux = Join-Path $temp 'wsl'
 $null = New-Item -ItemType Directory -Path $temp
@@ -29,7 +29,7 @@ foreach ($port in 33316, 36388, 8789, 8790, 5173) {
     try { $probe.Start() } finally { $probe.Stop() }
 }
 
-function Start-InteractionService([string] $File, [string[]] $Options, [bool] $Pipe = $false) {
+function Start-YoursRemotelyService([string] $File, [string[]] $Options, [bool] $Pipe = $false) {
     $info = [Diagnostics.ProcessStartInfo]::new($File)
     $info.UseShellExecute = $false
     $info.WorkingDirectory = $web
@@ -44,7 +44,7 @@ function Start-InteractionService([string] $File, [string[]] $Options, [bool] $P
     $null = $process.StandardError.BaseStream.CopyToAsync([IO.Stream]::Null)
     return $process
 }
-function Wait-InteractionService([Diagnostics.Process] $Process, [int] $Port, [string] $Name) {
+function Wait-YoursRemotelyService([Diagnostics.Process] $Process, [int] $Port, [string] $Name) {
     $watch = [Diagnostics.Stopwatch]::StartNew()
     do {
         if ($Process.HasExited) { throw "$Name stopped during startup, status $($Process.ExitCode)." }
@@ -58,7 +58,7 @@ function Wait-InteractionService([Diagnostics.Process] $Process, [int] $Port, [s
     } while ($watch.Elapsed.TotalSeconds -lt 45)
     throw "$Name did not start."
 }
-function New-InteractionSecret {
+function New-YoursRemotelySecret {
     [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant()
 }
 
@@ -67,8 +67,8 @@ $preview = $db = $service = $init = $null
 $sql = Join-Path $temp 'initial.sql'
 $config = Join-Path $temp 'qa.ini'
 try {
-    $root = New-InteractionSecret
-    $password = New-InteractionSecret
+    $root = New-YoursRemotelySecret
+    $password = New-YoursRemotelySecret
     $data = $temp.Replace('\', '/')
     $base = (Split-Path $bin).Replace('\', '/')
     [IO.File]::WriteAllText($config, @"
@@ -91,43 +91,43 @@ password=$root
 "@)
     [IO.File]::WriteAllText($sql, @"
 ALTER USER 'root'@'localhost' IDENTIFIED BY '$root';
-CREATE DATABASE interactions CHARACTER SET utf8mb4;
-CREATE USER 'interaction_qa'@'127.0.0.1' IDENTIFIED BY '$password';
-GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON interactions.* TO 'interaction_qa'@'127.0.0.1';
+CREATE DATABASE yoursremotely CHARACTER SET utf8mb4;
+CREATE USER 'yr_qa'@'127.0.0.1' IDENTIFIED BY '$password';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON yoursremotely.* TO 'yr_qa'@'127.0.0.1';
 "@)
-    $init = Start-InteractionService $mysql @("--defaults-file=$config", '--initialize-insecure', "--init-file=$sql")
+    $init = Start-YoursRemotelyService $mysql @("--defaults-file=$config", '--initialize-insecure', "--init-file=$sql")
     if (!$init.WaitForExit(90000) -or $init.ExitCode -ne 0) { throw 'Private MySQL initialization failed.' }
     [IO.File]::Delete($sql)
-    $db = Start-InteractionService $mysql @("--defaults-file=$config")
-    Wait-InteractionService $db 33316 'MySQL'
+    $db = Start-YoursRemotelyService $mysql @("--defaults-file=$config")
+    Wait-YoursRemotelyService $db 33316 'MySQL'
     Write-Output 'Fresh Windows MySQL instance started on loopback.'
 
     & $wsl --import $id $linux $archive --version 1
     if ($LASTEXITCODE -ne 0) { throw 'Cannot import the isolated WSL 1 service.' }
     $imported = $true
-    $service = Start-InteractionService $wsl @('--distribution', $id, '--user', 'www-data', '--cd', '/app/backend',
+    $service = Start-YoursRemotelyService $wsl @('--distribution', $id, '--user', 'www-data', '--cd', '/app/backend',
         '--exec', '/bin/sh', '/app/start-service.sh') $true
     $service.StandardInput.NewLine = [string][char]10
     $service.StandardInput.WriteLine($password)
     $service.StandardInput.Close()
-    Wait-InteractionService $service 8789 'WSL HTTP'
-    Wait-InteractionService $service 8790 'WSL gateway'
-    $preview = Start-InteractionService $node @('node_modules/vite/bin/vite.js', 'preview')
-    Wait-InteractionService $preview 5173 'Vite preview'
-    $env:IP_TEST_ORIGIN = 'http://127.0.0.1:5173'
-    $health = Invoke-RestMethod "$env:IP_TEST_ORIGIN/api/v1/health" -MaximumRedirection 0 -TimeoutSec 6
+    Wait-YoursRemotelyService $service 8789 'WSL HTTP'
+    Wait-YoursRemotelyService $service 8790 'WSL gateway'
+    $preview = Start-YoursRemotelyService $node @('node_modules/vite/bin/vite.js', 'preview')
+    Wait-YoursRemotelyService $preview 5173 'Vite preview'
+    $env:YR_TEST_ORIGIN = 'http://127.0.0.1:5173'
+    $health = Invoke-RestMethod "$env:YR_TEST_ORIGIN/api/v1/health" -MaximumRedirection 0 -TimeoutSec 6
     if ($health.status -ne 'ready') { throw 'Loopback application unavailable.' }
     Write-Output 'Windows browser origin, PHP API, MySQL, Redis and gateway are ready.'
     dotnet test desktop/YoursRemotely.Tests --no-restore -c Release
     if ($LASTEXITCODE -ne 0) { throw 'Windows live transport tests failed.' }
-    $env:IP_WINDOWS_TRAY = '1'
+    $env:YR_WINDOWS_TRAY = '1'
     Push-Location $web
     try {
         & $node node_modules/@playwright/test/cli.js test e2e/windows.spec.ts
         if ($LASTEXITCODE -ne 0) { throw 'Installed Windows receiver and real guest check failed.' }
     } finally {
         Pop-Location
-        Remove-Item Env:IP_WINDOWS_TRAY
+        Remove-Item Env:YR_WINDOWS_TRAY
     }
 } finally {
     if ($preview -and !$preview.HasExited) { $preview.Kill($true); $preview.WaitForExit() }
@@ -138,7 +138,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON intera
     }
     if ($init -and !$init.HasExited) { $init.Kill($true); $init.WaitForExit() }
     if ($db -and !$db.HasExited) {
-        $stop = Start-InteractionService $admin @("--defaults-file=$config", 'shutdown')
+        $stop = Start-YoursRemotelyService $admin @("--defaults-file=$config", 'shutdown')
         if (!$stop.WaitForExit(20000)) { $stop.Kill() }
         if (!$db.WaitForExit(10000)) { $db.Kill($true); $db.WaitForExit() }
     }

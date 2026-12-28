@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Flows;
+namespace YoursRemotely\Flows;
 
-use Interaction\Delivery\{Access, Lifecycle, Requests};
-use Interaction\Support\{Database, Fault, Json, Secrets};
+use YoursRemotely\Delivery\{Access, Lifecycle, Requests};
+use YoursRemotely\Support\{Database, Fault, Json, Secrets};
 
 /** The only executor. There is no script runtime or user-provided function. */
 final readonly class Runner

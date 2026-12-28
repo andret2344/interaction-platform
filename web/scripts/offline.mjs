@@ -9,5 +9,5 @@ for (const name of (await readdir('dist/assets')).sort()) {
 const source = await readFile('scripts/worker.js', 'utf8')
 const hash = createHash('sha256').update(source)
 for (const path of paths) hash.update(path).update(await readFile('dist' + path))
-await writeFile('dist/sw.js', 'const cacheName = "ip-shell-' + hash.digest('hex').slice(0,20) +
+await writeFile('dist/sw.js', 'const cacheName = "yr-shell-' + hash.digest('hex').slice(0,20) +
   '"\nconst assets = ' + JSON.stringify(paths) + '\n' + source)

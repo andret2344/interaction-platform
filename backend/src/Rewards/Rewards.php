@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Rewards;
+namespace YoursRemotely\Rewards;
 
-use Interaction\Security\{Auth, Limiter, Principal};
-use Interaction\Support\{Database, Fault, Input, Json, Secrets};
+use YoursRemotely\Security\{Auth, Limiter, Principal};
+use YoursRemotely\Support\{Database, Fault, Input, Json, Secrets};
 
 /** A private, voluntary points book. The balance is always the sum of immutable postings. */
 final readonly class Rewards

@@ -13,7 +13,7 @@ trap {
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
     throw 'This destructive installation test is restricted to a disposable GitHub-hosted runner.'
 }
-if ($Live -and ($env:IP_WINDOWS_TRAY -ne '1' -or $env:IP_TEST_ORIGIN -cne 'http://127.0.0.1:5173' -or
+if ($Live -and ($env:YR_WINDOWS_TRAY -ne '1' -or $env:YR_TEST_ORIGIN -cne 'http://127.0.0.1:5173' -or
     ![Console]::IsInputRedirected)) {
     throw 'The live test needs the isolated service and the browser test pipe.'
 }
@@ -25,21 +25,21 @@ $actual = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash
 if ($expected -notmatch '^[0-9a-f]{64}$' -or $actual -ne $expected) {
     throw 'Installer checksum mismatch.'
 }
-$folder = Join-Path $env:RUNNER_TEMP ('interaction-smoke-' + [guid]::NewGuid().ToString('N'))
+$folder = Join-Path $env:RUNNER_TEMP ('yours-remotely-smoke-' + [guid]::NewGuid().ToString('N'))
 $profileFolder = Join-Path $env:LOCALAPPDATA 'YoursRemotely'
 $protocolKey = 'HKCU:\Software\Classes\yours-remotely'
-function Get-InteractionStartup {
+function Get-YoursRemotelyStartup {
     # After opt-out the key may exist with no matching value. Windows PowerShell can throw for that case.
     $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\Run')
     if ($key) {
         try { $key.GetValue('YoursRemotely', $null) } finally { $key.Dispose() }
     }
 }
-if ((Test-Path $profileFolder) -or (Test-Path $protocolKey) -or (Get-InteractionStartup) -or
+if ((Test-Path $profileFolder) -or (Test-Path $protocolKey) -or (Get-YoursRemotelyStartup) -or
     (Get-Process 'YoursRemotely.Desktop' -ErrorAction SilentlyContinue)) {
     throw 'Expected an empty desktop profile.'
 }
-function Wait-InteractionState([scriptblock] $Condition, [string] $Failure) {
+function Wait-YoursRemotelyState([scriptblock] $Condition, [string] $Failure) {
     $timer = [System.Diagnostics.Stopwatch]::StartNew()
     do {
         if (& $Condition) { return }
@@ -47,7 +47,7 @@ function Wait-InteractionState([scriptblock] $Condition, [string] $Failure) {
     } while ($timer.Elapsed.TotalSeconds -lt 20)
     throw $Failure
 }
-Add-Type -Name InteractionShell -Namespace Test -MemberDefinition @'
+Add-Type -Name YoursRemotelyShell -Namespace Test -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("user32.dll", CharSet=System.Runtime.InteropServices.CharSet.Unicode, ExactSpelling=true)]
 private static extern System.IntPtr FindWindowW(string className, string title);
 // Keep null as a true Win32 wildcard. Windows PowerShell can coerce null strings to "".
@@ -194,7 +194,7 @@ public static System.IntPtr FindIconOwner(System.IntPtr dashboard, int appPid) {
 $exe = Join-Path $folder 'YoursRemotely.Desktop.exe'
 $menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Yours Remotely\Yours Remotely.lnk'
 $startupCommand = '"' + $exe + '" --startup'
-function Assert-InteractionProtocol {
+function Assert-YoursRemotelyProtocol {
     $handler = (Get-Item "$protocolKey\shell\open\command").GetValue('')
     $icon = (Get-Item "$protocolKey\DefaultIcon").GetValue('')
     if ($handler -ne ('"' + $exe + '" --invite "%1"') -or $icon -ne ('"' + $exe + '",0') -or
@@ -202,12 +202,12 @@ function Assert-InteractionProtocol {
         throw 'Missing or unsafe per-user protocol registration.'
     }
 }
-function Install-InteractionApp([switch] $OptOut) {
+function Install-YoursRemotelyApp([switch] $OptOut) {
     $options = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/LANG=english', ('/DIR="' + $folder + '"'))
     if ($OptOut) { $options += '/MERGETASKS="!startup"' }
     $install = Start-Process -FilePath $setup -Wait -PassThru -ArgumentList $options
     if ($install.ExitCode -ne 0 -or !(Test-Path $exe) -or !(Test-Path $menu)) { throw 'Setup or shortcut creation failed.' }
-    Assert-InteractionProtocol
+    Assert-YoursRemotelyProtocol
     $version = ([xml](Get-Content (Join-Path $PSScriptRoot '..\..\desktop\YoursRemotely.Desktop\YoursRemotely.Desktop.csproj') -Raw)).Project.PropertyGroup.Version
     foreach ($artifact in $exe, $setup) {
         $info = (Get-Item $artifact).VersionInfo
@@ -223,66 +223,66 @@ function Install-InteractionApp([switch] $OptOut) {
 }
 $app = $null
 try {
-    Install-InteractionApp -OptOut:$Live
+    Install-YoursRemotelyApp -OptOut:$Live
     if ($Live) {
-        if (Get-InteractionStartup) { throw 'Setup ignored the startup opt-out.' }
-    } elseif ((Get-InteractionStartup) -ne $startupCommand) { throw 'Default tray startup is missing.' }
+        if (Get-YoursRemotelyStartup) { throw 'Setup ignored the startup opt-out.' }
+    } elseif ((Get-YoursRemotelyStartup) -ne $startupCommand) { throw 'Default tray startup is missing.' }
     $app = Start-Process -FilePath $exe -PassThru
-    Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -ne 0 } 'Dashboard did not appear.'
-    function Restore-InteractionWindow {
+    Wait-YoursRemotelyState { $app.Refresh(); $app.MainWindowHandle -ne 0 } 'Dashboard did not appear.'
+    function Restore-YoursRemotelyWindow {
         $second = Start-Process -FilePath $exe -PassThru
         if (!$second.WaitForExit(7000) -or $second.ExitCode -ne 0) { throw 'Second instance did not hand off.' }
-        Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -ne 0 } 'Second launch did not restore the first window.'
+        Wait-YoursRemotelyState { $app.Refresh(); $app.MainWindowHandle -ne 0 } 'Second launch did not restore the first window.'
     }
-    function Restore-InteractionFromTray {
+    function Restore-YoursRemotelyFromTray {
         if ($app.HasExited -or $app.Path -ne $exe -or
-            ![Test.InteractionShell]::NotifyReceiver($iconOwner, $app.Id, $false)) {
+            ![Test.YoursRemotelyShell]::NotifyReceiver($iconOwner, $app.Id, $false)) {
             throw 'Cannot verify double-click callback for this receiver.'
         }
-        Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -ne 0 } 'Double-click callback did not restore the dashboard.'
+        Wait-YoursRemotelyState { $app.Refresh(); $app.MainWindowHandle -ne 0 } 'Double-click callback did not restore the dashboard.'
     }
-    $hasTray = [Test.InteractionShell]::WindowByClass('Shell_TrayWnd') -ne [IntPtr]::Zero
+    $hasTray = [Test.YoursRemotelyShell]::WindowByClass('Shell_TrayWnd') -ne [IntPtr]::Zero
     $iconOwner = [IntPtr]::Zero
     if ($hasTray) {
-        Wait-InteractionState {
-            [Test.InteractionShell]::FindIconOwner($app.MainWindowHandle, $app.Id) -ne [IntPtr]::Zero
+        Wait-YoursRemotelyState {
+            [Test.YoursRemotelyShell]::FindIconOwner($app.MainWindowHandle, $app.Id) -ne [IntPtr]::Zero
         } 'Explorer did not confirm the receiver registration.'
-        $iconOwner = [Test.InteractionShell]::FindIconOwner($app.MainWindowHandle, $app.Id)
+        $iconOwner = [Test.YoursRemotelyShell]::FindIconOwner($app.MainWindowHandle, $app.Id)
     }
     if ($Live) {
         if (!$hasTray) { throw 'The live scenario requires Explorer.' }
     } elseif (!$app.CloseMainWindow()) {
         throw 'Could not close the dashboard.'
     } elseif ($hasTray) {
-        Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -eq 0 } 'Close did not hide the dashboard.'
+        Wait-YoursRemotelyState { $app.Refresh(); $app.MainWindowHandle -eq 0 } 'Close did not hide the dashboard.'
         if ($app.HasExited) { throw 'Default close terminated the application.' }
-        Wait-InteractionState { [Test.InteractionShell]::HasIconBounds($iconOwner) } 'Tray item missing after close.'
+        Wait-YoursRemotelyState { [Test.YoursRemotelyShell]::HasIconBounds($iconOwner) } 'Tray item missing after close.'
         Write-Output 'Shell returned a notification icon rectangle for this receiver after close.'
-        Restore-InteractionWindow
-        if (![Test.InteractionShell]::ShowWindowAsync($app.MainWindowHandle, 6)) { throw 'Minimize request failed.' }
-        Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -eq 0 } 'Minimize did not hide the dashboard.'
+        Restore-YoursRemotelyWindow
+        if (![Test.YoursRemotelyShell]::ShowWindowAsync($app.MainWindowHandle, 6)) { throw 'Minimize request failed.' }
+        Wait-YoursRemotelyState { $app.Refresh(); $app.MainWindowHandle -eq 0 } 'Minimize did not hide the dashboard.'
         if ($app.HasExited) { throw 'Minimize terminated the application.' }
-        Wait-InteractionState { [Test.InteractionShell]::HasIconBounds($iconOwner) } 'Tray item missing after minimize.'
+        Wait-YoursRemotelyState { [Test.YoursRemotelyShell]::HasIconBounds($iconOwner) } 'Tray item missing after minimize.'
         Write-Output 'Shell still returned the receiver icon rectangle after minimize.'
-        Restore-InteractionFromTray
+        Restore-YoursRemotelyFromTray
         Write-Output 'Restored after close by second launch and after minimize by the simulated double-click callback.'
     } else {
         if (!$app.WaitForExit(10000) -or $app.ExitCode -ne 0) { throw 'Missing shell must prevent hidden operation.' }
         $app = Start-Process -FilePath $exe -PassThru
-        Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -ne 0 } 'Relaunch did not show the dashboard.'
-        Restore-InteractionWindow
+        Wait-YoursRemotelyState { $app.Refresh(); $app.MainWindowHandle -ne 0 } 'Relaunch did not show the dashboard.'
+        Restore-YoursRemotelyWindow
         Write-Output 'No shell. Verified safe close and visible relaunch. Tray hiding still needs an Explorer session.'
     }
 
     Add-Type -AssemblyName UIAutomationClient
     Add-Type -AssemblyName UIAutomationTypes
-    function Find-InteractionControl([string] $Label, [System.Windows.Automation.ControlType] $Type,
+    function Find-YoursRemotelyControl([string] $Label, [System.Windows.Automation.ControlType] $Type,
                                      [IntPtr] $Window = [IntPtr]::Zero) {
         $app.Refresh()
         if ($app.HasExited) { return }
         if ($Window -eq [IntPtr]::Zero) { $Window = $app.MainWindowHandle }
         if ($Window -eq [IntPtr]::Zero) { return }
-        if (![Test.InteractionShell]::OwnedBy($Window, $app.Id)) { return }
+        if (![Test.YoursRemotelyShell]::OwnedBy($Window, $app.Id)) { return }
         try {
             $root = [System.Windows.Automation.AutomationElement]::FromHandle($Window)
             if ($root.Current.ProcessId -ne $app.Id) { return }
@@ -292,13 +292,13 @@ try {
             [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $Type))
         $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
     }
-    function Invoke-InteractionButton([string] $Label, [IntPtr] $Window = [IntPtr]::Zero) {
+    function Invoke-YoursRemotelyButton([string] $Label, [IntPtr] $Window = [IntPtr]::Zero) {
         $type = [System.Windows.Automation.ControlType]::Button
-        Wait-InteractionState { Find-InteractionControl $Label $type $Window } "Missing button $Label"
-        $button = Find-InteractionControl $Label $type $Window
+        Wait-YoursRemotelyState { Find-YoursRemotelyControl $Label $type $Window } "Missing button $Label"
+        $button = Find-YoursRemotelyControl $Label $type $Window
         $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
     }
-    function Find-InteractionMenuItem([string] $Label) {
+    function Find-YoursRemotelyMenuItem([string] $Label) {
         if ($app.HasExited -or $app.Path -ne $exe) { throw 'Test receiver unavailable.' }
         $owner = [System.Windows.Automation.PropertyCondition]::new(
             [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $app.Id)
@@ -318,33 +318,33 @@ try {
             } catch [System.Windows.Automation.ElementNotAvailableException] { continue }
         }
     }
-    function Invoke-InteractionTray([string] $Label, [string] $Status) {
+    function Invoke-YoursRemotelyTray([string] $Label, [string] $Status) {
         if ($app.HasExited -or $app.Path -ne $exe -or
-            ![Test.InteractionShell]::NotifyReceiver($iconOwner, $app.Id, $true)) {
+            ![Test.YoursRemotelyShell]::NotifyReceiver($iconOwner, $app.Id, $true)) {
             throw 'Cannot open the registered receiver menu.'
         }
-        Wait-InteractionState { Find-InteractionMenuItem $Label } "Tray action missing: $Label"
+        Wait-YoursRemotelyState { Find-YoursRemotelyMenuItem $Label } "Tray action missing: $Label"
         if ($Status) {
-            Wait-InteractionState { Find-InteractionMenuItem $Status } "Missing menu status: $Status"
-            if ((Find-InteractionMenuItem $Status).Current.IsEnabled) { throw 'Menu status must be read only.' }
+            Wait-YoursRemotelyState { Find-YoursRemotelyMenuItem $Status } "Missing menu status: $Status"
+            if ((Find-YoursRemotelyMenuItem $Status).Current.IsEnabled) { throw 'Menu status must be read only.' }
         }
-        Wait-InteractionState {
-            $candidate = Find-InteractionMenuItem $Label
+        Wait-YoursRemotelyState {
+            $candidate = Find-YoursRemotelyMenuItem $Label
             $candidate -and $candidate.Current.IsEnabled
         } "Tray action remained unavailable: $Label"
-        $item = Find-InteractionMenuItem $Label
+        $item = Find-YoursRemotelyMenuItem $Label
         if (!$item -or !$item.Current.IsEnabled) { throw "Tray action unavailable: $Label" }
         $item.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
         if ($Label -ne 'Exit application') {
-            Wait-InteractionState { !(Find-InteractionMenuItem 'Open application') } 'Tray menu remained open after action.'
+            Wait-YoursRemotelyState { !(Find-YoursRemotelyMenuItem 'Open application') } 'Tray menu remained open after action.'
         }
     }
-    function Find-InteractionWindow([string] $Name) {
-        $match = [Test.InteractionShell]::WindowByTitle($name)
+    function Find-YoursRemotelyWindow([string] $Name) {
+        $match = [Test.YoursRemotelyShell]::WindowByTitle($name)
         # A Win32 window may already be visible while its UI Automation peer is
         # still being created or removed. Identify the owner via the HWND here.
-        if ($match -ne [IntPtr]::Zero -and [Test.InteractionShell]::IsWindowVisible($match) -and
-            [Test.InteractionShell]::OwnedBy($match, $app.Id)) {
+        if ($match -ne [IntPtr]::Zero -and [Test.YoursRemotelyShell]::IsWindowVisible($match) -and
+            [Test.YoursRemotelyShell]::OwnedBy($match, $app.Id)) {
             return $match
         }
         $app.Refresh()
@@ -357,25 +357,25 @@ try {
             try {
                 if ($candidate.Current.Name -eq $name) {
                     $handle = [IntPtr]$candidate.Current.NativeWindowHandle
-                    if ([Test.InteractionShell]::IsWindowVisible($handle) -and
-                        [Test.InteractionShell]::OwnedBy($handle, $app.Id)) { return $handle }
+                    if ([Test.YoursRemotelyShell]::IsWindowVisible($handle) -and
+                        [Test.YoursRemotelyShell]::OwnedBy($handle, $app.Id)) { return $handle }
                 }
             } catch [System.Windows.Automation.ElementNotAvailableException] { continue }
         }
         return [IntPtr]::Zero
     }
-    function Find-InteractionPreview {
+    function Find-YoursRemotelyPreview {
         $dot = [char]0x00b7
-        Find-InteractionWindow "Preview $dot Message $dot Yours Remotely"
+        Find-YoursRemotelyWindow "Preview $dot Message $dot Yours Remotely"
     }
-    function Test-InteractionIcon {
+    function Test-YoursRemotelyIcon {
         # Ask only for this product's public offline status. Explorer can hide overflow items from UIA.
         $status = "Yours Remotely $([char]0x00b7) Offline"
         $condition = [System.Windows.Automation.OrCondition]::new(
             [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $status),
             [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::HelpTextProperty, $status))
         foreach ($class in 'Shell_TrayWnd', 'NotifyIconOverflowWindow', 'TopLevelWindowForOverflowXamlIsland') {
-            $handle = [Test.InteractionShell]::WindowByClass($class)
+            $handle = [Test.YoursRemotelyShell]::WindowByClass($class)
             if ($handle -eq [IntPtr]::Zero) { continue }
             try {
                 $shell = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
@@ -387,9 +387,9 @@ try {
         }
         return $false
     }
-    function Open-InteractionOverflow {
+    function Open-YoursRemotelyOverflow {
         # Only the standard overflow control on the disposable runner. No synthetic desktop input.
-        $handle = [Test.InteractionShell]::WindowByClass('Shell_TrayWnd')
+        $handle = [Test.YoursRemotelyShell]::WindowByClass('Shell_TrayWnd')
         if ($handle -eq [IntPtr]::Zero) { return $false }
         $shell = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
         foreach ($name in 'Show hidden icons', 'Hidden icons', 'System tray overflow') {
@@ -412,36 +412,36 @@ try {
         }
         return $false
     }
-    function Test-InteractionControls([IntPtr] $Window, [string[]] $Labels) {
+    function Test-YoursRemotelyControls([IntPtr] $Window, [string[]] $Labels) {
         $bounds = [System.Windows.Automation.AutomationElement]::FromHandle($Window).Current.BoundingRectangle
         foreach ($label in $Labels) {
-            $control = Find-InteractionControl $label ([System.Windows.Automation.ControlType]::Button) $Window
+            $control = Find-YoursRemotelyControl $label ([System.Windows.Automation.ControlType]::Button) $Window
             if (!$control -or $control.Current.IsOffscreen -or !$control.Current.IsEnabled) { return $false }
             $rect = $control.Current.BoundingRectangle
             if ($rect.Width -lt 1 -or $rect.Height -lt 1 -or !$bounds.Contains($rect)) { return $false }
         }
         return $true
     }
-    function Set-InteractionSize([IntPtr] $Window, [int] $Width, [int] $Height) {
+    function Set-YoursRemotelySize([IntPtr] $Window, [int] $Width, [int] $Height) {
         # SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE
-        if (![Test.InteractionShell]::SetWindowPos($Window, [IntPtr]::Zero, 0, 0, $Width, $Height, 0x16)) {
+        if (![Test.YoursRemotelyShell]::SetWindowPos($Window, [IntPtr]::Zero, 0, 0, $Width, $Height, 0x16)) {
             throw 'Could not resize dashboard.'
         }
     }
-    function Set-InteractionOption([string] $Label, [bool] $Enabled) {
+    function Set-YoursRemotelyOption([string] $Label, [bool] $Enabled) {
         $type = [System.Windows.Automation.ControlType]::CheckBox
-        Wait-InteractionState { Find-InteractionControl $Label $type } "Missing setting $Label"
-        $toggle = (Find-InteractionControl $Label $type).GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
+        Wait-YoursRemotelyState { Find-YoursRemotelyControl $Label $type } "Missing setting $Label"
+        $toggle = (Find-YoursRemotelyControl $Label $type).GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
         $wanted = if ($Enabled) { 'On' } else { 'Off' }
         if ($toggle.Current.ToggleState.ToString() -eq $wanted) { throw "Unexpected initial state for $Label" }
         $toggle.Toggle()
-        Wait-InteractionState { $toggle.Current.ToggleState.ToString() -eq $wanted } "Setting failed to change $Label"
+        Wait-YoursRemotelyState { $toggle.Current.ToggleState.ToString() -eq $wanted } "Setting failed to change $Label"
     }
-    function Exit-InteractionApp {
-        Invoke-InteractionButton 'Exit application'
+    function Exit-YoursRemotelyApp {
+        Invoke-YoursRemotelyButton 'Exit application'
         if (!$app.WaitForExit(10000) -or $app.ExitCode -ne 0) { throw 'Explicit Exit failed.' }
     }
-    function Get-InteractionPreference {
+    function Get-YoursRemotelyPreference {
         $path = Join-Path $profileFolder 'preferences.json'
         if (![IO.File]::Exists($path)) { return }
         # The receiver atomically replaces this file. A polling reader must allow renames.
@@ -463,168 +463,168 @@ try {
     # Keep safety and exit controls in bounds at a compact window size.
     $app.Refresh()
     $main = $app.MainWindowHandle
-    if (![Test.InteractionShell]::IsPerMonitorV2($main)) { throw 'Expected Per-Monitor V2 DPI awareness.' }
+    if (![Test.YoursRemotelyShell]::IsPerMonitorV2($main)) { throw 'Expected Per-Monitor V2 DPI awareness.' }
     $dashboard = [System.Windows.Automation.AutomationElement]::FromHandle($main)
     # SetWindowPos sizes the full Win32 window. UI Automation may report just its client area.
-    $original = [Test.InteractionShell]::WindowSize($main)
-    Set-InteractionSize $main 616 364
-    Wait-InteractionState {
+    $original = [Test.YoursRemotelyShell]::WindowSize($main)
+    Set-YoursRemotelySize $main 616 364
+    Wait-YoursRemotelyState {
         $dashboard.Current.BoundingRectangle.Width -le 640 -and $dashboard.Current.BoundingRectangle.Height -le 400 -and
-            (Test-InteractionControls $main @('Emergency stop', 'Pause', 'Exit application'))
+            (Test-YoursRemotelyControls $main @('Emergency stop', 'Pause', 'Exit application'))
     } 'Compact dashboard hid a safety control or Exit.'
-    Invoke-InteractionButton 'Emergency stop' $main
-    Wait-InteractionState { (Get-InteractionPreference).safety.paused } 'Offline Stop was not persisted.'
-    Invoke-InteractionButton 'Resume'
-    Wait-InteractionState { (Get-InteractionPreference).safety.paused -eq $false } 'Offline resume was not persisted.'
-    Set-InteractionSize $main $original[0] $original[1]
-    Wait-InteractionState {
-        $size = [Test.InteractionShell]::WindowSize($main)
+    Invoke-YoursRemotelyButton 'Emergency stop' $main
+    Wait-YoursRemotelyState { (Get-YoursRemotelyPreference).safety.paused } 'Offline Stop was not persisted.'
+    Invoke-YoursRemotelyButton 'Resume'
+    Wait-YoursRemotelyState { (Get-YoursRemotelyPreference).safety.paused -eq $false } 'Offline resume was not persisted.'
+    Set-YoursRemotelySize $main $original[0] $original[1]
+    Wait-YoursRemotelyState {
+        $size = [Test.YoursRemotelyShell]::WindowSize($main)
         $size[0] -eq $original[0] -and $size[1] -eq $original[1] -and
-            (Test-InteractionControls $main @('Emergency stop', 'Pause', 'Exit application'))
+            (Test-YoursRemotelyControls $main @('Emergency stop', 'Pause', 'Exit application'))
     } 'Could not restore dashboard size and controls.'
 
     Write-Output 'Compact safety controls, offline Stop, resume and size restoration passed.'
 
     if ($hasTray) {
         if (!$app.CloseMainWindow()) { throw 'Could not hide the dashboard for the menu test.' }
-        Wait-InteractionState { ![Test.InteractionShell]::IsWindowVisible($main) } 'Dashboard still visible before menu check.'
-        Invoke-InteractionTray 'Pause interactions' 'Offline'
-        Wait-InteractionState { (Get-InteractionPreference).safety.paused } 'Tray Pause was not saved.'
-        Invoke-InteractionTray 'Resume interactions' 'Offline'
-        Wait-InteractionState { (Get-InteractionPreference).safety.paused -eq $false } 'Tray Resume was not saved.'
-        Invoke-InteractionTray 'Settings' 'Offline'
-        Wait-InteractionState {
-            Find-InteractionControl 'Close to the tray instead of exiting' ([System.Windows.Automation.ControlType]::CheckBox) $main
+        Wait-YoursRemotelyState { ![Test.YoursRemotelyShell]::IsWindowVisible($main) } 'Dashboard still visible before menu check.'
+        Invoke-YoursRemotelyTray 'Pause interactions' 'Offline'
+        Wait-YoursRemotelyState { (Get-YoursRemotelyPreference).safety.paused } 'Tray Pause was not saved.'
+        Invoke-YoursRemotelyTray 'Resume interactions' 'Offline'
+        Wait-YoursRemotelyState { (Get-YoursRemotelyPreference).safety.paused -eq $false } 'Tray Resume was not saved.'
+        Invoke-YoursRemotelyTray 'Settings' 'Offline'
+        Wait-YoursRemotelyState {
+            Find-YoursRemotelyControl 'Close to the tray instead of exiting' ([System.Windows.Automation.ControlType]::CheckBox) $main
         } 'Tray Settings did not open settings.'
         $app.Refresh()
         if (!$app.CloseMainWindow()) { throw 'Could not hide settings after menu check.' }
-        Wait-InteractionState { ![Test.InteractionShell]::IsWindowVisible($main) } 'Settings still visible.'
-        Invoke-InteractionTray 'Open application' 'Offline'
-        Wait-InteractionState { [Test.InteractionShell]::IsWindowVisible($main) } 'Tray Open did not restore the window.'
+        Wait-YoursRemotelyState { ![Test.YoursRemotelyShell]::IsWindowVisible($main) } 'Settings still visible.'
+        Invoke-YoursRemotelyTray 'Open application' 'Offline'
+        Wait-YoursRemotelyState { [Test.YoursRemotelyShell]::IsWindowVisible($main) } 'Tray Open did not restore the window.'
         Write-Output 'Invoked the installed receiver menu via a simulated shell callback. Offline status, Pause, Resume, Settings and Open passed.'
     }
 
     # Both buttons must work in the interaction window while the service is unreachable.
-    Invoke-InteractionButton 'Playground'
+    Invoke-YoursRemotelyButton 'Playground'
     foreach ($action in 'Dismiss', 'Emergency stop') {
-        Invoke-InteractionButton 'Run preview' $main
-        Wait-InteractionState {
-            if ((Get-InteractionPreference).safety.paused) { throw 'Playground was still paused.' }
-            (Find-InteractionPreview) -ne [IntPtr]::Zero
+        Invoke-YoursRemotelyButton 'Run preview' $main
+        Wait-YoursRemotelyState {
+            if ((Get-YoursRemotelyPreference).safety.paused) { throw 'Playground was still paused.' }
+            (Find-YoursRemotelyPreview) -ne [IntPtr]::Zero
         } "Missing local Message window for $action."
-        $preview = Find-InteractionPreview
-        if (![Test.InteractionShell]::IsPerMonitorV2($preview)) { throw 'Preview lacks Per-Monitor V2 DPI awareness.' }
-        Wait-InteractionState { Test-InteractionControls $preview @('Dismiss', 'Emergency stop') } 'Missing preview safety controls.'
-        Invoke-InteractionButton $action $preview
-        Wait-InteractionState { (Find-InteractionPreview) -eq [IntPtr]::Zero } 'Preview stayed open after cancellation.'
+        $preview = Find-YoursRemotelyPreview
+        if (![Test.YoursRemotelyShell]::IsPerMonitorV2($preview)) { throw 'Preview lacks Per-Monitor V2 DPI awareness.' }
+        Wait-YoursRemotelyState { Test-YoursRemotelyControls $preview @('Dismiss', 'Emergency stop') } 'Missing preview safety controls.'
+        Invoke-YoursRemotelyButton $action $preview
+        Wait-YoursRemotelyState { (Find-YoursRemotelyPreview) -eq [IntPtr]::Zero } 'Preview stayed open after cancellation.'
         if ($app.HasExited) { throw 'Dismissing a preview closed the receiver.' }
         Write-Output "Closed an active Message preview with $action."
-        Wait-InteractionState {
-            (Get-InteractionPreference).safety.paused -eq ($action -eq 'Emergency stop')
+        Wait-YoursRemotelyState {
+            (Get-YoursRemotelyPreference).safety.paused -eq ($action -eq 'Emergency stop')
         } 'Preview cancellation left the wrong safety state.'
     }
-    Wait-InteractionState { Test-InteractionControls $main @('Resume', 'Emergency stop') } 'Resume controls unavailable after preview Stop.'
-    Invoke-InteractionButton 'Resume' $main
-    Wait-InteractionState { Test-InteractionControls $main @('Pause', 'Emergency stop') } 'UI did not resume after preview Stop.'
-    Wait-InteractionState { (Get-InteractionPreference).safety.paused -eq $false } 'Resume after preview Stop was not persisted.'
+    Wait-YoursRemotelyState { Test-YoursRemotelyControls $main @('Resume', 'Emergency stop') } 'Resume controls unavailable after preview Stop.'
+    Invoke-YoursRemotelyButton 'Resume' $main
+    Wait-YoursRemotelyState { Test-YoursRemotelyControls $main @('Pause', 'Emergency stop') } 'UI did not resume after preview Stop.'
+    Wait-YoursRemotelyState { (Get-YoursRemotelyPreference).safety.paused -eq $false } 'Resume after preview Stop was not persisted.'
     Write-Output 'Offline Message, Dismiss and preview Stop passed.'
 
-    Invoke-InteractionButton 'Settings'
-    if ((Get-InteractionPreference).stopShortcut -ne 'off' -or ![Test.InteractionShell]::KeyFree(0x77)) {
+    Invoke-YoursRemotelyButton 'Settings'
+    if ((Get-YoursRemotelyPreference).stopShortcut -ne 'off' -or ![Test.YoursRemotelyShell]::KeyFree(0x77)) {
         throw 'Expected no default emergency shortcut.'
     }
-    Invoke-InteractionButton 'Ctrl+Alt+Shift+F8'
-    Wait-InteractionState {
-        (Get-InteractionPreference).stopShortcut -eq 'F8' -and ![Test.InteractionShell]::KeyFree(0x77)
+    Invoke-YoursRemotelyButton 'Ctrl+Alt+Shift+F8'
+    Wait-YoursRemotelyState {
+        (Get-YoursRemotelyPreference).stopShortcut -eq 'F8' -and ![Test.YoursRemotelyShell]::KeyFree(0x77)
     } 'Could not register the selected emergency shortcut.'
-    if (![Test.InteractionShell]::ReserveKey(0x78)) { throw 'Expected F9 combination to be available.' }
+    if (![Test.YoursRemotelyShell]::ReserveKey(0x78)) { throw 'Expected F9 combination to be available.' }
     try {
-        Invoke-InteractionButton 'Ctrl+Alt+Shift+F9'
-        Wait-InteractionState {
-            Find-InteractionControl 'That emergency shortcut is unavailable. Choose a different one in Settings.' ([System.Windows.Automation.ControlType]::Text) $main
+        Invoke-YoursRemotelyButton 'Ctrl+Alt+Shift+F9'
+        Wait-YoursRemotelyState {
+            Find-YoursRemotelyControl 'That emergency shortcut is unavailable. Choose a different one in Settings.' ([System.Windows.Automation.ControlType]::Text) $main
         } 'A conflicting shortcut did not report its status.'
-        if ((Get-InteractionPreference).stopShortcut -ne 'F8' -or [Test.InteractionShell]::KeyFree(0x77)) {
+        if ((Get-YoursRemotelyPreference).stopShortcut -ne 'F8' -or [Test.YoursRemotelyShell]::KeyFree(0x77)) {
             throw 'The old binding was lost after a conflict.'
         }
-    } finally { [Test.InteractionShell]::ReleaseKey(0x78) }
-    Invoke-InteractionButton 'Playground'
-    Invoke-InteractionButton 'Run preview' $main
-    Wait-InteractionState { (Find-InteractionPreview) -ne [IntPtr]::Zero } 'Shortcut preview not found.'
-    if ($app.HasExited -or $app.Path -ne $exe -or ![Test.InteractionShell]::NotifyShortcut($app.Id, 0x77)) {
+    } finally { [Test.YoursRemotelyShell]::ReleaseKey(0x78) }
+    Invoke-YoursRemotelyButton 'Playground'
+    Invoke-YoursRemotelyButton 'Run preview' $main
+    Wait-YoursRemotelyState { (Find-YoursRemotelyPreview) -ne [IntPtr]::Zero } 'Shortcut preview not found.'
+    if ($app.HasExited -or $app.Path -ne $exe -or ![Test.YoursRemotelyShell]::NotifyShortcut($app.Id, 0x77)) {
         throw 'Could not signal this receiver shortcut.'
     }
-    Wait-InteractionState {
-        (Find-InteractionPreview) -eq [IntPtr]::Zero -and (Get-InteractionPreference).safety.paused
+    Wait-YoursRemotelyState {
+        (Find-YoursRemotelyPreview) -eq [IntPtr]::Zero -and (Get-YoursRemotelyPreference).safety.paused
     } 'Shortcut did not close the active preview and persist Stop.'
-    Invoke-InteractionButton 'Resume' $main
-    Invoke-InteractionButton 'Settings'
-    Invoke-InteractionButton 'Ctrl+Alt+Shift+F9'
-    Wait-InteractionState {
-        (Get-InteractionPreference).stopShortcut -eq 'F9' -and [Test.InteractionShell]::KeyFree(0x77) -and ![Test.InteractionShell]::KeyFree(0x78)
+    Invoke-YoursRemotelyButton 'Resume' $main
+    Invoke-YoursRemotelyButton 'Settings'
+    Invoke-YoursRemotelyButton 'Ctrl+Alt+Shift+F9'
+    Wait-YoursRemotelyState {
+        (Get-YoursRemotelyPreference).stopShortcut -eq 'F9' -and [Test.YoursRemotelyShell]::KeyFree(0x77) -and ![Test.YoursRemotelyShell]::KeyFree(0x78)
     } 'Shortcut change did not release the previous binding.'
-    Invoke-InteractionButton 'Off'
-    Wait-InteractionState {
-        (Get-InteractionPreference).stopShortcut -eq 'off' -and [Test.InteractionShell]::KeyFree(0x78)
+    Invoke-YoursRemotelyButton 'Off'
+    Wait-YoursRemotelyState {
+        (Get-YoursRemotelyPreference).stopShortcut -eq 'off' -and [Test.YoursRemotelyShell]::KeyFree(0x78)
     } 'The disabled shortcut remained registered.'
     Write-Output 'Shortcut registration, collision, simulated hotkey callback, Emergency stop and release passed.'
-    Invoke-InteractionButton 'Dashboard'
+    Invoke-YoursRemotelyButton 'Dashboard'
 
     # Reproduce contention in the disposable test profile. Stop is local first,
     # even if a reader temporarily prevents the settings file from being replaced.
     $preferences = Join-Path $profileFolder 'preferences.json'
     $locked = [IO.File]::Open($preferences, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
     try {
-        Invoke-InteractionButton 'Emergency stop' $main
-        Wait-InteractionState { Test-InteractionControls $main @('Resume', 'Emergency stop') } 'A blocked save prevented local Stop.'
-        Wait-InteractionState { [IO.File]::Exists("$preferences.new") } 'Expected an uncommitted settings change.'
-        if ((Get-InteractionPreference).safety.paused) { throw 'Expected the original file while locked.' }
+        Invoke-YoursRemotelyButton 'Emergency stop' $main
+        Wait-YoursRemotelyState { Test-YoursRemotelyControls $main @('Resume', 'Emergency stop') } 'A blocked save prevented local Stop.'
+        Wait-YoursRemotelyState { [IO.File]::Exists("$preferences.new") } 'Expected an uncommitted settings change.'
+        if ((Get-YoursRemotelyPreference).safety.paused) { throw 'Expected the original file while locked.' }
     } finally { $locked.Dispose() }
-    Wait-InteractionState {
-        $settings = Get-InteractionPreference
+    Wait-YoursRemotelyState {
+        $settings = Get-YoursRemotelyPreference
         $settings.safety.paused -and $settings.safety.linksOff -and ![IO.File]::Exists("$preferences.new")
     } 'The receiver did not persist Stop after the reader released the file.'
-    Invoke-InteractionButton 'Resume' $main
-    Wait-InteractionState { (Get-InteractionPreference).safety.paused -eq $false } 'Could not resume after the storage test.'
+    Invoke-YoursRemotelyButton 'Resume' $main
+    Wait-YoursRemotelyState { (Get-YoursRemotelyPreference).safety.paused -eq $false } 'Could not resume after the storage test.'
     Write-Output 'Local Stop, storage contention and automatic persistence retry passed.'
-    Invoke-InteractionButton 'Settings'
+    Invoke-YoursRemotelyButton 'Settings'
     $startup = 'Launch when I sign in to Windows'
-    Set-InteractionOption $startup $false
-    Wait-InteractionState { !(Get-InteractionStartup) } 'Default startup remained after turning off the setting.'
-    Set-InteractionOption $startup $true
-    Wait-InteractionState { (Get-InteractionStartup) -eq $startupCommand } 'Incorrect per-user startup target.'
-    Set-InteractionOption $startup $false
-    Wait-InteractionState { !(Get-InteractionStartup) } 'Startup remained enabled after opt-out.'
+    Set-YoursRemotelyOption $startup $false
+    Wait-YoursRemotelyState { !(Get-YoursRemotelyStartup) } 'Default startup remained after turning off the setting.'
+    Set-YoursRemotelyOption $startup $true
+    Wait-YoursRemotelyState { (Get-YoursRemotelyStartup) -eq $startupCommand } 'Incorrect per-user startup target.'
+    Set-YoursRemotelyOption $startup $false
+    Wait-YoursRemotelyState { !(Get-YoursRemotelyStartup) } 'Startup remained enabled after opt-out.'
     Write-Output 'Offline Stop, resume, startup default, re-enable and opt-out passed.'
     if ($hasTray) {
         if (!$app.CloseMainWindow()) { throw 'Could not hide dashboard before testing loss of registration.' }
-        Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -eq 0 } 'Dashboard still open before registration test.'
-        if ($app.HasExited -or ![Test.InteractionShell]::DropTestRegistration($iconOwner, $app.Id)) {
+        Wait-YoursRemotelyState { $app.Refresh(); $app.MainWindowHandle -eq 0 } 'Dashboard still open before registration test.'
+        if ($app.HasExited -or ![Test.YoursRemotelyShell]::DropTestRegistration($iconOwner, $app.Id)) {
             throw 'Could not simulate the missing receiver icon.'
         }
-        Wait-InteractionState {
+        Wait-YoursRemotelyState {
             $app.Refresh()
-            $app.MainWindowHandle -ne 0 -and (Test-InteractionControls $app.MainWindowHandle @('Pause', 'Emergency stop', 'Exit application'))
+            $app.MainWindowHandle -ne 0 -and (Test-YoursRemotelyControls $app.MainWindowHandle @('Pause', 'Emergency stop', 'Exit application'))
         } 'Lost icon left the receiver hidden or missing safety controls.'
-        Wait-InteractionState {
-            [Test.InteractionShell]::FindIconOwner($app.MainWindowHandle, $app.Id) -ne [IntPtr]::Zero
+        Wait-YoursRemotelyState {
+            [Test.YoursRemotelyShell]::FindIconOwner($app.MainWindowHandle, $app.Id) -ne [IntPtr]::Zero
         } 'The receiver did not restore its icon.'
-        $iconOwner = [Test.InteractionShell]::FindIconOwner($app.MainWindowHandle, $app.Id)
+        $iconOwner = [Test.YoursRemotelyShell]::FindIconOwner($app.MainWindowHandle, $app.Id)
         Write-Output 'Recovered the visible dashboard, safety controls and icon after loss of registration.'
         $minimized = 'Start minimized when opened manually'
         $closing = 'Close to the tray instead of exiting'
-        Set-InteractionOption $minimized $true
-        Wait-InteractionState { (Get-InteractionPreference).startMinimized } 'Start minimized preference not saved.'
+        Set-YoursRemotelyOption $minimized $true
+        Wait-YoursRemotelyState { (Get-YoursRemotelyPreference).startMinimized } 'Start minimized preference not saved.'
         # A non-default client size and position must survive Exit, restart to tray and restore.
-        if (![Test.InteractionShell]::SetWindowPos($main, [IntPtr]::Zero, 51, 35, 864, 488, 0x14)) {
+        if (![Test.YoursRemotelyShell]::SetWindowPos($main, [IntPtr]::Zero, 51, 35, 864, 488, 0x14)) {
             throw 'Cannot prepare restored window bounds.'
         }
-        Wait-InteractionState {
-            $size = [Test.InteractionShell]::WindowSize($main)
-            $size[0] -eq 864 -and $size[1] -eq 488 -and (Test-InteractionControls $main @('Emergency stop','Exit application'))
+        Wait-YoursRemotelyState {
+            $size = [Test.YoursRemotelyShell]::WindowSize($main)
+            $size[0] -eq 864 -and $size[1] -eq 488 -and (Test-YoursRemotelyControls $main @('Emergency stop','Exit application'))
         } 'Compact window could not be positioned.'
-        Exit-InteractionApp
+        Exit-YoursRemotelyApp
         if ($iconOwner -ne [IntPtr]::Zero) {
-            Wait-InteractionState { ![Test.InteractionShell]::HasIconBounds($iconOwner) } 'Tray item remained after Exit.'
+            Wait-YoursRemotelyState { ![Test.YoursRemotelyShell]::HasIconBounds($iconOwner) } 'Tray item remained after Exit.'
             Write-Output 'Shell no longer returned the receiver icon rectangle after Exit.'
         }
         $app = Start-Process -FilePath $exe -PassThru
@@ -632,13 +632,13 @@ try {
         Start-Sleep -Milliseconds 1200
         $app.Refresh()
         if ($app.HasExited -or $app.MainWindowHandle -ne 0) { throw 'Start minimized did not hide the main window.' }
-        $iconExposed = Test-InteractionIcon
+        $iconExposed = Test-YoursRemotelyIcon
         $openedOverflow = $false
         if (!$iconExposed) {
-            $openedOverflow = Open-InteractionOverflow
+            $openedOverflow = Open-YoursRemotelyOverflow
             if ($openedOverflow) {
                 Write-Output 'Invoked the standard Explorer overflow button on the runner.'
-                $iconExposed = Test-InteractionIcon
+                $iconExposed = Test-YoursRemotelyIcon
             }
         }
         if ($iconExposed) {
@@ -646,60 +646,60 @@ try {
         } else {
             Write-Output 'Notification area item unavailable through UI Automation. Verify visibility and overflow by hand.'
         }
-        Restore-InteractionWindow
-        Wait-InteractionState {
-            $size = [Test.InteractionShell]::WindowSize($app.MainWindowHandle)
-            $origin = [Test.InteractionShell]::WindowOrigin($app.MainWindowHandle)
+        Restore-YoursRemotelyWindow
+        Wait-YoursRemotelyState {
+            $size = [Test.YoursRemotelyShell]::WindowSize($app.MainWindowHandle)
+            $origin = [Test.YoursRemotelyShell]::WindowOrigin($app.MainWindowHandle)
             [Math]::Abs($size[0] - 864) -le 2 -and [Math]::Abs($size[1] - 488) -le 2 -and
                 [Math]::Abs($origin[0] - 51) -le 3 -and [Math]::Abs($origin[1] - 35) -le 3
         } 'Window size or position was lost after restart to tray.'
-        Set-InteractionSize $app.MainWindowHandle $original[0] $original[1]
-        Invoke-InteractionButton 'Settings'
-        Set-InteractionOption $minimized $false
-        Set-InteractionOption $closing $false
-        Wait-InteractionState {
-            $settings = Get-InteractionPreference
+        Set-YoursRemotelySize $app.MainWindowHandle $original[0] $original[1]
+        Invoke-YoursRemotelyButton 'Settings'
+        Set-YoursRemotelyOption $minimized $false
+        Set-YoursRemotelyOption $closing $false
+        Wait-YoursRemotelyState {
+            $settings = Get-YoursRemotelyPreference
             $settings -and !$settings.startMinimized -and !$settings.closeToTray
         } 'Close behavior was not saved.'
         if (!$app.CloseMainWindow() -or !$app.WaitForExit(10000) -or $app.ExitCode -ne 0) { throw 'Close-to-exit failed.' }
         if ($iconExposed) {
-            if (!$openedOverflow -or (Open-InteractionOverflow)) {
-                Wait-InteractionState { !(Test-InteractionIcon) } 'Notification area item remained after close-to-exit.'
+            if (!$openedOverflow -or (Open-YoursRemotelyOverflow)) {
+                Wait-YoursRemotelyState { !(Test-YoursRemotelyIcon) } 'Notification area item remained after close-to-exit.'
                 Write-Output 'Explorer no longer exposed the offline item after close-to-exit.'
             } else {
                 Write-Output 'The overflow button was unavailable after exit. Verify removal by hand.'
             }
         }
         $app = Start-Process -FilePath $exe -PassThru
-        Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -ne 0 } 'Dashboard did not return after disabling start minimized.'
+        Wait-YoursRemotelyState { $app.Refresh(); $app.MainWindowHandle -ne 0 } 'Dashboard did not return after disabling start minimized.'
         Write-Output 'Start minimized, restoration, close-to-exit and normal relaunch passed.'
     }
-    Exit-InteractionApp
-    if (Get-InteractionStartup) { throw 'Startup opt-out did not persist.' }
+    Exit-YoursRemotelyApp
+    if (Get-YoursRemotelyStartup) { throw 'Startup opt-out did not persist.' }
     $savedBefore = (Get-FileHash $preferences).Hash
-    Install-InteractionApp
-    if ((Get-InteractionStartup) -or (Get-FileHash $preferences).Hash -ne $savedBefore) {
+    Install-YoursRemotelyApp
+    if ((Get-YoursRemotelyStartup) -or (Get-FileHash $preferences).Hash -ne $savedBefore) {
         throw 'Reinstallation changed settings or re-enabled startup.'
     }
     $app = Start-Process -FilePath $exe -PassThru
-    Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -ne 0 } 'Reinstalled application not visible.'
-    Invoke-InteractionButton 'Settings'
-    Set-InteractionOption $startup $true
-    Wait-InteractionState { (Get-InteractionStartup) -eq $startupCommand } 'Could not restore startup.'
-    Exit-InteractionApp
-    Install-InteractionApp
-    if ((Get-InteractionStartup) -ne $startupCommand) { throw 'Reinstallation disabled startup.' }
+    Wait-YoursRemotelyState { $app.Refresh(); $app.MainWindowHandle -ne 0 } 'Reinstalled application not visible.'
+    Invoke-YoursRemotelyButton 'Settings'
+    Set-YoursRemotelyOption $startup $true
+    Wait-YoursRemotelyState { (Get-YoursRemotelyStartup) -eq $startupCommand } 'Could not restore startup.'
+    Exit-YoursRemotelyApp
+    Install-YoursRemotelyApp
+    if ((Get-YoursRemotelyStartup) -ne $startupCommand) { throw 'Reinstallation disabled startup.' }
     $app = Start-Process -FilePath $exe -ArgumentList '--startup' -PassThru
     if (!$app.WaitForInputIdle(12000)) { throw 'Failed to launch at sign-in.' }
     if ($hasTray) {
         Start-Sleep -Milliseconds 1200
         $app.Refresh()
         if ($app.HasExited -or $app.MainWindowHandle -ne 0) { throw 'Expected default startup in the tray.' }
-        Restore-InteractionWindow
+        Restore-YoursRemotelyWindow
     } else {
-        Wait-InteractionState { $app.Refresh(); $app.MainWindowHandle -ne 0 } 'Startup without Explorer must show the window.'
+        Wait-YoursRemotelyState { $app.Refresh(); $app.MainWindowHandle -ne 0 } 'Startup without Explorer must show the window.'
     }
-    Exit-InteractionApp
+    Exit-YoursRemotelyApp
     Write-Output 'Reinstall preserved both startup choices and settings. Startup launch and restore passed.'
 } catch {
     if ($Live) {
@@ -724,7 +724,7 @@ try {
         if ($remove.ExitCode -ne 0) { throw 'Uninstall failed.' }
     }
     if ((Test-Path $exe) -or (Test-Path $menu) -or (Test-Path $protocolKey) -or
-        (Test-Path (Join-Path $profileFolder 'preferences.json')) -or (Get-InteractionStartup)) {
+        (Test-Path (Join-Path $profileFolder 'preferences.json')) -or (Get-YoursRemotelyStartup)) {
         throw 'Installation, protocol, startup or preferences remained after uninstall.'
     }
 }

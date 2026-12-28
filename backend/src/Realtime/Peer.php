@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Realtime;
+namespace YoursRemotely\Realtime;
 
-use Interaction\Security\Principal;
-use Interaction\Support\Fault;
+use YoursRemotely\Security\Principal;
+use YoursRemotely\Support\Fault;
 
 final class Peer
 {

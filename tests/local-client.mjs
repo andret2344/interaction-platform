@@ -22,8 +22,8 @@ export function localClient(http, ws) {
   const secure = local(http, 'https:') && local(ws, 'wss:') && new URL(http).host === new URL(ws).host
   if (!plain && !secure) throw new Error('Tests require loopback HTTP + WS or same-host HTTPS + WSS')
   async function request(method, path, body, token, expected = 200) {
-    const headers = { 'X-Interaction-Client': '1', 'Content-Type': 'application/json' }
-    if (token?.startsWith('ip_session=')) headers.Cookie = token
+    const headers = { 'X-Yours-Remotely-Client': '1', 'Content-Type': 'application/json' }
+    if (token?.startsWith('yr_session=')) headers.Cookie = token
     else if (token) headers.Authorization = 'Bearer ' + token
     const res = await fetch(http + path, {
       method, headers, redirect: 'error', body: body && JSON.stringify(body), signal: AbortSignal.timeout(6000),

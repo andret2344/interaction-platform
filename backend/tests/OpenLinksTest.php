@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Tests;
+namespace YoursRemotely\Tests;
 
-use Interaction\Http\Api;
-use Interaction\Services;
-use Interaction\Support\{Config, Json, Secrets};
+use YoursRemotely\Http\Api;
+use YoursRemotely\Services;
+use YoursRemotely\Support\{Config, Json, Secrets};
 
 final class OpenLinksTest extends ApiCase
 {
@@ -319,7 +319,7 @@ final class OpenLinksTest extends ApiCase
         $config = $this->s->config;
         $isolated = new Services(new Config(
             $config->origin, $config->dsn, $config->user, $config->password,
-            'unix:///tmp/ip-unavailable-'.Secrets::id().'.sock', $config->socketListen, $config->production
+            'unix:///tmp/yr-unavailable-'.Secrets::id().'.sock', $config->socketListen, $config->production
         ));
         $healthy = $this->api;
         $this->api = new Api($isolated);

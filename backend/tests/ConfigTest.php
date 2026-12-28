@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Tests;
+namespace YoursRemotely\Tests;
 
-use Interaction\Support\{Config, Secrets};
+use YoursRemotely\Support\{Config, Secrets};
 use PHPUnit\Framework\TestCase;
 
 final class ConfigTest extends TestCase
@@ -13,7 +13,7 @@ final class ConfigTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->path = sys_get_temp_dir().'/ip-config-'.Secrets::id();
+        $this->path = sys_get_temp_dir().'/yr-config-'.Secrets::id();
         mkdir($this->path, 0700);
         foreach ([
             'APP_ENV' => 'prod', 'APP_ORIGIN' => trim(file_get_contents(dirname(__DIR__, 2).'/contracts/service-origin.txt')),

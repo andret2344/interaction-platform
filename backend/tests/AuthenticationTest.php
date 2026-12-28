@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Tests;
+namespace YoursRemotely\Tests;
 
-use Interaction\Support\{Fault, Secrets};
+use YoursRemotely\Support\{Fault, Secrets};
 
 final class AuthenticationTest extends ApiCase
 {
@@ -56,13 +56,13 @@ final class AuthenticationTest extends ApiCase
     {
         $old = $this->member();
         $new = $this->member();
-        $stale = ['HTTP_X_INTERACTION_SESSION' => $old['session']];
+        $stale = ['HTTP_X_YOURS_REMOTELY_SESSION' => $old['session']];
         foreach ([['GET','/me',[]], ['POST','/safety',['action'=>'pause']], ['POST','/socket/ticket',[]]] as [$method,$path,$data]) {
             $response = $this->call($method, $path, $data, $new['token'], $stale);
             self::assertSame(401, $response->getStatusCode());
             self::assertStringContainsString('session_changed', $response->getContent());
         }
-        $current = $this->call('GET', '/me', [], $new['token'], ['HTTP_X_INTERACTION_SESSION' => $new['session']]);
+        $current = $this->call('GET', '/me', [], $new['token'], ['HTTP_X_YOURS_REMOTELY_SESSION' => $new['session']]);
         self::assertSame(200, $current->getStatusCode());
         self::assertFalse($this->send('GET', '/me', [], $new['token'])['paused']);
     }
@@ -241,7 +241,7 @@ final class AuthenticationTest extends ApiCase
         $this->send('POST', '/auth/register', ['handle' => 'ok_name', 'displayName' => 'A', 'password' => 'short'], status: 422);
         foreach ([
             ['HTTP_ORIGIN' => 'https://other.invalid'],
-            ['HTTP_X_INTERACTION_CLIENT' => ''],
+            ['HTTP_X_YOURS_REMOTELY_CLIENT' => ''],
         ] as $headers) {
             self::assertSame(403, $this->call('POST', '/auth/login', headers: $headers)->getStatusCode());
         }

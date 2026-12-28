@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Realtime;
+namespace YoursRemotely\Realtime;
 
-use Interaction\Services;
-use Interaction\Support\{Config, Fault, Input, Json, Secrets};
+use YoursRemotely\Services;
+use YoursRemotely\Support\{Config, Fault, Input, Json, Secrets};
 use Workerman\Connection\TcpConnection;
 use Workerman\Protocols\Http\Request;
 use Workerman\Timer;

@@ -94,13 +94,13 @@ async function stopFromTray() {
 
 test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore and exit', async ({ page, browser }) => {
   test.setTimeout(165_000)
-  test.skip(process.env.IP_ISOLATED_TRAY !== '1' || !process.env.IP_NATIVE || !process.env.HOME?.includes('/ip-tray-'))
+  test.skip(process.env.YR_ISOLATED_TRAY !== '1' || !process.env.YR_NATIVE || !process.env.HOME?.includes('/yr-tray-'))
   expect(x('getdisplaygeometry')).toBe('1366 850')
   expect(main()).toBe(false)
   const user = await register(page)
   const network = await deviceNetwork()
-  const processUnderTest = spawn(process.env.IP_NATIVE!, [], {
-    stdio: 'ignore', env: { ...process.env, IP_TEST_DESKTOP_ORIGIN: network.origin },
+  const processUnderTest = spawn(process.env.YR_NATIVE!, [], {
+    stdio: 'ignore', env: { ...process.env, YR_TEST_DESKTOP_ORIGIN: network.origin },
   })
   try {
     await expect.poll(main, { message: 'Native dashboard visible' }).toBe(true)
@@ -110,7 +110,7 @@ test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore a
     x('windowminimize', dashboard)
     await expect.poll(main, { message: 'Minimize hides dashboard' }).toBe(false)
     expect(tray()).toBe(true)
-    const second = spawnSync(process.env.IP_NATIVE!, [], { stdio: 'ignore', timeout: 7000 })
+    const second = spawnSync(process.env.YR_NATIVE!, [], { stdio: 'ignore', timeout: 7000 })
     expect(second.status).toBe(0)
     await expect.poll(main, { message: 'Second launch restores first process' }).toBe(true)
     expect(x('search', '--onlyvisible', '--name', '^Yours Remotely$')).toBe(dashboard)
@@ -146,7 +146,7 @@ test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore a
     await expect(button(visitor, 'Reaction')).toHaveCount(0)
     const token = await guestToken(visitor)
     const launch = 'yours-remotely://invite/' + await desktopCode(visitor)
-    const forwarded = spawnSync(process.env.IP_NATIVE!, ['--invite', launch], { stdio: 'ignore', timeout: 7000 })
+    const forwarded = spawnSync(process.env.YR_NATIVE!, ['--invite', launch], { stdio: 'ignore', timeout: 7000 })
     expect(forwarded.status).toBe(0)
     await expect.poll(() => containsText('^Yours Remotely$', 'guest panel', '820x62+216+80'),
       { message: 'Tray launch opened a guest view in the original window' }).toBe(true)

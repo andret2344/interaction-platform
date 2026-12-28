@@ -8,7 +8,7 @@ namespace YoursRemotely.Windows.Tests;
 // Every test owns a fresh folder. No user's local application data is opened.
 public sealed class PreferenceFileTests : IDisposable
 {
-    private readonly DirectoryInfo _profile = Directory.CreateTempSubdirectory("interaction-settings-");
+    private readonly DirectoryInfo _profile = Directory.CreateTempSubdirectory("yours-remotely-settings-");
     private string PathName => Path.Combine(_profile.FullName, "preferences.json");
 
     public void Dispose() => _profile.Delete(recursive: true);

@@ -112,7 +112,7 @@ test('sign-in, language, accessible responsive controls and session revocation',
     await button(page,'Enable links').click()
     await expect(button(page,'Suspend all links')).toBeVisible()
     await page.goto('/settings')
-    if (process.env.IP_MAILBOX) password = await recoverAccount(page, user.handle, password)
+    if (process.env.YR_MAILBOX) password = await recoverAccount(page, user.handle, password)
     await button(page, 'Ocean').click()
     await page.getByLabel('Display name').fill('Ala')
     await page.getByLabel('Language').selectOption('pl')
@@ -196,7 +196,7 @@ test('PIN and mobile guest, live device, modified payload, automatic execution a
     await expect(visitor.getByLabel('Your message')).toHaveValue(draft)
     expect((await api(visitor, '/guest/session', undefined, 'GET', guest)).requests).toEqual([])
     const denied = await visitor.request.post(origin + '/api/v1/requests', {
-      headers: { Authorization: 'Bearer ' + guest, 'X-Interaction-Client': '1' },
+      headers: { Authorization: 'Bearer ' + guest, 'X-Yours-Remotely-Client': '1' },
       data: { requestId: id(), kind: 'reaction', duration: 5, config: { symbol: 'heart' } },
     })
     expect(denied.status()).toBe(403)

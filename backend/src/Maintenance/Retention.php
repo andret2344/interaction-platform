@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Maintenance;
+namespace YoursRemotely\Maintenance;
 
-use Interaction\Delivery\Lifecycle;
-use Interaction\Support\Database;
+use YoursRemotely\Delivery\Lifecycle;
+use YoursRemotely\Support\Database;
 
 /** Bounded, restartable cleanup. SQL names and predicates are internal constants. */
 final readonly class Retention

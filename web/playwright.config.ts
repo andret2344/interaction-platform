@@ -2,7 +2,7 @@ import { defineConfig } from '@playwright/test'
 import { origin } from './e2e/origin'
 
 // The Debian TLS check uses an isolated Chromium peer store for its loopback fixture.
-const home = origin.startsWith('https:') ? process.env.IP_TEST_BROWSER_HOME : undefined
+const home = origin.startsWith('https:') ? process.env.YR_TEST_BROWSER_HOME : undefined
 export default defineConfig({
   testDir: './e2e',
   workers: 1,
@@ -23,9 +23,9 @@ export default defineConfig({
     trace: 'off', video: 'off', screenshot: 'off',
   },
   testIgnore: [
-    ...(process.env.IP_TEST_PAGED_HISTORY === '1' ? [] : ['**/history.spec.ts']),
-    ...(process.env.IP_ISOLATED_TRAY === '1' ? [] : ['**/native.spec.ts']),
-    ...(process.env.IP_WINDOWS_TRAY === '1' ? [] : ['**/windows.spec.ts']),
-    ...(process.env.IP_TEST_PWA === '1' ? [] : ['**/offline.spec.ts']),
+    ...(process.env.YR_TEST_PAGED_HISTORY === '1' ? [] : ['**/history.spec.ts']),
+    ...(process.env.YR_ISOLATED_TRAY === '1' ? [] : ['**/native.spec.ts']),
+    ...(process.env.YR_WINDOWS_TRAY === '1' ? [] : ['**/windows.spec.ts']),
+    ...(process.env.YR_TEST_PWA === '1' ? [] : ['**/offline.spec.ts']),
   ],
 })

@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 
-use Interaction\Http\Api;
-use Interaction\Services;
-use Interaction\Support\Config;
+use YoursRemotely\Http\Api;
+use YoursRemotely\Services;
+use YoursRemotely\Support\Config;
 use Symfony\Component\HttpFoundation\Request;
 
 require dirname(__DIR__).'/vendor/autoload.php';

@@ -3,7 +3,7 @@
   "info": {
     "title": "Yours Remotely API",
     "version": "1.0.0",
-    "description": "Same-origin JSON API. Authenticated credentials are alternatives. Supplied origins must match the configured origin. All mutations require X-Interaction-Client and an object body, including DELETE. The body limit is 65,536 bytes. Reject repeated property names within each JSON object, including escaped aliases. Never put secrets in paths or queries. See docs/API.md and docs/REALTIME_PROTOCOL.md."
+    "description": "Same-origin JSON API. Authenticated credentials are alternatives. Supplied origins must match the configured origin. All mutations require X-Yours-Remotely-Client and an object body, including DELETE. The body limit is 65,536 bytes. Reject repeated property names within each JSON object, including escaped aliases. Never put secrets in paths or queries. See docs/API.md and docs/REALTIME_PROTOCOL.md."
   },
   "servers": [
     {
@@ -103,7 +103,7 @@
             },
             "headers": {
               "Set-Cookie": {
-                "description": "Set or clear ip_session for /api/v1.",
+                "description": "Set or clear yr_session for /api/v1.",
                 "schema": {
                   "type": "string"
                 }
@@ -155,7 +155,7 @@
             },
             "headers": {
               "Set-Cookie": {
-                "description": "Set or clear ip_session for /api/v1.",
+                "description": "Set or clear yr_session for /api/v1.",
                 "schema": {
                   "type": "string"
                 }
@@ -213,7 +213,7 @@
             },
             "headers": {
               "Set-Cookie": {
-                "description": "Set or clear ip_session for /api/v1.",
+                "description": "Set or clear yr_session for /api/v1.",
                 "schema": {
                   "type": "string"
                 }
@@ -274,7 +274,7 @@
             },
             "headers": {
               "Set-Cookie": {
-                "description": "Set or clear ip_session for /api/v1.",
+                "description": "Set or clear yr_session for /api/v1.",
                 "schema": {
                   "type": "string"
                 }
@@ -643,7 +643,7 @@
             },
             "headers": {
               "Set-Cookie": {
-                "description": "Set or clear ip_session for /api/v1.",
+                "description": "Set or clear yr_session for /api/v1.",
                 "schema": {
                   "type": "string"
                 }
@@ -702,7 +702,7 @@
             },
             "headers": {
               "Set-Cookie": {
-                "description": "Set or clear ip_session for /api/v1.",
+                "description": "Set or clear yr_session for /api/v1.",
                 "schema": {
                   "type": "string"
                 }
@@ -4274,7 +4274,7 @@
       "member": {
         "type": "apiKey",
         "in": "cookie",
-        "name": "ip_session",
+        "name": "yr_session",
         "description": "Seven-day HttpOnly SameSite Strict browser session. Secure in production."
       },
       "desktop": {
@@ -4306,7 +4306,7 @@
         }
       },
       "client": {
-        "name": "X-Interaction-Client",
+        "name": "X-Yours-Remotely-Client",
         "in": "header",
         "required": true,
         "schema": {
@@ -4315,7 +4315,7 @@
         }
       },
       "tab": {
-        "name": "X-Interaction-Session",
+        "name": "X-Yours-Remotely-Session",
         "in": "header",
         "required": false,
         "schema": {

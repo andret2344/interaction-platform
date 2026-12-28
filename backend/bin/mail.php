@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
 
-use Interaction\Services;
-use Interaction\Support\{Config, Secrets};
+use YoursRemotely\Services;
+use YoursRemotely\Support\{Config, Secrets};
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
@@ -18,7 +18,7 @@ try {
     $config = Config::load();
     $codes = (new Services($config))->codes;
     $domain = (string) parse_url($config->origin, PHP_URL_HOST);
-    $box = getenv('IP_MAILBOX');
+    $box = getenv('YR_MAILBOX');
     if ($config->production) {
         if ($box || str_ends_with($domain, '.invalid') || !function_exists('mail') || ini_get('mail.log')) {
             throw new RuntimeException('Check production mail configuration');

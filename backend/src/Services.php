@@ -1,15 +1,15 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction;
+namespace YoursRemotely;
 
-use Interaction\Delivery\{Access, Catalog, History, Lifecycle, Requests};
-use Interaction\Sharing\{Connections, Groups, Handoffs, Invitations, OpenLinks, Presets, SharedGroups};
-use Interaction\Realtime\{State, Wakeups};
-use Interaction\Rewards\Rewards;
-use Interaction\Flows\{Flows, Graph, Runner};
-use Interaction\Security\{AccountCodes, Accounts, Auth, Limiter};
-use Interaction\Support\{Config, Database};
+use YoursRemotely\Delivery\{Access, Catalog, History, Lifecycle, Requests};
+use YoursRemotely\Sharing\{Connections, Groups, Handoffs, Invitations, OpenLinks, Presets, SharedGroups};
+use YoursRemotely\Realtime\{State, Wakeups};
+use YoursRemotely\Rewards\Rewards;
+use YoursRemotely\Flows\{Flows, Graph, Runner};
+use YoursRemotely\Security\{AccountCodes, Accounts, Auth, Limiter};
+use YoursRemotely\Support\{Config, Database};
 use Predis\Client;
 
 /** Composition root shared by the stateless HTTP kernel and long-running worker. */
@@ -42,7 +42,7 @@ final readonly class Services
     public function __construct(public Config $config)
     {
         $this->redis = new Client($config->redisUrl, [
-            'prefix' => 'ip:v1:',
+            'prefix' => 'yr:v1:',
             'parameters' => ['timeout' => 2, 'read_write_timeout' => 2]
         ]);
         $this->wakeups = new Wakeups($this->redis);

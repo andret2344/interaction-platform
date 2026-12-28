@@ -5,7 +5,7 @@ import { localClient, until } from './local-client.mjs'
 import { verifyMultipleReceivers } from './multiple-receivers.mjs'
 
 // A bounded, opt-in measurement on a disposable service. This does not claim production capacity.
-const origin = process.env.IP_TEST_ORIGIN ?? 'http://127.0.0.1:5173'
+const origin = process.env.YR_TEST_ORIGIN ?? 'http://127.0.0.1:5173'
 assert.ok(['http://127.0.0.1:5173', 'https://127.0.0.1:5173'].includes(origin))
 const { request, connect } = localClient(origin + '/api/v1', origin.replace(/^http/, 'ws') + '/ws')
 const id = () => randomBytes(16).toString('hex')

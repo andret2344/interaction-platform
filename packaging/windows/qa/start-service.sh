@@ -12,8 +12,8 @@ case "$MYSQL_PASSWORD" in *[!0-9a-f]*) exit 14 ;; esac
 redis-server --bind 127.0.0.1 --port 36388 --protected-mode yes --dir /tmp \
     --save '' --appendonly no > /dev/null 2>&1 &
 export APP_ENV=test APP_ORIGIN=http://127.0.0.1:5173
-export MYSQL_HOST=127.0.0.1 MYSQL_PORT=33316 MYSQL_DATABASE=interactions
-export MYSQL_USER=interaction_qa MYSQL_PASSWORD REDIS_URL=redis://127.0.0.1:36388/0
+export MYSQL_HOST=127.0.0.1 MYSQL_PORT=33316 MYSQL_DATABASE=yoursremotely
+export MYSQL_USER=yr_qa MYSQL_PASSWORD REDIS_URL=redis://127.0.0.1:36388/0
 export SOCKET_LISTEN=127.0.0.1:8790 RUNTIME_DIRECTORY=/app/backend/var
 
 # Only a stage and status are reported to the test job. No payloads or connection strings.

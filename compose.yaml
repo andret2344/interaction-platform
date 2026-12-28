@@ -66,7 +66,7 @@ services:
     command: ["php", "bin/mail.php", "--work"]
     environment:
       <<: *service-env
-      IP_MAILBOX: /app/backend/var/mail
+      YR_MAILBOX: /app/backend/var/mail
     depends_on: *ready
     restart: on-failure
   realtime:

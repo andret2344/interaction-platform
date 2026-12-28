@@ -26,7 +26,7 @@ class Client:
         self.cookie = ''
 
     def call(self, method, path, body=None, allow_missing=False):
-        headers = {'Content-Type': 'application/json', 'X-Interaction-Client': '1', 'Origin': ORIGIN}
+        headers = {'Content-Type': 'application/json', 'X-Yours-Remotely-Client': '1', 'Origin': ORIGIN}
         if self.cookie:
             headers['Cookie'] = self.cookie
         # Connect directly to loopback. Do not follow redirects or use proxy settings.

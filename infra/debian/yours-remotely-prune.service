@@ -1,25 +1,19 @@
 [Unit]
-Description=Yours Remotely WebSocket gateway and flow scheduler
+Description=Yours Remotely retention cleanup
 Wants=network-online.target
 After=network-online.target mysql.service redis-server.service
 
 [Service]
-Type=exec
-User=interaction
-Group=interaction
+Type=oneshot
+User=yours-remotely
+Group=yours-remotely
 WorkingDirectory=/srv/yours-remotely/current/backend
 EnvironmentFile=/etc/yours-remotely/service.env
-Environment=MYSQL_USER=interaction
+Environment=MYSQL_USER=yr_app
 LoadCredential=mysql-password:/etc/yours-remotely/mysql-password
 LoadCredential=redis-url:/etc/yours-remotely/redis-url
-RuntimeDirectory=yours-remotely-realtime
-RuntimeDirectoryMode=0700
-ExecStart=/usr/bin/php8.4 -d zend.exception_ignore_args=1 bin/realtime.php start
-KillSignal=SIGINT
-KillMode=mixed
-TimeoutStopSec=15s
-Restart=on-failure
-RestartSec=3s
+ExecStart=/usr/bin/php8.4 -d zend.exception_ignore_args=1 bin/prune.php --apply
+TimeoutStartSec=10min
 UMask=0077
 NoNewPrivileges=yes
 PrivateTmp=yes
@@ -32,6 +26,3 @@ ProtectControlGroups=yes
 RestrictSUIDSGID=yes
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 CapabilityBoundingSet=
-
-[Install]
-WantedBy=multi-user.target

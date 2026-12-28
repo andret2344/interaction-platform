@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Flows;
+namespace YoursRemotely\Flows;
 
-use Interaction\Delivery\Catalog;
-use Interaction\Support\{Fault, Input, Json};
+use YoursRemotely\Delivery\Catalog;
+use YoursRemotely\Support\{Fault, Input, Json};
 
 /** Closed data model. Only explicitly listed action types and branch predicates can run. */
 final readonly class Graph

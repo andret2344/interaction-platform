@@ -7,7 +7,7 @@ import { verifyRecovery } from './recovery.mjs'
 test('withdrawal with Redis offline and recovery from a gateway interruption', { timeout: 90000 }, async t => {
   // Never interrupt the ordinary development stack. Require explicit selection and a matching listener.
   const project = process.env.COMPOSE_PROJECT_NAME ?? ''
-  assert.ok(process.env.IP_DISPOSABLE_STACK === '1' && /^ip-recovery-[a-z0-9-]+$/.test(project),
+  assert.ok(process.env.YR_DISPOSABLE_STACK === '1' && /^yr-recovery-[a-z0-9-]+$/.test(project),
     'Use a fresh disposable recovery project. See docs/TESTING.md.')
   const compose = (...args) => promisify(execFile)('docker', ['compose', '-p', project, ...args], { timeout: 20000 })
   const { stdout } = await compose('port', 'web', '80')

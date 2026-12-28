@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Tests;
+namespace YoursRemotely\Tests;
 
-use Interaction\Support\{Fault, Secrets};
+use YoursRemotely\Support\{Fault, Secrets};
 
 final class RecoveryTest extends ApiCase
 {

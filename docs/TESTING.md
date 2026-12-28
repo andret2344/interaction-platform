@@ -31,7 +31,7 @@ dotnet package list --project desktop/YoursRemotely.slnx --vulnerable --include-
 dotnet test desktop/YoursRemotely.Tests --no-build
 ```
 
-The asset check verifies approved clip formats, peak levels and durations. Rebuilding the PWA and tray icons from the shared SVG must produce the tracked files. Composer may warn that no final project license has been chosen. Report a registry or tool error separately from a clean audit. The .NET command without `IP_TEST_ORIGIN` **skips** both live transport tests and the optional native mail test. See below to run them. To additionally validate the OpenAPI 3.1 file in an isolated Python environment with `openapi-spec-validator` installed, use `python3 -m openapi_spec_validator contracts/openapi.v1.json`.
+The asset check verifies approved clip formats, peak levels and durations. Rebuilding the PWA and tray icons from the shared SVG must produce the tracked files. Composer may warn that no final project license has been chosen. Report a registry or tool error separately from a clean audit. The .NET command without `YR_TEST_ORIGIN` **skips** both live transport tests and the optional native mail test. See below to run them. To additionally validate the OpenAPI 3.1 file in an isolated Python environment with `openapi-spec-validator` installed, use `python3 -m openapi_spec_validator contracts/openapi.v1.json`.
 
 For real current-user DPAPI checks on Windows, run `dotnet test desktop/YoursRemotely.Windows.Tests --no-build` after the solution build. Credential checks use synthetic, in-memory enrollments. They exercise origin binding, local permission reduction, opt-in and removal, malformed and expired data and protected storage. File tests use fresh temporary directories to check interrupted saves, corrupt settings and inconsistent safety flags. The three DPAPI tests and a Windows sharing violation test skip on other systems. No test reads a real user's preferences.
 
@@ -49,7 +49,7 @@ source .env
 set +a
 export COMPOSE_PROJECT_NAME=yours-remotely-qa
 export APP_ENV=test
-export MYSQL_DATABASE=interactions_test
+export MYSQL_DATABASE=yoursremotely_test
 export REDIS_URL=redis://127.0.0.1:36379/11
 ```
 
@@ -74,7 +74,7 @@ Start the next three commands in **separate terminals**, from the repository roo
 | Gateway and flow scheduler | `php backend/bin/realtime.php start` |
 | Vue development server | `cd web && npm run dev` |
 
-To include email verification and recovery, use a fresh private directory outside the web root (mode 0700). Export its absolute path as `IP_MAILBOX` with `APP_ENV=test` in the test shells and a fourth terminal running `php backend/bin/mail.php --work`. Never use a real address, relay or personal mailbox. The CI service job runs the native test in a separate disposable instance with its own Redis database. Browser recovery shares its existing guest scenario account.
+To include email verification and recovery, use a fresh private directory outside the web root (mode 0700). Export its absolute path as `YR_MAILBOX` with `APP_ENV=test` in the test shells and a fourth terminal running `php backend/bin/mail.php --work`. Never use a real address, relay or personal mailbox. The CI service job runs the native test in a separate disposable instance with its own Redis database. Browser recovery shares its existing guest scenario account.
 
 Restart the long-lived gateway after editing service code. For a production PWA test, stop Vite dev first and use `cd web && npm run build && npm run preview`. Use one frontend on port 5173. The compiler builds the service worker only for a production build. Use a fresh browser profile when switching between development and the cached shell.
 
@@ -87,14 +87,14 @@ Choose a set that fits the registration limits. For example, run the protocol an
 | Readiness | `curl -fsS http://127.0.0.1:5173/api/v1/health` | Version 1 and status ready |
 | Protocol | `node --test tests/realtime.mjs` | Real listeners on 8789 and 8790. Origin, path, text framing, ticket, ACK, generation, replay, concurrent single-use, revocation and stop checks pass. Use `TEST_API` and `TEST_WS` for alternative local ports. |
 | Web | `cd web && npm run test:e2e` | Real HTTP and socket traffic. Two-account and mobile guest cases use a protocol test receiver. This row alone does not check native windows. |
-| Production browser | `cd web && IP_TEST_PWA=1 npm run test:e2e` | Includes the offline shell and private-cache exclusion. Test against the built site. |
-| Live device | `IP_TEST_ORIGIN=http://127.0.0.1:5173 dotnet test desktop/YoursRemotely.Tests --no-build` | Enroll with no permissions, then authorize explicitly and receive through C# HTTP and WebSocket. Exercise all 13 Polish catalog examples, validate results and check the ledger. The native mail case skips without the private test sink. With it, verify native signup, two isolated desktops, recovery, failed code reuse, old credential rejection, fresh login and sign-out everywhere. |
+| Production browser | `cd web && YR_TEST_PWA=1 npm run test:e2e` | Includes the offline shell and private-cache exclusion. Test against the built site. |
+| Live device | `YR_TEST_ORIGIN=http://127.0.0.1:5173 dotnet test desktop/YoursRemotely.Tests --no-build` | Enroll with no permissions, then authorize explicitly and receive through C# HTTP and WebSocket. Exercise all 13 Polish catalog examples, validate results and check the ledger. The native mail case skips without the private test sink. With it, verify native signup, two isolated desktops, recovery, failed code reuse, old credential rejection, fresh login and sign-out everywhere. |
 | Offline native | `./scripts/verify-tray --playground` | Compact layout at 616×364, draft preservation on resize, all 13 examples, form controls, three clip choices, software playback, cancellation, local stop persistence and Exit |
 | Scaled native | `./scripts/verify-tray --scaling` | Run five real Avalonia processes on a private 2360×1620 X display with scale factors 1, 1.25, 1.5, 1.75 and 2. Check login, signup, appearance switching, Message, Overlay, emergency controls, compact layout, tray restore and a second process after Exit at each scale. At 150%, delete one safety field from the disposable profile and check that `--startup` shows the paused warning and keeps the receiver locked down after Exit. The test only changes its own rendering environment. |
 | Full native | `./scripts/verify-tray` | Real browser, backend, tray icon, enrollment in a deliberately moved window, hidden receiver, OCR, disconnection, recovery, cancellation and process shutdown |
 | Debian | `./scripts/verify-debian` | Service templates, private PHP-FPM, nginx, headers, SPA fallback, cookie handling and authenticated device traffic. Run with the isolated gateway available and port 5173 free. |
 | Local concurrency | `./scripts/verify-debian -- node --test tests/pilot.mjs` | Requires `APP_ENV=test`. Measure bounded owner reads, Stop during traffic and withdrawal across multiple active receivers. |
-| Visit history | `cd web && IP_TEST_PAGED_HISTORY=1 npm run test:e2e -- e2e/history.spec.ts` | With a fresh guest exchange window, open 30 real visits and leave one active. Check throttling in both languages and manage the active visit by keyboard from page two. Wait for the real one-minute limit to expire and confirm exactly one manual retry. Uses one account. |
+| Visit history | `cd web && YR_TEST_PAGED_HISTORY=1 npm run test:e2e -- e2e/history.spec.ts` | With a fresh guest exchange window, open 30 real visits and leave one active. Check throttling in both languages and manage the active visit by keyboard from page two. Wait for the real one-minute limit to expire and confirm exactly one manual retry. Uses one account. |
 
 Before running the native rows, install the [Linux tray test dependencies](#live-guest-and-tray-acceptance).
 
@@ -106,8 +106,8 @@ The browser compatibility job uses one fresh Compose stack. Each command consume
 cd web
 unset PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
 npx playwright install --with-deps firefox webkit
-IP_TEST_PWA=1 npm run test:e2e -- --browser firefox e2e/guest.spec.ts e2e/flows.spec.ts e2e/offline.spec.ts
-IP_TEST_PWA=1 npm run test:e2e -- --browser webkit e2e/guest.spec.ts e2e/flows.spec.ts e2e/offline.spec.ts
+YR_TEST_PWA=1 npm run test:e2e -- --browser firefox e2e/guest.spec.ts e2e/flows.spec.ts e2e/offline.spec.ts
+YR_TEST_PWA=1 npm run test:e2e -- --browser webkit e2e/guest.spec.ts e2e/flows.spec.ts e2e/offline.spec.ts
 ```
 
 The guest suite uses Playwright request interception to drop one fetch or delay a real response. Service worker registration is disabled in the intercepted contexts so WebKit delivers these requests to the test. The PWA, flow and native tray suites keep service workers enabled.
@@ -116,7 +116,7 @@ These are desktop browser engines with responsive viewports. Repeat on actual ph
 
 ### Debian routing and local concurrency
 
-The Debian check uses `nginx`, `php-fpm8.4`, `php8.4` and `systemd-analyze` on Debian 13. It runs under a normal user in a temporary directory, substitutes a loopback listener for TLS and never starts system units. Use `./scripts/verify-debian -- bash -ec 'cd web && IP_TEST_PWA=1 npm run test:e2e'` with an available registration window to exercise the full frontend through FPM. [Production deployment](DEPLOYMENT.md) still requires host, DNS, TLS, isolation and backup checks.
+The Debian check uses `nginx`, `php-fpm8.4`, `php8.4` and `systemd-analyze` on Debian 13. It runs under a normal user in a temporary directory, substitutes a loopback listener for TLS and never starts system units. Use `./scripts/verify-debian -- bash -ec 'cd web && YR_TEST_PWA=1 npm run test:e2e'` with an available registration window to exercise the full frontend through FPM. [Production deployment](DEPLOYMENT.md) still requires host, DNS, TLS, isolation and backup checks.
 
 The Debian harness temporarily detaches each of its private PHP-FPM sockets in turn. Two expected nginx connection failures are visible in this local test. Ordinary health reads must return 502 while the regular socket is missing. Require 401 for unauthenticated Stop, then verify device Stop and owner revocation. With only the withdrawal socket missing, require a successful authenticated Stop through the regular pool and a single increase in the safety revision. Always restore the test sockets.
 
@@ -151,10 +151,10 @@ Use a fresh checkout with its own `.env`, a local Docker engine, Node 24 and the
 
 ```sh
 ./scripts/init-env
-export COMPOSE_PROJECT_NAME="ip-recovery-$(openssl rand -hex 6)"
+export COMPOSE_PROJECT_NAME="yr-recovery-$(openssl rand -hex 6)"
 docker compose build migrate web
 docker compose up -d --wait --wait-timeout 180
-IP_DISPOSABLE_STACK=1 node --test tests/compose-recovery.mjs
+YR_DISPOSABLE_STACK=1 node --test tests/compose-recovery.mjs
 docker compose down
 ```
 
@@ -215,7 +215,7 @@ php "$release/backend/bin/realtime.php" start
 From the checkout in a second terminal with the same application credentials and local test settings, run the following. The FPM pool receives temporary credential files. The browser test command does not inherit the database password or Redis URL. This combination uses the full eight-registration allowance.
 
 ```sh
-./scripts/verify-debian --release "$release" -- bash -ec 'cd web && IP_TEST_PWA=1 npm run test:e2e'
+./scripts/verify-debian --release "$release" -- bash -ec 'cd web && YR_TEST_PWA=1 npm run test:e2e'
 ```
 
 Stop the gateway with Ctrl+C. Discard its test directory and the disposable data using your normal environment cleanup process. The harness makes no changes to system units. It does not exercise public TLS, a booted systemd host or production backups.
@@ -226,7 +226,7 @@ This optional check uses the real TLS listener and the same nginx, PHP-FPM, web 
 
 Set `fixture` to an absolute directory outside the checkout containing an existing, self-contained **test** certificate in `cert.pem` and the matching `key.pem`. Use a valid IP subject alternative name for `127.0.0.1`. For example, the isolated review used the public localhost fixture from the Go 1.24 standard library's `net/http/internal/testcert` test data. That key is public. Use only synthetic data. Never load a test fixture into machine or personal trust settings, use a real server's key here or use these files for hosting.
 
-Build the desktop beforehand. Run the transport check as an ordinary user. The child receives the exact `IP_TEST_ORIGIN` and the .NET command uses the test certificate for this invocation only. The harness verifies host rejection, HSTS, cookie attributes, origin checks and WebSocket upgrade over a verified HTTPS connection. It also checks the guest CSP. Every run clears its temporary services and profile.
+Build the desktop beforehand. Run the transport check as an ordinary user. The child receives the exact `YR_TEST_ORIGIN` and the .NET command uses the test certificate for this invocation only. The harness verifies host rejection, HSTS, cookie attributes, origin checks and WebSocket upgrade over a verified HTTPS connection. It also checks the guest CSP. Every run clears its temporary services and profile.
 
 ```sh
 ./scripts/verify-debian --release "$release" --tls-fixture "$fixture" -- \
@@ -236,7 +236,7 @@ Build the desktop beforehand. Run the transport check as an ordinary user. The c
 For the optional Chromium checks install `libnss3-tools` and use the Linux browser and tray dependencies above. The harness gives only the test browser a fresh home with an NSS peer entry. It also supplies `NODE_EXTRA_CA_CERTS` for the local Playwright API and socket clients. Certificate and hostname verification stay enabled. Keep these environment variables scoped to the test process.
 
 ```sh
-IP_TEST_TLS_CHROMIUM=1 ./scripts/verify-debian --release "$release" --tls-fixture "$fixture" -- \
+YR_TEST_TLS_CHROMIUM=1 ./scripts/verify-debian --release "$release" --tls-fixture "$fixture" -- \
   env SSL_CERT_FILE="$fixture/cert.pem" ./scripts/verify-tray
 ```
 
@@ -247,18 +247,18 @@ The two commands above consume five registrations in total, or six with the opti
   env NODE_EXTRA_CA_CERTS="$fixture/cert.pem" node --test tests/pilot.mjs
 ```
 
-The following full browser suite needs a fresh test stack or a new registration window. It consumes all eight registrations including the harness check. To exercise verification and password reset, run the private test mail worker as described [above](#isolated-services-and-a-fast-development-loop) and export the same absolute `IP_MAILBOX` directory in the browser test shell. The browser test requires its own `APP_ENV=test` when the mailbox is present. Setting it on the PHP worker alone will cause the test to refuse access.
+The following full browser suite needs a fresh test stack or a new registration window. It consumes all eight registrations including the harness check. To exercise verification and password reset, run the private test mail worker as described [above](#isolated-services-and-a-fast-development-loop) and export the same absolute `YR_MAILBOX` directory in the browser test shell. The browser test requires its own `APP_ENV=test` when the mailbox is present. Setting it on the PHP worker alone will cause the test to refuse access.
 
 ```sh
-APP_ENV=test IP_TEST_TLS_CHROMIUM=1 ./scripts/verify-debian --release "$release" --tls-fixture "$fixture" -- \
-  bash -ec 'cd web && IP_TEST_PWA=1 node node_modules/@playwright/test/cli.js test'
+APP_ENV=test YR_TEST_TLS_CHROMIUM=1 ./scripts/verify-debian --release "$release" --tls-fixture "$fixture" -- \
+  bash -ec 'cd web && YR_TEST_PWA=1 node node_modules/@playwright/test/cli.js test'
 ```
 
 Stop the gateway and discard the isolated data as in the HTTP check. This verifies the loopback path only. Check the real DNS name, trusted certificate chain, renewal, HTTP redirect, public response headers and WebSocket support on an approved staging host.
 
 ## Live guest and tray acceptance
 
-The Linux harness needs a Debug build of `desktop/YoursRemotely.Desktop` for `net10.0`, the installed web dependencies and a working browser. Set `IP_BUILD_CONFIGURATION=Release` when testing a Release build. Use Xvfb, xauth, xdotool, xfwm4, xfce4-panel with a StatusNotifier plugin, dbus-x11, gdbus, ImageMagick, Tesseract with English data and the normal Linux Avalonia runtime libraries. Offline playback also needs PulseAudio, pactl and libpulse-simple. [CI](../.github/workflows/ci.yml) records the package list for a hosted Ubuntu runner.
+The Linux harness needs a Debug build of `desktop/YoursRemotely.Desktop` for `net10.0`, the installed web dependencies and a working browser. Set `YR_BUILD_CONFIGURATION=Release` when testing a Release build. Use Xvfb, xauth, xdotool, xfwm4, xfce4-panel with a StatusNotifier plugin, dbus-x11, gdbus, ImageMagick, Tesseract with English data and the normal Linux Avalonia runtime libraries. Offline playback also needs PulseAudio, pactl and libpulse-simple. [CI](../.github/workflows/ci.yml) records the package list for a hosted Ubuntu runner.
 
 The wrapper creates a disposable 1366×850 X11 display, D-Bus session, panel, preferences and browser profile. Offline audio uses a private virtual sink. Use the wrapper, never point the driver at your desktop. The live test uses a loopback-only TCP relay for the device so it can cut and restore connectivity without terminating unrelated processes. The relay passes traffic unchanged.
 
@@ -284,7 +284,7 @@ The [Windows package workflow](WINDOWS.md#hosted-windows-service-check) uses an 
 
 ## Windows 10 and 11 acceptance
 
-Before installing, expand the Actions download and run `Get-FileHash .\*-setup.exe -Algorithm SHA256` in the extraction folder. Compare with the **Windows x64 review build** table on the matching run. The inner portable ZIP has its own row and is rebuilt on CI to check repeatability.
+Before installing, expand the Actions download and run `Get-FileHash .\*-setup.exe -Algorithm SHA256` in the extraction folder. Compare with the **Yours Remotely for Windows x64** table on the matching run. The inner portable ZIP has its own row and is rebuilt on CI to check repeatability.
 
 Use separate, fully patched x64 machines under a standard account. Include an eligible supported Windows 10 installation. Use [the Windows build guide](WINDOWS.md) to create and check the package. Record the OS build, display scale, locale, app commit, package hash, test device type, observed result and any failures. Use no production data. Each empty box is a remaining manual verification, even when CI covers part of it.
 

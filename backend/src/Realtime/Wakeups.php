@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Realtime;
+namespace YoursRemotely\Realtime;
 
-use Interaction\Support\Secrets;
+use YoursRemotely\Support\Secrets;
 use Predis\Client;
 
 /**

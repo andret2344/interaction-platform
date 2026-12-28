@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Http;
+namespace YoursRemotely\Http;
 
-use Interaction\Security\{Auth, Principal};
-use Interaction\Services;
-use Interaction\Support\{Fault, Input, Json};
+use YoursRemotely\Security\{Auth, Principal};
+use YoursRemotely\Services;
+use YoursRemotely\Support\{Fault, Input, Json};
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\HttpFoundation\{Cookie, JsonResponse, Request, RequestStack, Response};
 use Symfony\Component\HttpKernel\Controller\ControllerResolver;
@@ -171,7 +171,7 @@ final readonly class Api
         }
         $actor = $this->app->auth->identify((string) $request->cookies->get(Auth::COOKIE, ''), true);
         // Bind a tab to the session it rendered. Another tab can replace the origin's cookie.
-        $expected = $request->headers->get('X-Interaction-Session');
+        $expected = $request->headers->get('X-Yours-Remotely-Session');
         Fault::require($expected === null || $expected === $actor->id, 'session_changed', 401);
         return $actor;
     }
@@ -199,7 +199,7 @@ final readonly class Api
             $origin = $request->headers->get('Origin');
             Fault::require($origin === null || $origin === $this->app->config->origin, 'origin_denied', 403);
             if (!$request->isMethodSafe()) {
-                Fault::require($request->headers->get('X-Interaction-Client') === '1', 'client_required', 403);
+                Fault::require($request->headers->get('X-Yours-Remotely-Client') === '1', 'client_required', 403);
                 Fault::require($request->getContentTypeFormat() === 'json', 'json_required', 415);
                 Fault::require((int) $request->headers->get('Content-Length') <= 65536 && strlen($request->getContent()) <= 65536, 'too_large', 413);
             }

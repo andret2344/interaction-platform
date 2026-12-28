@@ -19,7 +19,7 @@ from time import monotonic, sleep
 from urllib.parse import urlsplit
 
 checkout = Path(__file__).resolve().parents[1]
-nginx_files = Path(os.getenv('IP_NGINX_FILES', '/etc/nginx'))
+nginx_files = Path(os.getenv('YR_NGINX_FILES', '/etc/nginx'))
 required = ('php-fpm8.4', 'php8.4', 'nginx', 'systemd-analyze')
 binaries = {name: shutil.which(name, path=os.environ['PATH'] + ':/usr/sbin') for name in required}
 
@@ -33,15 +33,15 @@ def check_templates(tmp, env):
     # The per-user verifier parses the original units without requiring a booted
     # system manager. Map executable paths for unpacked Debian packages.
     units = []
-    for path in sorted(debian.glob('interaction-*.*')):
+    for path in sorted(debian.glob('yours-remotely-*.*')):
         if path.suffix not in ('.service', '.timer'):
             continue
         target = tmp / path.name
         target.write_text(path.read_text().replace('/usr/sbin/php-fpm8.4', binaries['php-fpm8.4'])
                           .replace('/usr/bin/php8.4', binaries['php8.4']))
         units.append(target)
-    expected = {f'interaction-{s}.service' for s in ('api', 'mail', 'migrate', 'prune', 'realtime')}
-    expected.add('interaction-prune.timer')
+    expected = {f'yours-remotely-{s}.service' for s in ('api', 'mail', 'migrate', 'prune', 'realtime')}
+    expected.add('yours-remotely-prune.timer')
     require({unit.name for unit in units} == expected, 'Unexpected Debian service or timer set')
     sp.run([binaries['systemd-analyze'], '--user', '--generators=no', 'verify', *units],
            check=True, env={**env, 'XDG_RUNTIME_DIR': str(tmp)})
@@ -110,7 +110,7 @@ def verify_session(conn, tmp):
     # A missing FastCGI header must remain absent. In particular an empty
     # Authorization header takes precedence over a valid browser cookie.
     def send(method, path, status, payload=None, **extra):
-        headers = {'X-Interaction-Client': '1', 'Content-Type': 'application/json',
+        headers = {'X-Yours-Remotely-Client': '1', 'Content-Type': 'application/json',
                    'Origin': origin, **extra}
         conn.request(method, '/api/v1' + path, json.dumps(payload) if payload is not None else None, headers)
         res = conn.getresponse()
@@ -126,7 +126,7 @@ def verify_session(conn, tmp):
 
     account = {'handle': 'fpm_' + secrets.token_hex(8), 'password': secrets.token_hex(20)}
     _, cookie = send('POST', '/auth/register', 201, {**account, 'displayName': 'FPM smoke check'})
-    require(cookie.startswith('ip_session='), 'Session cookie missing')
+    require(cookie.startswith('yr_session='), 'Session cookie missing')
     try:
         profile, _ = send('GET', '/me', 200, Cookie=cookie)
         require(profile['handle'] == account['handle'], 'Unexpected authenticated account')
@@ -203,7 +203,7 @@ def chromium_profile(tmp, env):
     certutil = ['certutil', '-d', f'sql:{db}']
     sp.run([*certutil, '-N', '--empty-password'], check=True, env=env)
     sp.run([*certutil, '-A', '-n', 'loopback-test', '-t', 'P,,', '-i', public], check=True, env=env)
-    env.update(IP_TEST_BROWSER_HOME=str(home), NODE_EXTRA_CA_CERTS=public)
+    env.update(YR_TEST_BROWSER_HOME=str(home), NODE_EXTRA_CA_CERTS=public)
 
 
 def connection():
@@ -316,7 +316,7 @@ with socket.socket() as port:
     port.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     port.bind(('127.0.0.1', 5173))
 
-with tempfile.TemporaryDirectory(prefix='ip-fpm-') as name:
+with tempfile.TemporaryDirectory(prefix='yr-fpm-') as name:
     temp = Path(name)
     require(re.fullmatch(r'[/\w.-]+', str(root) + str(temp) + str(nginx_files)), 'Use simple Unix paths for this check')
     stripped = ('MYSQL_ROOT_PASSWORD', 'MYSQL_PASSWORD', 'REDIS_URL', 'CREDENTIALS_DIRECTORY')
@@ -338,7 +338,7 @@ with tempfile.TemporaryDirectory(prefix='ip-fpm-') as name:
             if args:
                 # The review checkout owns the test dependencies. Only the server
                 # binaries, PHP dependencies and web assets come from a release.
-                env['IP_TEST_ORIGIN'] = origin
-                if tls and os.getenv('IP_TEST_TLS_CHROMIUM') == '1':
+                env['YR_TEST_ORIGIN'] = origin
+                if tls and os.getenv('YR_TEST_TLS_CHROMIUM') == '1':
                     chromium_profile(temp, env)
                 raise SystemExit(sp.run(args[1:], env=env, cwd=checkout).returncode)

@@ -1,4 +1,4 @@
-name: Check unsigned Windows package
+name: Check Yours Remotely for Windows
 on:
   workflow_dispatch:
   pull_request:
@@ -55,8 +55,8 @@ jobs:
         id: build
         run: |
           docker build -f infra/Dockerfile.api -t yours-remotely-service:dev .
-          docker build -t interaction-qa packaging/windows/qa
-          image=$(docker create interaction-qa)
+          docker build -t yours-remotely-qa packaging/windows/qa
+          image=$(docker create yours-remotely-qa)
           docker export -o "$RUNNER_TEMP/rootfs.tar" "$image"
           docker container rm "$image"
           echo "digest=$(sha256sum "$RUNNER_TEMP/rootfs.tar" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
@@ -118,13 +118,13 @@ jobs:
           path: ${{ runner.temp }}/service-test
       - name: Verify the Windows transport and installed tray receiver with a browser guest
         env:
-          IP_QA_SHA256: ${{ needs.test-service.outputs.digest }}
+          YR_QA_SHA256: ${{ needs.test-service.outputs.digest }}
         shell: pwsh
         run: ./packaging/windows/qa/verify-service.ps1
       - id: windows
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: windows-x64-unsigned
+          name: yours-remotely-windows-x64-unsigned
           if-no-files-found: error
           retention-days: 7
           path: |
@@ -137,7 +137,7 @@ jobs:
           REVIEW_URL: ${{ steps.windows.outputs.artifact-url }}
         run: |
           @(
-            '## Windows x64 review build'
+            '## Yours Remotely for Windows x64'
             "[Download installer and portable ZIP]($env:REVIEW_URL) · retained for 7 days"
             ''
             '**Unsigned development build.** Uses the local review service. Setup starts the app in the system tray at Windows sign-in unless you opt out.'

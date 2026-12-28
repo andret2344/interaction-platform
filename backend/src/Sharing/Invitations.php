@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Sharing;
+namespace YoursRemotely\Sharing;
 
-use Interaction\Security\{Auth, Limiter, Principal};
-use Interaction\Support\{Database, Fault, Input, Secrets};
+use YoursRemotely\Security\{Auth, Limiter, Principal};
+use YoursRemotely\Support\{Database, Fault, Input, Secrets};
 
 final readonly class Invitations
 {

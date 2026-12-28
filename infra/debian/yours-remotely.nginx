@@ -1,28 +1,28 @@
 # Include this file once inside nginx's http context, e.g. via sites-enabled.
 # Replace yours-remotely.example.invalid everywhere with the canonical DNS name.
-limit_conn_zone $binary_remote_addr zone=interaction_ws:10m;
-limit_req_zone $binary_remote_addr zone=interaction_handshake:10m rate=2r/s;
+limit_conn_zone $binary_remote_addr zone=yr_ws:10m;
+limit_req_zone $binary_remote_addr zone=yr_handshake:10m rate=2r/s;
 
 # A missing withdrawal socket must not disable Stop while ordinary FPM is available.
 # Try the primary socket on each new request, including immediately after recovery.
-upstream interaction_withdrawal {
+upstream yr_withdrawal {
     server unix:/run/yours-remotely-api/withdrawal.sock max_fails=0;
     server unix:/run/yours-remotely-api/api.sock backup;
 }
 
 # Select a private worker queue by method and normalized path only. Both queues
 # run the same front controller and enforce the same authentication and policy.
-map "$request_method:$uri" $interaction_api {
+map "$request_method:$uri" $yr_api {
     default unix:/run/yours-remotely-api/api.sock;
-    POST:/api/v1/safety interaction_withdrawal;
-    PATCH:/api/v1/availability interaction_withdrawal;
-    POST:/api/v1/blocks interaction_withdrawal;
-    POST:/api/v1/auth/logout interaction_withdrawal;
-    DELETE:/api/v1/guest/session interaction_withdrawal;
-    "~^POST:/api/v1/requests/[a-f0-9]{32}/(cancel|decision|report)$" interaction_withdrawal;
-    "~^POST:/api/v1/flow-runs/[a-f0-9]{32}/stop$" interaction_withdrawal;
-    "~^PATCH:/api/v1/(devices|links|shared-groups)/[a-f0-9]{32}$" interaction_withdrawal;
-    "~^DELETE:/api/v1/(sessions|connections|permissions|devices|links|guest-sessions|invitations|shared-groups|group-permissions)/[a-f0-9]{32}$" interaction_withdrawal;
+    POST:/api/v1/safety yr_withdrawal;
+    PATCH:/api/v1/availability yr_withdrawal;
+    POST:/api/v1/blocks yr_withdrawal;
+    POST:/api/v1/auth/logout yr_withdrawal;
+    DELETE:/api/v1/guest/session yr_withdrawal;
+    "~^POST:/api/v1/requests/[a-f0-9]{32}/(cancel|decision|report)$" yr_withdrawal;
+    "~^POST:/api/v1/flow-runs/[a-f0-9]{32}/stop$" yr_withdrawal;
+    "~^PATCH:/api/v1/(devices|links|shared-groups)/[a-f0-9]{32}$" yr_withdrawal;
+    "~^DELETE:/api/v1/(sessions|connections|permissions|devices|links|guest-sessions|invitations|shared-groups|group-permissions)/[a-f0-9]{32}$" yr_withdrawal;
 }
 
 server {
@@ -67,7 +67,7 @@ server {
         fastcgi_param SCRIPT_FILENAME /srv/yours-remotely/current/backend/public/index.php;
         fastcgi_param HTTP_AUTHORIZATION $http_authorization if_not_empty;
         fastcgi_param HTTP_PROXY "";
-        fastcgi_pass $interaction_api;
+        fastcgi_pass $yr_api;
         fastcgi_next_upstream error;
         fastcgi_next_upstream_tries 2;
         fastcgi_read_timeout 35s;
@@ -76,8 +76,8 @@ server {
     }
     location /api/ { return 404; }
     location = /ws {
-        limit_conn interaction_ws 20;
-        limit_req zone=interaction_handshake burst=15 nodelay;
+        limit_conn yr_ws 20;
+        limit_req zone=yr_handshake burst=15 nodelay;
         limit_req_status 429;
         limit_conn_status 429;
         proxy_http_version 1.1;

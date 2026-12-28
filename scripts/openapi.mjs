@@ -286,15 +286,15 @@ component('EnableLink', one(
 ))
 
 const securitySchemes = {
-  member: { type: 'apiKey', in: 'cookie', name: 'ip_session', description: 'Seven-day HttpOnly SameSite Strict browser session. Secure in production.' },
+  member: { type: 'apiKey', in: 'cookie', name: 'yr_session', description: 'Seven-day HttpOnly SameSite Strict browser session. Secure in production.' },
   desktop: { type: 'http', scheme: 'bearer', bearerFormat: 'opaque', description: 'Native account session bound to the enrollment. Cannot claim requests, use the socket or grant access on another device.' },
   device: { type: 'http', scheme: 'bearer', bearerFormat: 'opaque', description: 'A device token from password enrollment. It authorizes only this desktop.' },
   guest: { type: 'http', scheme: 'bearer', bearerFormat: 'opaque', description: 'A temporary credential for a guest visit, issued by POST /guest/access or its desktop handoff. The fragment and launch code are never bearers.' },
 }
 const parameters = {
   id: { name: 'id', in: 'path', required: true, schema: id },
-  client: { name: 'X-Interaction-Client', in: 'header', required: true, schema: { type: 'string', const: '1' } },
-  tab: { name: 'X-Interaction-Session', in: 'header', required: false, schema: id,
+  client: { name: 'X-Yours-Remotely-Client', in: 'header', required: true, schema: { type: 'string', const: '1' } },
+  tab: { name: 'X-Yours-Remotely-Session', in: 'header', required: false, schema: id,
     description: 'Browser tab consistency check. Send the sessionId displayed by this tab to prevent account substitution.' },
   before: { name: 'before', in: 'query', required: false, schema: cursor,
     description: 'Exclusive next cursor returned by the previous ledger page. Keep it a string.' },
@@ -338,7 +338,7 @@ function route(tag, method, path, operationId, summary, roles, input, output, st
   if (path === '/activity/security') headers.push(param('earlierAudit'))
   const success = { description: status === 201 ? 'Created' : 'OK', content: body(ref(output)) }
   if (output === 'BrowserSessionIssued' || ['logout', 'logoutAll', 'deleteAccount', 'changePassword'].includes(operationId)) {
-    success.headers = { 'Set-Cookie': { description: 'Set or clear ip_session for /api/v1.', schema: { type: 'string' } } }
+    success.headers = { 'Set-Cookie': { description: 'Set or clear yr_session for /api/v1.', schema: { type: 'string' } } }
   }
   item[operation] = {
     tags: [tag], operationId, summary, description, security, parameters: headers,
@@ -454,7 +454,7 @@ const document = {
   openapi: '3.1.0',
   info: {
     title: 'Yours Remotely API', version: '1.0.0',
-    description: 'Same-origin JSON API. Authenticated credentials are alternatives. Supplied origins must match the configured origin. All mutations require X-Interaction-Client and an object body, including DELETE. The body limit is 65,536 bytes. Reject repeated property names within each JSON object, including escaped aliases. Never put secrets in paths or queries. See docs/API.md and docs/REALTIME_PROTOCOL.md.',
+    description: 'Same-origin JSON API. Authenticated credentials are alternatives. Supplied origins must match the configured origin. All mutations require X-Yours-Remotely-Client and an object body, including DELETE. The body limit is 65,536 bytes. Reject repeated property names within each JSON object, including escaped aliases. Never put secrets in paths or queries. See docs/API.md and docs/REALTIME_PROTOCOL.md.',
   },
   servers: [{ url: '/api/v1' }],
   paths,

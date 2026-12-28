@@ -2,9 +2,9 @@
 
 ## Account mail transport
 
-The [mail worker](../backend/bin/mail.php) polls the same database independently of HTTP and delivery. A development Compose stack uses a private, local-only mailbox in the mail container at `/app/backend/var/mail`. For native dev or test runs set `IP_MAILBOX` to an absolute, private 0700 directory outside any web root and run `php backend/bin/mail.php --work` against the same isolated database. Read only the test recipient’s file locally. Never publish this directory or include it in support logs. The worker removes its development messages after 15 minutes. Use `--once` for one bounded batch.
+The [mail worker](../backend/bin/mail.php) polls the same database independently of HTTP and delivery. A development Compose stack uses a private, local-only mailbox in the mail container at `/app/backend/var/mail`. For native dev or test runs set `YR_MAILBOX` to an absolute, private 0700 directory outside any web root and run `php backend/bin/mail.php --work` against the same isolated database. Read only the test recipient’s file locally. Never publish this directory or include it in support logs. The worker removes its development messages after 15 minutes. Use `--once` for one bounded batch.
 
-Before production, replace the reserved [official origin](../contracts/service-origin.txt) in the build and match it in the environment and TLS configuration. Configure the [mail service](../infra/debian/interaction-mail.service) with a locally restricted sendmail-compatible relay for the domain's no-reply address. The production worker refuses the .invalid placeholder, a development mailbox or PHP mail logging. Verify sender authentication, relay delivery, suppression, retention, privacy and systemd sandbox compatibility with an approved test domain before enabling the unit. This repository includes no external relay, credentials or live delivery evidence. Stop the mail worker before a restore and quarantine old codes before restarting it.
+Before production, replace the reserved [official origin](../contracts/service-origin.txt) in the build and match it in the environment and TLS configuration. Configure the [mail service](../infra/debian/yours-remotely-mail.service) with a locally restricted sendmail-compatible relay for the domain's no-reply address. The production worker refuses the .invalid placeholder, a development mailbox or PHP mail logging. Verify sender authentication, relay delivery, suppression, retention, privacy and systemd sandbox compatibility with an approved test domain before enabling the unit. This repository includes no external relay, credentials or live delivery evidence. Stop the mail worker before a restore and quarantine old codes before restarting it.
 
 Use the [README](../README.md) to start development. This guide describes a single-origin, single-gateway deployment. None of the workflows publishes or deploys a service. The examples below assume control of the host, DNS, a certificate and the service data. Run them only on a host designated for this purpose.
 
@@ -50,7 +50,7 @@ sha256sum --check Yours-Remotely-service-*.tar.gz.sha256
 
 The script reads a limited set of tracked paths at HEAD. It installs production PHP dependencies from the lockfile without plugins or scripts, checks the platform, builds the Vue app from `npm ci` and inspects the archive members. The resulting archive contains `REVISION`, `backend` including vendor and migrations, `contracts`, `infra/debian` and `web/dist`. The generated `web/dist/third-party-notices.txt` carries the terms for bundled web dependencies, including the font and icon set. Serve it at the root with the static files. It is also available for download in Settings. Keep build dependencies off the runtime host. Verify the SHA-256 against a value obtained through a trusted channel. Checksums do not prove authorship.
 
-On pushes to `develop/**`, the [platform workflow](../.github/workflows/ci.yml) retains the tested service archive and its checksum as the `service-bundle` artifact for seven days. Use a successful run of the intended revision. Unzip the Actions download in an empty directory, compare the inner tarball digest with the **Confirm the tested archive before handoff** step and check the full commit ID before extracting. The separate Windows testing filesystem is disposable and contains no deployment bundle.
+On pushes to `develop/**`, the [platform workflow](../.github/workflows/ci.yml) retains the tested service archive and its checksum as the `yours-remotely-service-bundle` artifact for seven days. Use a successful run of the intended revision. Unzip the Actions download in an empty directory, compare the inner tarball digest with the **Confirm the tested archive before handoff** step and check the full commit ID before extracting. The separate Windows testing filesystem is disposable and contains no deployment bundle.
 
 ```sh
 sha256sum --check Yours-Remotely-service-*.tar.gz.sha256
@@ -59,15 +59,15 @@ tar -xOf Yours-Remotely-service-*.tar.gz REVISION
 
 ### 2. Prepare the machine
 
-The following host commands assume a root shell, except for application services, which always run unprivileged. Use an existing organizational provisioning process for the MySQL 8.4 LTS repository, backups, firewall, TLS and system updates. On a dedicated host install the runtime components. The instance launched by `interaction-api.service` uses its own pool and Unix socket. Disable a default pool only if you know it is unused.
+The following host commands assume a root shell, except for application services, which always run unprivileged. Use an existing organizational provisioning process for the MySQL 8.4 LTS repository, backups, firewall, TLS and system updates. On a dedicated host install the runtime components. The instance launched by `yours-remotely-api.service` uses its own pool and Unix socket. Disable a default pool only if you know it is unused.
 
 ```sh
 apt-get update
 apt-get install --no-install-recommends nginx php8.4-cli php8.4-fpm php8.4-mysql php8.4-mbstring php8.4-xml php8.4-opcache redis-server ca-certificates
 php-fpm8.4 -i | grep -E '^Opcode Caching => Up and Running$'
 php8.4 -r 'foreach (["pdo_mysql","mbstring","pcntl","posix"] as $e) if (!extension_loaded($e)) exit(1); exit(defined("PASSWORD_ARGON2ID") ? 0 : 1);'
-useradd --system --user-group --no-create-home --shell /usr/sbin/nologin interaction
-useradd --system --user-group --no-create-home --shell /usr/sbin/nologin interaction-migrate
+useradd --system --user-group --no-create-home --shell /usr/sbin/nologin yours-remotely
+useradd --system --user-group --no-create-home --shell /usr/sbin/nologin yours-remotely-migrate
 install -d -o root -g root -m 0755 /srv/yours-remotely/releases
 install -d -o root -g root -m 0700 /etc/yours-remotely
 ```
@@ -85,13 +85,13 @@ A single gateway admits up to 250 total connections and 24 pending handshakes. T
 Create the database with `utf8mb4`. Provision two distinct MySQL users restricted to the application host, with separate generated passwords using your secret manager. Avoid passwords in shell history or SQL logs. For users already provisioned at `127.0.0.1`, the grants for these migrations are as follows.
 
 ```sql
-CREATE DATABASE interactions CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
-GRANT SELECT, INSERT, UPDATE, DELETE ON interactions.* TO 'interaction'@'127.0.0.1';
+CREATE DATABASE yoursremotely CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+GRANT SELECT, INSERT, UPDATE, DELETE ON yoursremotely.* TO 'yr_app'@'127.0.0.1';
 GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES
-    ON interactions.* TO 'interaction_migrate'@'127.0.0.1';
+    ON yoursremotely.* TO 'yr_migrate'@'127.0.0.1';
 ```
 
-Use local TCP protected by the host boundary. The included PDO settings do not configure remote database TLS. Require a dedicated Redis instance on loopback with access controls, protected mode and no external listeners. Redis holds short-lived tickets, desktop handoff references, guest aliases, rate limits and wake-up hints. Disable persistence for these keys, limit memory and prefer `noeviction`. Use a separate ACL user with the key pattern `~ip:v1:*`. Grant only the commands needed by Predis and the application. The local verification uses `+auth +ping +select +setex +getdel +incr +expire +ttl +scard +sadd +spop +eval (+get ~ip:v1:handoff:visit:*)`. The Redis 7 selector grants GET only for the digest-keyed visit aliases. Preserve the parentheses as one ACL selector. A missing selector breaks desktop guest access even when health checks and ticket redemption pass. The built-in atomic operations need EVAL and each command they call. Use a URL with percent-encoded credentials if required and verify connectivity under that exact ACL. Redis 7 supports the conditional expiry used here. Loss of Redis invalidates unconsumed tickets and desktop aliases and can reset quotas. A guest with the original web visit can prepare another handoff while the visit is valid. Keep independent edge abuse controls.
+Use local TCP protected by the host boundary. The included PDO settings do not configure remote database TLS. Require a dedicated Redis instance on loopback with access controls, protected mode and no external listeners. Redis holds short-lived tickets, desktop handoff references, guest aliases, rate limits and wake-up hints. Disable persistence for these keys, limit memory and prefer `noeviction`. Use a separate ACL user with the key pattern `~yr:v1:*`. Grant only the commands needed by Predis and the application. The local verification uses `+auth +ping +select +setex +getdel +incr +expire +ttl +scard +sadd +spop +eval (+get ~yr:v1:handoff:visit:*)`. The Redis 7 selector grants GET only for the digest-keyed visit aliases. Preserve the parentheses as one ACL selector. A missing selector breaks desktop guest access even when health checks and ticket redemption pass. The built-in atomic operations need EVAL and each command they call. Use a URL with percent-encoded credentials if required and verify connectivity under that exact ACL. Redis 7 supports the conditional expiry used here. Loss of Redis invalidates unconsumed tickets and desktop aliases and can reset quotas. A guest with the original web visit can prepare another handoff while the visit is valid. Keep independent edge abuse controls.
 
 ### 3. Stage one version
 
@@ -105,7 +105,7 @@ release="$base/releases/$revision"
 mkdir -m 0755 "$release"
 tar --no-same-owner --same-permissions -xzf "$bundle" -C "$release"
 cd "$release/infra/debian"
-install -m 0644 interaction-*.service interaction-prune.timer /etc/systemd/system/
+install -m 0644 yours-remotely-*.service yours-remotely-prune.timer /etc/systemd/system/
 install -m 0644 php-fpm.conf php-worker.inc /etc/yours-remotely/
 install -m 0644 yours-remotely.nginx /etc/nginx/sites-available/yours-remotely
 ```
@@ -124,16 +124,16 @@ Replace every instance of `yours-remotely.example.invalid` in nginx with the sam
 
 ### 4. Migrate and start
 
-Take and verify an encrypted snapshot first. On an upgrade, drain requests, notify clients, take the site out of rotation and stop `interaction-api`, `interaction-realtime` and `interaction-mail` before changing the symlink. Wait for any retention job to finish. Run these commands in order, checking each result before continuing.
+Take and verify an encrypted snapshot first. On an upgrade, drain requests, notify clients, take the site out of rotation and stop `yours-remotely-api`, `yours-remotely-realtime` and `yours-remotely-mail` before changing the symlink. Wait for any retention job to finish. Run these commands in order, checking each result before continuing.
 
 ```sh
 ln -s "$release" "$base/next"
 mv -Tf "$base/next" "$base/current"
 systemctl daemon-reload
-systemd-analyze verify /etc/systemd/system/interaction-*.service /etc/systemd/system/interaction-prune.timer
-systemctl start interaction-migrate.service
+systemd-analyze verify /etc/systemd/system/yours-remotely-*.service /etc/systemd/system/yours-remotely-prune.timer
+systemctl start yours-remotely-migrate.service
 # Enable mail only after reviewing the relay and sandbox as described above.
-systemctl enable --now interaction-api.service interaction-realtime.service interaction-mail.service
+systemctl enable --now yours-remotely-api.service yours-remotely-realtime.service yours-remotely-mail.service
 test -S /run/yours-remotely-api/api.sock
 test -S /run/yours-remotely-api/withdrawal.sock
 ln -s /etc/nginx/sites-available/yours-remotely /etc/nginx/sites-enabled/yours-remotely
@@ -146,18 +146,18 @@ Create the nginx symlink only once. The migration service is a one-shot command.
 Check the public health endpoint, the private status of MySQL and Redis, a browser session, a real WebSocket handshake and disconnect, and verification and recovery mail, a desktop handoff and the [live scenario](TESTING.md#live-guest-and-tray-acceptance) in a staging environment before opening access. The health endpoint checks SQL and Redis. Only a live socket test verifies the gateway. Use a synthetic account. Do not capture request headers, payloads, PINs, fragments or cookies in monitoring.
 
 ```sh
-systemctl is-active interaction-api interaction-realtime interaction-mail
+systemctl is-active yours-remotely-api yours-remotely-realtime yours-remotely-mail
 curl --fail --silent --show-error https://yours-remotely.example.invalid/api/v1/health
-systemctl enable --now interaction-prune.timer
-systemctl list-timers interaction-prune.timer
+systemctl enable --now yours-remotely-prune.timer
+systemctl list-timers yours-remotely-prune.timer
 ```
 
 Review [retention](SECURITY.md#data-lifecycle) before enabling the timer. The daily unit applies deletion rules with aggregate-only output. To inspect the counts first, run the following transient one-shot under the same runtime credentials.
 
 ```sh
-systemd-run --wait --pipe --collect --uid=interaction --gid=interaction \
+systemd-run --wait --pipe --collect --uid=yours-remotely --gid=yours-remotely \
   -p EnvironmentFile=/etc/yours-remotely/service.env \
-  -p Environment=MYSQL_USER=interaction \
+  -p Environment=MYSQL_USER=yr_app \
   -p LoadCredential=mysql-password:/etc/yours-remotely/mysql-password \
   -p LoadCredential=redis-url:/etc/yours-remotely/redis-url \
   /usr/bin/php8.4 /srv/yours-remotely/current/backend/bin/prune.php --dry-run
@@ -180,12 +180,12 @@ Use the following steps for a data recovery. Code rollback with a compatible cur
 3. Use a reviewed release matching the recovered schema. In a separate shell select `APP_ENV=restore` and the copy's exact database name, host, port, HTTPS origin and SQL login. Use `CREDENTIALS_DIRECTORY` with a private `mysql-password` file. No Redis credential is required. The normal service refuses this environment. Verify migration checksums with the migration role first. Then use only SELECT, INSERT, UPDATE and DELETE privileges on the copy.
 
 ```sh
-export APP_ENV=restore MYSQL_DATABASE=interactions_restore
+export APP_ENV=restore MYSQL_DATABASE=yoursremotely_restore
 # Use the isolated migration login for this command
 php backend/bin/migrate.php
 # Switch MYSQL_USER and CREDENTIALS_DIRECTORY to the copy's restricted recovery login
 php backend/bin/quarantine-restore.php --dry-run
-php backend/bin/quarantine-restore.php --apply-to=interactions_restore
+php backend/bin/quarantine-restore.php --apply-to=yoursremotely_restore
 php backend/bin/quarantine-restore.php --dry-run
 ```
 

@@ -1,4 +1,4 @@
-name: Check platform
+name: Check Yours Remotely
 on: [push, pull_request]
 permissions:
   contents: read
@@ -52,13 +52,13 @@ jobs:
           python3 scripts/package-service.py
           bundle="Yours-Remotely-service-${GITHUB_SHA:0:12}.tar.gz"
           (cd artifacts && sha256sum --check "$bundle.sha256")
-          release=$(mktemp -d "$RUNNER_TEMP/ip-release.XXXXXXXX")
+          release=$(mktemp -d "$RUNNER_TEMP/yr-release.XXXXXXXX")
           tar -xzf "artifacts/$bundle" -C "$release"
           test "$(cat "$release/REVISION")" = "$GITHUB_SHA"
           php -r 'if (json_decode(file_get_contents($argv[1]), true, flags: JSON_THROW_ON_ERROR)["dev"] !== false) exit(1);' "$release/backend/vendor/composer/installed.json"
-          echo "IP_TEST_RELEASE=$release" >> "$GITHUB_ENV"
-          echo "IP_TEST_BUNDLE=$bundle" >> "$GITHUB_ENV"
-          echo "IP_TEST_BUNDLE_SHA256=$(sha256sum "artifacts/$bundle" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          echo "YR_TEST_RELEASE=$release" >> "$GITHUB_ENV"
+          echo "YR_TEST_BUNDLE=$bundle" >> "$GITHUB_ENV"
+          echo "YR_TEST_BUNDLE_SHA256=$(sha256sum "artifacts/$bundle" | cut -d' ' -f1)" >> "$GITHUB_ENV"
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.x'
@@ -71,16 +71,16 @@ jobs:
           unset MYSQL_ROOT_PASSWORD
           # Keep this isolated service's rate counters separate from the browser and socket suite.
           export APP_ENV=test REDIS_URL=redis://127.0.0.1:36379/1
-          IP_MAILBOX=$(mktemp -d "$RUNNER_TEMP/ip-native-mail.XXXXXXXX")
-          export IP_MAILBOX
-          php -S 127.0.0.1:8788 -t "$IP_TEST_RELEASE/backend/public" "$IP_TEST_RELEASE/backend/public/index.php" > /dev/null 2>&1 &
+          YR_MAILBOX=$(mktemp -d "$RUNNER_TEMP/yr-native-mail.XXXXXXXX")
+          export YR_MAILBOX
+          php -S 127.0.0.1:8788 -t "$YR_TEST_RELEASE/backend/public" "$YR_TEST_RELEASE/backend/public/index.php" > /dev/null 2>&1 &
           api=$!
-          php "$IP_TEST_RELEASE/backend/bin/mail.php" --work &
+          php "$YR_TEST_RELEASE/backend/bin/mail.php" --work &
           worker=$!
           trap 'kill "$api" "$worker" || true' EXIT
           unset MYSQL_PASSWORD REDIS_URL
-          export IP_TEST_ORIGIN=http://127.0.0.1:8788
-          curl --retry 8 --retry-connrefused --retry-delay 1 -fsS "$IP_TEST_ORIGIN/api/v1/health"
+          export YR_TEST_ORIGIN=http://127.0.0.1:8788
+          curl --retry 8 --retry-connrefused --retry-delay 1 -fsS "$YR_TEST_ORIGIN/api/v1/health"
           dotnet test desktop/YoursRemotely.Tests --no-restore --filter FullyQualifiedName~NativeSignupVerification
       - name: Install browser test dependencies
         run: |
@@ -95,42 +95,42 @@ jobs:
           set +a
           unset MYSQL_ROOT_PASSWORD
           export APP_ENV=test
-          RUNTIME_DIRECTORY=$(mktemp -d "$RUNNER_TEMP/ip-gateway.XXXXXXXX")
+          RUNTIME_DIRECTORY=$(mktemp -d "$RUNNER_TEMP/yr-gateway.XXXXXXXX")
           export RUNTIME_DIRECTORY
-          php "$IP_TEST_RELEASE/backend/bin/migrate.php"
-          PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8789 -t "$IP_TEST_RELEASE/backend/public" "$IP_TEST_RELEASE/backend/public/index.php" > /dev/null 2>&1 &
-          php "$IP_TEST_RELEASE/backend/bin/realtime.php" start &
-          IP_MAILBOX=$(mktemp -d "$RUNNER_TEMP/ip-mail.XXXXXXXX")
-          export IP_MAILBOX
-          php "$IP_TEST_RELEASE/backend/bin/mail.php" --work &
+          php "$YR_TEST_RELEASE/backend/bin/migrate.php"
+          PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8789 -t "$YR_TEST_RELEASE/backend/public" "$YR_TEST_RELEASE/backend/public/index.php" > /dev/null 2>&1 &
+          php "$YR_TEST_RELEASE/backend/bin/realtime.php" start &
+          YR_MAILBOX=$(mktemp -d "$RUNNER_TEMP/yr-mail.XXXXXXXX")
+          export YR_MAILBOX
+          php "$YR_TEST_RELEASE/backend/bin/mail.php" --work &
           unset MYSQL_PASSWORD REDIS_URL
           curl --retry 8 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8789/api/v1/health
           node --test tests/realtime.mjs
           cd web
-          npm run preview -- --outDir "$IP_TEST_RELEASE/web/dist" &
+          npm run preview -- --outDir "$YR_TEST_RELEASE/web/dist" &
           curl --retry 8 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:5173/api/v1/health
           curl -fsS http://127.0.0.1:5173/sw.js -o "$RUNNER_TEMP/served-worker.js"
-          cmp "$IP_TEST_RELEASE/web/dist/sw.js" "$RUNNER_TEMP/served-worker.js"
-          IP_TEST_PWA=1 npm run test:e2e
+          cmp "$YR_TEST_RELEASE/web/dist/sw.js" "$RUNNER_TEMP/served-worker.js"
+          YR_TEST_PWA=1 npm run test:e2e
       - name: Confirm the tested archive before handoff
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/develop/')
         working-directory: artifacts
         run: |
-          sha256sum --check "$IP_TEST_BUNDLE.sha256"
-          test "$(sha256sum "$IP_TEST_BUNDLE" | cut -d' ' -f1)" = "$IP_TEST_BUNDLE_SHA256"
-          test "$(tar -xOf "$IP_TEST_BUNDLE" REVISION)" = "$GITHUB_SHA"
-          sha256sum "$IP_TEST_BUNDLE"
+          sha256sum --check "$YR_TEST_BUNDLE.sha256"
+          test "$(sha256sum "$YR_TEST_BUNDLE" | cut -d' ' -f1)" = "$YR_TEST_BUNDLE_SHA256"
+          test "$(tar -xOf "$YR_TEST_BUNDLE" REVISION)" = "$GITHUB_SHA"
+          sha256sum "$YR_TEST_BUNDLE"
       - name: Keep the service bundle for review
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/develop/')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: service-bundle
+          name: yours-remotely-service-bundle
           retention-days: 7
           if-no-files-found: error
           compression-level: 0
           path: |
-            artifacts/${{ env.IP_TEST_BUNDLE }}
-            artifacts/${{ env.IP_TEST_BUNDLE }}.sha256
+            artifacts/${{ env.YR_TEST_BUNDLE }}
+            artifacts/${{ env.YR_TEST_BUNDLE }}.sha256
   web:
     runs-on: ubuntu-latest
     defaults:
@@ -195,13 +195,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends dbus-x11 xfwm4 xfce4-panel xvfb xauth xdotool imagemagick tesseract-ocr tesseract-ocr-eng pulseaudio pulseaudio-utils
-          IP_BUILD_CONFIGURATION=Release ./scripts/verify-tray --playground
-          IP_BUILD_CONFIGURATION=Release ./scripts/verify-tray --scaling
+          YR_BUILD_CONFIGURATION=Release ./scripts/verify-tray --playground
+          YR_BUILD_CONFIGURATION=Release ./scripts/verify-tray --scaling
   compose:
     runs-on: ubuntu-latest
     timeout-minutes: 18
     env:
-      COMPOSE_PROJECT_NAME: ip-recovery-${{ github.run_id }}-${{ github.run_attempt }}
+      COMPOSE_PROJECT_NAME: yr-recovery-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -224,14 +224,14 @@ jobs:
           google-chrome --version
           export PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome)"
           echo "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=$PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH" >> "$GITHUB_ENV"
-          IP_TEST_PWA=1 npm run test:e2e -- e2e/guest.spec.ts e2e/offline.spec.ts
+          YR_TEST_PWA=1 npm run test:e2e -- e2e/guest.spec.ts e2e/offline.spec.ts
       - name: Check real desktop transport and browser-to-tray acceptance
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends dbus-x11 xfwm4 xfce4-panel xvfb xauth xdotool imagemagick tesseract-ocr tesseract-ocr-eng
           dotnet restore desktop/YoursRemotely.slnx --locked-mode
           dotnet build desktop/YoursRemotely.Desktop --no-restore -f net10.0
-          IP_TEST_ORIGIN=http://127.0.0.1:5173 dotnet test desktop/YoursRemotely.Tests --no-restore
+          YR_TEST_ORIGIN=http://127.0.0.1:5173 dotnet test desktop/YoursRemotely.Tests --no-restore
           ./scripts/verify-tray
       - name: Create and remove optional synthetic data
         run: |
@@ -239,7 +239,7 @@ jobs:
           python3 scripts/demo.py --remove
           test ! -f .runtime/demo-accounts.json
       - name: Verify consent withdrawal during cache loss and recovery after a gateway restart
-        run: IP_DISPOSABLE_STACK=1 node --test tests/compose-recovery.mjs
+        run: YR_DISPOSABLE_STACK=1 node --test tests/compose-recovery.mjs
       - if: always()
         run: docker compose down
   browsers:
@@ -266,10 +266,10 @@ jobs:
           curl -fsS http://127.0.0.1:5173/api/v1/health
       - name: Firefox guest, safety, flow and offline checks
         working-directory: web
-        run: IP_TEST_PWA=1 npm run test:e2e -- --browser firefox e2e/guest.spec.ts e2e/flows.spec.ts e2e/offline.spec.ts
+        run: YR_TEST_PWA=1 npm run test:e2e -- --browser firefox e2e/guest.spec.ts e2e/flows.spec.ts e2e/offline.spec.ts
       - name: WebKit guest, safety, flow and offline checks
         if: ${{ !cancelled() && steps.stack.outcome == 'success' }}
         working-directory: web
-        run: IP_TEST_PWA=1 npm run test:e2e -- --browser webkit e2e/guest.spec.ts e2e/flows.spec.ts e2e/offline.spec.ts
+        run: YR_TEST_PWA=1 npm run test:e2e -- --browser webkit e2e/guest.spec.ts e2e/flows.spec.ts e2e/offline.spec.ts
       - if: always() && steps.stack.outcome != 'skipped'
         run: docker compose down

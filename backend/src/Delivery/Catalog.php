@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Delivery;
+namespace YoursRemotely\Delivery;
 
-use Interaction\Support\{Fault, Input, Json};
+use YoursRemotely\Support\{Fault, Input, Json};
 
 final class Catalog
 {

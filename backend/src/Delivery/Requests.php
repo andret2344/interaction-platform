@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Delivery;
+namespace YoursRemotely\Delivery;
 
-use Interaction\Rewards\Rewards;
-use Interaction\Security\{Auth, Limiter, Principal};
-use Interaction\Support\{Database, Fault, Input, Json, Secrets};
+use YoursRemotely\Rewards\Rewards;
+use YoursRemotely\Security\{Auth, Limiter, Principal};
+use YoursRemotely\Support\{Database, Fault, Input, Json, Secrets};
 
 final readonly class Requests
 {

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Support;
+namespace YoursRemotely\Support;
 
 /** Keyset pages over an immutable creation time and a private, random row ID. */
 final class CreationPage

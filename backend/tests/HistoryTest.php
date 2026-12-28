@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Tests;
+namespace YoursRemotely\Tests;
 
-use Interaction\Support\{Json, Secrets};
+use YoursRemotely\Support\{Json, Secrets};
 
 final class HistoryTest extends ApiCase
 {

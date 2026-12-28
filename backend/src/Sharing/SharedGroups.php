@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Sharing;
+namespace YoursRemotely\Sharing;
 
-use Interaction\Delivery\{Catalog, Lifecycle};
-use Interaction\Security\{Auth, Limiter, Principal};
-use Interaction\Support\{Database, Fault, Input, Json, Secrets};
+use YoursRemotely\Delivery\{Catalog, Lifecycle};
+use YoursRemotely\Security\{Auth, Limiter, Principal};
+use YoursRemotely\Support\{Database, Fault, Input, Json, Secrets};
 
 /** A shared roster is separate from the private recipient lists used for batch sends. */
 final readonly class SharedGroups

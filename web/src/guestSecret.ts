@@ -8,11 +8,11 @@ let secret = ''
 // Read session storage only on the guest entry point. Never store the Open Link itself.
 let bearer: string | undefined
 export function guestSession() {
-  return bearer ??= tabStore.get('ip.guest') ?? ''
+  return bearer ??= tabStore.get('yr.guest') ?? ''
 }
 export function keepGuestSession(token: string) {
   bearer = token
-  tabStore.set('ip.guest', token || null)
+  tabStore.set('yr.guest', token || null)
 }
 export const guestRevision = ref(0)
 function capture() {

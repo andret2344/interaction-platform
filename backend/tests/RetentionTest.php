@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Tests;
+namespace YoursRemotely\Tests;
 
-use Interaction\Maintenance\Retention;
-use Interaction\Support\{Json, Secrets};
+use YoursRemotely\Maintenance\Retention;
+use YoursRemotely\Support\{Json, Secrets};
 
 final class RetentionTest extends ApiCase
 {

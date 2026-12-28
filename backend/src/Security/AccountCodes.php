@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Security;
+namespace YoursRemotely\Security;
 
-use Interaction\Support\{Database, Fault, Input, Secrets};
+use YoursRemotely\Support\{Database, Fault, Input, Secrets};
 
 /** The queue contains a destination. Only the mail worker ever sees a generated code. */
 final readonly class AccountCodes

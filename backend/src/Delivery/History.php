@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Delivery;
+namespace YoursRemotely\Delivery;
 
-use Interaction\Security\Principal;
-use Interaction\Support\{CreationPage, Database, Fault, Input, Json};
+use YoursRemotely\Security\Principal;
+use YoursRemotely\Support\{CreationPage, Database, Fault, Input, Json};
 
 final readonly class History
 {

@@ -15,7 +15,7 @@ from time import monotonic, sleep
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DATABASE = 'ip_drill_restore'
+DATABASE = 'yr_drill_restore'
 ENV = {key: os.environ[key] for key in ('PATH', 'LD_LIBRARY_PATH', 'PHPRC', 'PHP_INI_SCAN_DIR') if key in os.environ}
 ENV['PATH'] += ':/usr/sbin'
 
@@ -135,7 +135,7 @@ class Instance:
             args = (str(self.release), script)
         env = dict(ENV, APP_ENV=mode, APP_ORIGIN='https://restore.example.invalid', MYSQL_HOST='localhost',
                    MYSQL_DATABASE=DATABASE, MYSQL_USER=role, CREDENTIALS_DIRECTORY=str(self.roles[role]),
-                   IP_SQL_SOCKET=str(self.server))
+                   YR_SQL_SOCKET=str(self.server))
         path = ROOT / 'tests/restore.php' if fixture else self.release / 'backend/bin' / script
         return run(['php', '-d', f'pdo_mysql.default_socket={self.server}', '-d', 'display_errors=0', str(path),
                     *args], env=env, data=data, expect=expect)
@@ -243,7 +243,7 @@ def main():
         check(shutil.which(tool, path=ENV['PATH']), f'Missing {tool}')
     check(b' 8.4.' in run(['mysqld', '--no-defaults', '--version']), 'Requires MySQL 8.4.')
     os.umask(0o077)
-    with tempfile.TemporaryDirectory(prefix='ip-rehearse-', dir='/tmp') as tmp:
+    with tempfile.TemporaryDirectory(prefix='yr-rehearse-', dir='/tmp') as tmp:
         ENV.update(HOME=tmp, TMPDIR=tmp)
         rehearse(Path(tmp), release)
 

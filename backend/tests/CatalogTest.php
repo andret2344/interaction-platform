@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Tests;
+namespace YoursRemotely\Tests;
 
-use Interaction\Delivery\Catalog;
-use Interaction\Support\{Fault, Input, Json};
+use YoursRemotely\Delivery\Catalog;
+use YoursRemotely\Support\{Fault, Input, Json};
 use PHPUnit\Framework\TestCase;
 
 final class CatalogTest extends TestCase

@@ -7,7 +7,7 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     for (const key of await caches.keys()) {
-      if (key.startsWith('ip-shell-') && key !== cacheName) await caches.delete(key)
+      if (key.startsWith('yr-shell-') && key !== cacheName) await caches.delete(key)
     }
     await self.clients.claim()
   })())

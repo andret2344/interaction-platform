@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Delivery;
+namespace YoursRemotely\Delivery;
 
-use Interaction\Security\Principal;
-use Interaction\Support\{Database, Fault, Json};
+use YoursRemotely\Security\Principal;
+use YoursRemotely\Support\{Database, Fault, Json};
 
 /** Resolve scoped access afresh. Link, connection and device lifetimes are independent. */
 final readonly class Access

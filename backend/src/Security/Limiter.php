@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Security;
+namespace YoursRemotely\Security;
 
-use Interaction\Support\{Fault, Secrets};
+use YoursRemotely\Support\{Fault, Secrets};
 use Predis\Client;
 
 final readonly class Limiter

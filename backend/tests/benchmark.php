@@ -1,12 +1,11 @@
 <?php
 declare(strict_types=1);
 
-use Interaction\Services;
-use Interaction\Support\{Config, Input, Secrets};
+use YoursRemotely\Services;
+use YoursRemotely\Support\{Config, Input, Secrets};
+use YoursRemotely\Tests\RollBackSample;
 
 require dirname(__DIR__).'/vendor/autoload.php';
-
-final class RollBackSample extends RuntimeException {}
 
 ini_set('zend.exception_ignore_args', '1');
 if (getenv('APP_ENV') !== 'test') throw new RuntimeException('Run only in APP_ENV=test.');

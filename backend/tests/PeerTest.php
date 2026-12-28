@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Tests;
+namespace YoursRemotely\Tests;
 
-use Interaction\Realtime\Peer;
-use Interaction\Security\Principal;
-use Interaction\Support\Fault;
+use YoursRemotely\Realtime\Peer;
+use YoursRemotely\Security\Principal;
+use YoursRemotely\Support\Fault;
 use PHPUnit\Framework\TestCase;
 
 final class PeerTest extends TestCase

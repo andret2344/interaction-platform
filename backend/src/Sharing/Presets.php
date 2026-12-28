@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Sharing;
+namespace YoursRemotely\Sharing;
 
-use Interaction\Delivery\Catalog;
-use Interaction\Security\{Auth, Limiter, Principal};
-use Interaction\Support\{Database, Fault, Input, Json, Secrets};
+use YoursRemotely\Delivery\Catalog;
+use YoursRemotely\Security\{Auth, Limiter, Principal};
+use YoursRemotely\Support\{Database, Fault, Input, Json, Secrets};
 
 /** A preset is editable form data. Neither a grant nor a request ever references it. */
 final readonly class Presets

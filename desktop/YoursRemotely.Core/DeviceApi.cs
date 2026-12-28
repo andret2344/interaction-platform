@@ -61,7 +61,7 @@ public sealed partial class DeviceApi : IDeviceTransport, IDisposable
             Timeout = TimeSpan.FromSeconds(6),
             MaxResponseContentBufferSize = 2 * 1024 * 1024,
         };
-        _http.DefaultRequestHeaders.Add("X-Interaction-Client", "1");
+        _http.DefaultRequestHeaders.Add("X-Yours-Remotely-Client", "1");
         _socket = new UriBuilder(root) { Path = "/ws", Scheme = root.Scheme == "https" ? "wss" : "ws", Port = root.Port }.Uri;
     }
 

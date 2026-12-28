@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Tests;
+namespace YoursRemotely\Tests;
 
-use Interaction\Security\Auth;
-use Interaction\Support\{Fault, Json};
+use YoursRemotely\Security\Auth;
+use YoursRemotely\Support\{Fault, Json};
 use Symfony\Component\HttpFoundation\Request;
 
 final class JsonBoundaryTest extends ApiCase
@@ -14,7 +14,7 @@ final class JsonBoundaryTest extends ApiCase
         $member = $this->member();
         $request = Request::create('/api/v1/safety', 'POST', cookies: [Auth::COOKIE => $member['token']],
             server: ['REMOTE_ADDR' => $this->ip, 'CONTENT_TYPE' => 'application/json',
-                'HTTP_X_INTERACTION_CLIENT' => '1', 'HTTP_ORIGIN' => $this->s->config->origin],
+                'HTTP_X_YOURS_REMOTELY_CLIENT' => '1', 'HTTP_ORIGIN' => $this->s->config->origin],
             content: '{"action":"resume","act\u0069on":"pause"}');
         $response = $this->api->handle($request);
         self::assertSame(400, $response->getStatusCode());

@@ -15,7 +15,7 @@ function installReceiver(relay: string) {
   // module search path to Windows PowerShell 5.1, including incompatible cmdlets.
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toLowerCase() !== 'psmodulepath'))
   const runner = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', script, '-Live'], {
-    env: { ...env, IP_TEST_DESKTOP_ORIGIN: relay }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
+    env: { ...env, YR_TEST_DESKTOP_ORIGIN: relay }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
   })
   const steps: string[] = []
   const report = (description: string) => annotations.push({ type: 'receiver', description })
@@ -56,7 +56,7 @@ function installReceiver(relay: string) {
 
 test('installed Windows receiver runs authorized browser interactions automatically in the tray, revokes, reconnects and stops', async ({ page, browser }) => {
   test.setTimeout(240_000)
-  if (process.platform !== 'win32' || process.env.IP_WINDOWS_TRAY !== '1' || process.env.GITHUB_ACTIONS !== 'true' ||
+  if (process.platform !== 'win32' || process.env.YR_WINDOWS_TRAY !== '1' || process.env.GITHUB_ACTIONS !== 'true' ||
       process.env.RUNNER_ENVIRONMENT !== 'github-hosted' || origin !== 'http://127.0.0.1:5173')
     throw new Error('Requires the disposable Windows package workflow')
   const user = await register(page)
@@ -126,7 +126,7 @@ test('installed Windows receiver runs authorized browser interactions automatica
     await expect(button(limited.guest, 'Message')).toHaveCount(0)
     expect(await guestToken(limited.guest) === limited.token).toBe(true)
     const denied = await limited.guest.request.post(origin + '/api/v1/requests', {
-      headers: { Authorization: 'Bearer ' + limited.token, 'X-Interaction-Client': '1' },
+      headers: { Authorization: 'Bearer ' + limited.token, 'X-Yours-Remotely-Client': '1' },
       data: { requestId: id(), kind: 'message', duration: 30, config: { text: id() } },
     })
     expect(denied.status()).toBe(403)
@@ -180,7 +180,7 @@ test('installed Windows receiver runs authorized browser interactions automatica
     await expect(button(blocked, 'Send request')).toBeDisabled()
     await expect(blocked.getByText('Desktop offline', { exact: true })).toBeVisible()
     const attempt = await blocked.request.post(origin + '/api/v1/requests', {
-      headers: { Authorization: 'Bearer ' + await guestToken(blocked), 'X-Interaction-Client': '1' },
+      headers: { Authorization: 'Bearer ' + await guestToken(blocked), 'X-Yours-Remotely-Client': '1' },
       data: { requestId: id(), kind: 'message', duration: 30, config: { text: id() } },
     })
     expect(attempt.status()).toBe(409)

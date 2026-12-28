@@ -14,10 +14,10 @@ export class ApiError extends Error {
 export const message = (error: unknown) => errorText(error instanceof ApiError ? error.code : 'unavailable')
 export type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE' | 'PUT'
 export async function api<T>(path: string, method: Method = 'GET', body?: unknown, guest = ''): Promise<T> {
-  const headers: Record<string, string> = { 'X-Interaction-Client': '1' }
+  const headers: Record<string, string> = { 'X-Yours-Remotely-Client': '1' }
   const bound = !guest && !['/auth/session','/auth/login','/auth/register'].includes(path) && !path.startsWith('/guest/')
     ? expectedSession : ''
-  if (bound) headers['X-Interaction-Session'] = bound
+  if (bound) headers['X-Yours-Remotely-Session'] = bound
   if (method !== 'GET') headers['Content-Type'] = 'application/json'
   if (guest) headers.Authorization = 'Bearer ' + guest
   let response: Response

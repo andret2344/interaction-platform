@@ -5,7 +5,7 @@ import { accessible, button, id } from './support'
 
 // Activated only with the private test sink. Read the one synthetic recipient in memory.
 export async function recoverAccount(page: Page, handle: string, password: string) {
-  const box = process.env.IP_MAILBOX
+  const box = process.env.YR_MAILBOX
   if (!box || process.env.APP_ENV !== 'test') throw new Error('Requires isolated mail delivery')
   const address = id() + '@example.invalid'
   const readCode = async (purpose: string) => {

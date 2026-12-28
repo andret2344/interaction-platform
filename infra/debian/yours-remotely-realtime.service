@@ -1,19 +1,25 @@
 [Unit]
-Description=Yours Remotely one-time schema migration
+Description=Yours Remotely WebSocket gateway and flow scheduler
 Wants=network-online.target
 After=network-online.target mysql.service redis-server.service
 
 [Service]
-Type=oneshot
-User=interaction-migrate
-Group=interaction-migrate
+Type=exec
+User=yours-remotely
+Group=yours-remotely
 WorkingDirectory=/srv/yours-remotely/current/backend
 EnvironmentFile=/etc/yours-remotely/service.env
-Environment=MYSQL_USER=interaction_migrate
-LoadCredential=mysql-password:/etc/yours-remotely/migration-password
+Environment=MYSQL_USER=yr_app
+LoadCredential=mysql-password:/etc/yours-remotely/mysql-password
 LoadCredential=redis-url:/etc/yours-remotely/redis-url
-ExecStart=/usr/bin/php8.4 -d zend.exception_ignore_args=1 bin/migrate.php
-TimeoutStartSec=10min
+RuntimeDirectory=yours-remotely-realtime
+RuntimeDirectoryMode=0700
+ExecStart=/usr/bin/php8.4 -d zend.exception_ignore_args=1 bin/realtime.php start
+KillSignal=SIGINT
+KillMode=mixed
+TimeoutStopSec=15s
+Restart=on-failure
+RestartSec=3s
 UMask=0077
 NoNewPrivileges=yes
 PrivateTmp=yes
@@ -26,3 +32,6 @@ ProtectControlGroups=yes
 RestrictSUIDSGID=yes
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

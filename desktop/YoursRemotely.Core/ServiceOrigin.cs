@@ -22,7 +22,7 @@ public static class ServiceOrigin
     {
 #if DEBUG || YOURS_REMOTELY_REVIEW
         // A test proxy may simulate loss of connectivity on a disposable loopback port.
-        return Loopback(Environment.GetEnvironmentVariable("IP_TEST_DESKTOP_ORIGIN") ?? "http://127.0.0.1:5173");
+        return Loopback(Environment.GetEnvironmentVariable("YR_TEST_DESKTOP_ORIGIN") ?? "http://127.0.0.1:5173");
 #else
         return Production;
 #endif

@@ -1,14 +1,14 @@
 <?php
 declare(strict_types=1);
 
-use Interaction\Maintenance\ExistingIndex;
-use Interaction\Support\Config;
-use Interaction\Support\Database;
+use YoursRemotely\Maintenance\ExistingIndex;
+use YoursRemotely\Support\Config;
+use YoursRemotely\Support\Database;
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
 $db = new Database(Config::load(offlineRestore: getenv('APP_ENV') === 'restore'));
-if (!$db->value("SELECT GET_LOCK(CONCAT('ip-migrate-', DATABASE()), 15)")) {
+if (!$db->value("SELECT GET_LOCK(CONCAT('yr-migrate-', DATABASE()), 15)")) {
     throw new RuntimeException('Another migration is running');
 }
 try {
@@ -37,5 +37,5 @@ try {
     }
     echo "Schema current\n";
 } finally {
-    $db->value("SELECT RELEASE_LOCK(CONCAT('ip-migrate-', DATABASE()))");
+    $db->value("SELECT RELEASE_LOCK(CONCAT('yr-migrate-', DATABASE()))");
 }

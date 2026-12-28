@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Tests;
+namespace YoursRemotely\Tests;
 
-use Interaction\Support\{Database, Fault, Secrets};
+use YoursRemotely\Support\{Database, Fault, Secrets};
 
 final class RealtimeChangeTest extends ApiCase
 {

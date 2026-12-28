@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Flows;
+namespace YoursRemotely\Flows;
 
-use Interaction\Delivery\{Access, Lifecycle};
-use Interaction\Security\{Auth, Limiter, Principal};
-use Interaction\Support\{Database, Fault, Input, Json, Secrets};
+use YoursRemotely\Delivery\{Access, Lifecycle};
+use YoursRemotely\Security\{Auth, Limiter, Principal};
+use YoursRemotely\Support\{Database, Fault, Input, Json, Secrets};
 
 /** Definitions belong to the author. A run can be stopped by either participant. */
 final readonly class Flows

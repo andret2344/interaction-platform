@@ -67,7 +67,7 @@ The test checks for the app's public status when Explorer exposes it to UI Autom
 
 ## Hosted Windows service check
 
-The Windows package workflow also checks the Windows transport with a real, local service. A Linux job builds the project's development API image and adds the official Redis 7 server and a test-only launcher. The resulting filesystem is a temporary workflow input retained for one day. It contains no local configuration or test credentials. Download `windows-x64-unsigned` for the receiver. Ignore the test filesystem.
+The Windows package workflow also checks the Windows transport with a real, local service. A Linux job builds the project's development API image and adds the official Redis 7 server and a test-only launcher. The resulting filesystem is a temporary workflow input retained for one day. It contains no local configuration or test credentials. Download `yours-remotely-windows-x64-unsigned` for the receiver. Ignore the test filesystem.
 
 The [service check](../packaging/windows/qa/verify-service.ps1) runs only on a fresh GitHub-hosted Windows worker. It verifies the filesystem digest from the same workflow, checks the required ports are free and initializes a separate loopback MySQL database. The API, gateway and cache run under an unprivileged user in a temporary WSL 1 distribution with Windows drive mounting and command interoperation disabled. WSL 1 shares the machine's loopback interface. The browser build runs on Windows. The receiver tests include enrollment, guest authorization, live WebSocket delivery of all types, cancellation and result validation.
 

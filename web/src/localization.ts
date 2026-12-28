@@ -12,9 +12,9 @@ export function usePageTitle(section: () => string | undefined) {
   })
 }
 
-const chosen = preferences.get('ip.language')
+const chosen = preferences.get('yr.language')
 export const language = ref<Locale>(chosen === 'pl' || (!chosen && navigator.language.startsWith('pl')) ? 'pl' : 'en')
-const savedTheme = preferences.get('ip.theme')
+const savedTheme = preferences.get('yr.theme')
 export const theme = ref<'system' | 'light' | 'dark'>(savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : 'system')
 const media = globalThis.matchMedia?.('(prefers-color-scheme: dark)')
 const systemDark = ref(media?.matches ?? false)
@@ -23,16 +23,16 @@ export const dark = computed({
   get: () => theme.value === 'system' ? systemDark.value : theme.value === 'dark',
   set: (value: boolean) => { theme.value = value ? 'dark' : 'light' },
 })
-export const accent = ref<Accent>(['ocean', 'forest'].includes(preferences.get('ip.accent') ?? '')
-  ? preferences.get('ip.accent') as Accent : 'violet')
+export const accent = ref<Accent>(['ocean', 'forest'].includes(preferences.get('yr.accent') ?? '')
+  ? preferences.get('yr.accent') as Accent : 'violet')
 
 watchEffect(() => {
   document.documentElement.lang = language.value
   document.documentElement.dataset.theme = dark.value ? 'dark' : 'light'
   document.documentElement.dataset.accent = accent.value
-  preferences.set('ip.language', language.value)
-  preferences.set('ip.theme', theme.value)
-  preferences.set('ip.accent', accent.value)
+  preferences.set('yr.language', language.value)
+  preferences.set('yr.theme', theme.value)
+  preferences.set('yr.accent', accent.value)
 })
 
 export const t = (en: string, pl: string) => language.value === 'pl' ? pl : en

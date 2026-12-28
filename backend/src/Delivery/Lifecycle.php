@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Delivery;
+namespace YoursRemotely\Delivery;
 
-use Interaction\Support\{Database, Fault, Json};
+use YoursRemotely\Support\{Database, Fault, Json};
 
 final readonly class Lifecycle
 {

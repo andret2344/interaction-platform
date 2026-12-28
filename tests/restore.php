@@ -1,15 +1,15 @@
 <?php
 declare(strict_types=1);
 
-use Interaction\Services;
-use Interaction\Support\{Config, Fault, Input, Json, Secrets};
+use YoursRemotely\Services;
+use YoursRemotely\Support\{Config, Fault, Input, Json, Secrets};
 
 // Private fixture for scripts/verify-restore. Synthetic credentials travel only over its pipes.
 ini_set('zend.exception_ignore_args', '1');
 if (PHP_SAPI !== 'cli' || $argc !== 3 || stream_isatty(STDOUT) || getenv('APP_ENV') !== 'test' ||
-    getenv('MYSQL_DATABASE') !== 'ip_drill_restore' || getenv('MYSQL_HOST') !== 'localhost' ||
-    !str_starts_with((string) getenv('IP_SQL_SOCKET'), '/tmp/ip-rehearse-') ||
-    ini_get('pdo_mysql.default_socket') !== getenv('IP_SQL_SOCKET')) exit(2);
+    getenv('MYSQL_DATABASE') !== 'yr_drill_restore' || getenv('MYSQL_HOST') !== 'localhost' ||
+    !str_starts_with((string) getenv('YR_SQL_SOCKET'), '/tmp/yr-rehearse-') ||
+    ini_get('pdo_mysql.default_socket') !== getenv('YR_SQL_SOCKET')) exit(2);
 require $argv[1].'/backend/vendor/autoload.php';
 
 function verify(bool $condition): void
@@ -156,7 +156,7 @@ function checkRestored(Services $s, array $data): void
 
 try {
     $service = new Services(Config::load());
-    verify($service->db->value('SELECT @@socket') === getenv('IP_SQL_SOCKET'));
+    verify($service->db->value('SELECT @@socket') === getenv('YR_SQL_SOCKET'));
     if ($argv[2] === 'seed') echo Json::encode(seed($service));
     elseif ($argv[2] === 'change') echo Json::encode(change($service, Json::decode(stream_get_contents(STDIN))));
     elseif ($argv[2] === 'verify') checkRestored($service, Json::decode(stream_get_contents(STDIN)));

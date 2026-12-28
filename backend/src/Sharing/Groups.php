@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Sharing;
+namespace YoursRemotely\Sharing;
 
-use Interaction\Delivery\{Catalog, Requests};
-use Interaction\Security\{Auth, Limiter, Principal};
-use Interaction\Support\{Database, Fault, Input, Secrets};
+use YoursRemotely\Delivery\{Catalog, Requests};
+use YoursRemotely\Security\{Auth, Limiter, Principal};
+use YoursRemotely\Support\{Database, Fault, Input, Secrets};
 
 /** Private contact lists with atomic, bounded fan-out. A group never confers authority. */
 final readonly class Groups

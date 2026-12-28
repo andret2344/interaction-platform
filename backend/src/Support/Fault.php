@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Support;
+namespace YoursRemotely\Support;
 
 /** The only exception type whose public code may cross the HTTP/WS boundary. */
 final class Fault extends \RuntimeException

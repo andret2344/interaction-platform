@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
 
-use Interaction\Maintenance\RestoreQuarantine;
-use Interaction\Support\{Config, Database, Json};
+use YoursRemotely\Maintenance\RestoreQuarantine;
+use YoursRemotely\Support\{Config, Database, Json};
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
@@ -17,7 +17,7 @@ if (getenv('APP_ENV') !== 'restore' || !$name || !preg_match('/^[a-zA-Z0-9_]+_re
 }
 try {
     $db = new Database(Config::load(offlineRestore: true));
-    if ($db->value('SELECT DATABASE()') !== $name || !$db->value("SELECT GET_LOCK('ip-quarantine-restore', 0)")) {
+    if ($db->value('SELECT DATABASE()') !== $name || !$db->value("SELECT GET_LOCK('yr-quarantine-restore', 0)")) {
         throw new RuntimeException('Unexpected database or concurrent restore');
     }
     try {
@@ -26,7 +26,7 @@ try {
         $remaining = $apply ? $recovery->apply() : $pending;
         echo Json::encode(['applied' => $apply, 'before' => $pending, 'remaining' => $remaining])."\n";
     } finally {
-        $db->value("SELECT RELEASE_LOCK('ip-quarantine-restore')");
+        $db->value("SELECT RELEASE_LOCK('yr-quarantine-restore')");
     }
 } catch (Throwable $e) {
     fwrite(STDERR, 'Recovery failed ('.get_class($e)."). Keep the restored database offline.\n");

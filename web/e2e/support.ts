@@ -9,7 +9,7 @@ export const id = () => randomBytes(16).toString('hex')
 export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 export const api = async (page: Page, path: string, data?: unknown, method = data ? 'POST' : 'GET', token?: string) => {
   const response = await page.request.fetch(origin + '/api/v1' + path, {
-    method, data, maxRedirects: 0, headers: { 'X-Interaction-Client': '1', ...(token && { Authorization: 'Bearer ' + token }) },
+    method, data, maxRedirects: 0, headers: { 'X-Yours-Remotely-Client': '1', ...(token && { Authorization: 'Bearer ' + token }) },
   })
   const json = await response.json()
   if (!response.ok()) throw new Error(method + ' ' + path + ' failed with ' + response.status() + ' ' + json.error)
@@ -100,13 +100,13 @@ export async function assertRevoked(page: Page, token: string) {
   await expect(page.getByText('Session closed')).toBeVisible()
   await expect(button(page, 'Send request')).toHaveCount(0)
   const response = await page.request.post(origin + '/api/v1/requests', {
-    headers: { Authorization: 'Bearer ' + token, 'X-Interaction-Client': '1' },
+    headers: { Authorization: 'Bearer ' + token, 'X-Yours-Remotely-Client': '1' },
     data: { requestId: id(), kind: 'message', duration: 30, config: { text: 'No replay' } },
   })
   expect(response.status()).toBe(410)
 }
 export async function guestToken(page: Page) {
-  const token = await page.evaluate(() => sessionStorage.getItem('ip.guest'))
+  const token = await page.evaluate(() => sessionStorage.getItem('yr.guest'))
   if (!token) throw new Error('Missing guest credential')
   return token
 }

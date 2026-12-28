@@ -21,8 +21,8 @@
     "phpstan/phpstan": "^2.1",
     "phpunit/phpunit": "^12.5"
   },
-  "autoload": { "psr-4": { "Interaction\\": "src/" } },
-  "autoload-dev": { "psr-4": { "Interaction\\Tests\\": "tests/" } },
+  "autoload": { "psr-4": { "YoursRemotely\\": "src/" } },
+  "autoload-dev": { "psr-4": { "YoursRemotely\\Tests\\": "tests/" } },
   "scripts": {
     "test": "phpunit",
     "analyse": "phpstan analyse --memory-limit=512M"

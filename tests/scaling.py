@@ -7,10 +7,10 @@ import subprocess as sp
 from time import monotonic, sleep
 
 home = Path(os.environ['HOME'])
-if os.environ.get('IP_ISOLATED_TRAY') != '1' or not home.name.startswith('ip-tray-'):
+if os.environ.get('YR_ISOLATED_TRAY') != '1' or not home.name.startswith('yr-tray-'):
     raise SystemExit('Run only via scripts/verify-tray --scaling')
 capture = ['magick', 'import'] if shutil.which('magick') else ['import']
-exe = os.environ['IP_NATIVE']
+exe = os.environ['YR_NATIVE']
 main = '^Yours Remotely$'
 preview = '^Preview.*Yours Remotely$'
 

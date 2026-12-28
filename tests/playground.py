@@ -8,7 +8,7 @@ import subprocess as sp
 from time import monotonic, sleep
 
 home = Path.home()
-if (os.getenv('IP_ISOLATED_TRAY') != '1' or not home.name.startswith('ip-tray-')
+if (os.getenv('YR_ISOLATED_TRAY') != '1' or not home.name.startswith('yr-tray-')
         or os.getenv('PULSE_SERVER') != f'unix:{home}/pulse-test'):
     raise SystemExit('Use ./scripts/verify-tray --playground.')
 catalog = json.loads((Path(__file__).resolve().parents[1] / 'contracts/catalog.v1.json')
@@ -229,5 +229,5 @@ with process(audio):
     wait(lambda: (home / 'pulse-test').exists(), 'Private PulseAudio server unavailable')
     require('isolated' in sp.check_output(['pactl', 'list', 'short', 'sinks'], text=True), 'Missing virtual sink')
     require(not window(main), 'Unexpected running instance')
-    with process([os.environ['IP_NATIVE']]) as desktop:
+    with process([os.environ['YR_NATIVE']]) as desktop:
         checks(desktop)

@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Tests;
+namespace YoursRemotely\Tests;
 
-use Interaction\Maintenance\RestoreQuarantine;
-use Interaction\Support\{Fault, Input, Json, Secrets};
+use YoursRemotely\Maintenance\RestoreQuarantine;
+use YoursRemotely\Support\{Fault, Input, Json, Secrets};
 
 final class FlowTest extends ApiCase
 {

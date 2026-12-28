@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Support;
+namespace YoursRemotely\Support;
 
 final readonly class Input
 {

@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Tests;
+namespace YoursRemotely\Tests;
 
-use Interaction\Maintenance\ExistingIndex;
+use YoursRemotely\Maintenance\ExistingIndex;
 
 final class MigrationTest extends ApiCase
 {

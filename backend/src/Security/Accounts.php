@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Security;
+namespace YoursRemotely\Security;
 
-use Interaction\Delivery\{Catalog, Lifecycle};
-use Interaction\Sharing\SharedGroups;
-use Interaction\Support\{Database, Fault, Input, Json, Secrets};
+use YoursRemotely\Delivery\{Catalog, Lifecycle};
+use YoursRemotely\Sharing\SharedGroups;
+use YoursRemotely\Support\{Database, Fault, Input, Json, Secrets};
 
 final readonly class Accounts
 {

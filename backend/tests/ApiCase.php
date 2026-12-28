@@ -1,12 +1,12 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Tests;
+namespace YoursRemotely\Tests;
 
-use Interaction\Http\Api;
-use Interaction\Security\Auth;
-use Interaction\Services;
-use Interaction\Support\{Config, Json, Secrets};
+use YoursRemotely\Http\Api;
+use YoursRemotely\Security\Auth;
+use YoursRemotely\Services;
+use YoursRemotely\Support\{Config, Json, Secrets};
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\{Request, Response};
 
@@ -38,7 +38,7 @@ abstract class ApiCase extends TestCase
     {
         $server = $headers + [
             'REMOTE_ADDR' => $this->ip, 'CONTENT_TYPE' => 'application/json',
-            'HTTP_X_INTERACTION_CLIENT' => '1', 'HTTP_ORIGIN' => $this->s->config->origin,
+            'HTTP_X_YOURS_REMOTELY_CLIENT' => '1', 'HTTP_ORIGIN' => $this->s->config->origin,
         ];
         $cookies = [];
         if ($token && str_starts_with($token, 'w_')) {

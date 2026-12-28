@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Sharing;
+namespace YoursRemotely\Sharing;
 
-use Interaction\Support\Input;
+use YoursRemotely\Support\Input;
 
 /** Omitted or explicit null is permanent. No sentinel timestamp ever crosses the wire. */
 final class LinkPolicy

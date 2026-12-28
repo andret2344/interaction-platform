@@ -8,7 +8,7 @@ Share a message, a quiz or a short break with someone at their desktop. You choo
 
 [Try it locally](#start-the-local-service) · [Walkthrough](docs/WALKTHROUGH.md) · [Windows setup](docs/WINDOWS.md) · [Safety and privacy](docs/SECURITY.md) · [API](docs/API.md) · [Deployment](docs/DEPLOYMENT.md)
 
-For review, open a successful GitHub Actions run on the development branch. **Check unsigned Windows package** provides the installer and portable ZIP under `windows-x64-unsigned`. **Check platform** provides the [Debian service archive](docs/DEPLOYMENT.md#1-build-on-a-trusted-linux-machine) under `service-bundle`. Both downloads expire after seven days. The local Compose setup builds the service directly from source.
+For review, open a successful GitHub Actions run on the development branch. **Check Yours Remotely for Windows** provides the installer and portable ZIP under `yours-remotely-windows-x64-unsigned`. **Check Yours Remotely** provides the [Debian service archive](docs/DEPLOYMENT.md#1-build-on-a-trusted-linux-machine) under `yours-remotely-service-bundle`. Both downloads expire after seven days. The local Compose setup builds the service directly from source.
 
 ![A guest message is running on the connected desktop through the Coffee break link.](docs/screens/home.png)
 

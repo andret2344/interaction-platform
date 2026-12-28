@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Sharing;
+namespace YoursRemotely\Sharing;
 
-use Interaction\Security\{Auth, Limiter, Principal};
-use Interaction\Support\{Fault, Input, Secrets};
+use YoursRemotely\Security\{Auth, Limiter, Principal};
+use YoursRemotely\Support\{Fault, Input, Secrets};
 use Predis\Client;
 
 /** Only an opaque, one-use code crosses the operating system's protocol handler. */

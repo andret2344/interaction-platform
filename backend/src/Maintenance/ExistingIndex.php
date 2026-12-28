@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Maintenance;
+namespace YoursRemotely\Maintenance;
 
-use Interaction\Support\Database;
+use YoursRemotely\Support\Database;
 
 /** MySQL may commit CREATE INDEX before the migration checksum can be recorded. */
 final class ExistingIndex

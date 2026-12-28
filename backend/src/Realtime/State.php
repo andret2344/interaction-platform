@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Realtime;
+namespace YoursRemotely\Realtime;
 
-use Interaction\Delivery\{Access, History, Lifecycle};
-use Interaction\Security\{Auth, Principal};
-use Interaction\Support\{Database, Fault, Json, Secrets};
+use YoursRemotely\Delivery\{Access, History, Lifecycle};
+use YoursRemotely\Security\{Auth, Principal};
+use YoursRemotely\Support\{Database, Fault, Json, Secrets};
 
 final readonly class State
 {

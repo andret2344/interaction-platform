@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Sharing;
+namespace YoursRemotely\Sharing;
 
-use Interaction\Delivery\{Catalog, Lifecycle};
-use Interaction\Security\{Auth, Limiter, Principal};
-use Interaction\Support\{CreationPage, Database, Fault, Input, Json, Secrets};
+use YoursRemotely\Delivery\{Catalog, Lifecycle};
+use YoursRemotely\Security\{Auth, Limiter, Principal};
+use YoursRemotely\Support\{CreationPage, Database, Fault, Input, Json, Secrets};
 
 final readonly class OpenLinks
 {

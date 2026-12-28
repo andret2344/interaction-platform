@@ -1,16 +1,16 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Security;
+namespace YoursRemotely\Security;
 
-use Interaction\Support\{Database, Fault, Json, Secrets};
+use YoursRemotely\Support\{Database, Fault, Json, Secrets};
 use Predis\Client;
 
 final readonly class Auth
 {
     // Protocol 2 binds device sockets to grant-based delivery. Endpoints and the frame envelope stay v1.
     public const DEVICE_PROTOCOL = 2;
-    public const COOKIE = 'ip_session';
+    public const COOKIE = 'yr_session';
 
     public function __construct(private Database $db, private Client $redis) {}
 

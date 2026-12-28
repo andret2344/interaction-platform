@@ -14,10 +14,10 @@ public sealed class LiveServiceTests
     {
         public ServiceFact(bool mail = false)
         {
-            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("IP_TEST_ORIGIN")))
-                Skip = "Set IP_TEST_ORIGIN to a running development stack";
+            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("YR_TEST_ORIGIN")))
+                Skip = "Set YR_TEST_ORIGIN to a running development stack";
             else if (mail && (Environment.GetEnvironmentVariable("APP_ENV") != "test" ||
-                string.IsNullOrEmpty(Environment.GetEnvironmentVariable("IP_MAILBOX"))))
+                string.IsNullOrEmpty(Environment.GetEnvironmentVariable("YR_MAILBOX"))))
                 Skip = "Requires a private test mailbox";
         }
     }
@@ -41,8 +41,8 @@ public sealed class LiveServiceTests
     [ServiceFact(mail: true)]
     public async Task NativeSignupVerificationRecoveryAndSignOutEverywhere()
     {
-        var origin = LocalTestOrigin(Environment.GetEnvironmentVariable("IP_TEST_ORIGIN")!);
-        var mailbox = Environment.GetEnvironmentVariable("IP_MAILBOX")!;
+        var origin = LocalTestOrigin(Environment.GetEnvironmentVariable("YR_TEST_ORIGIN")!);
+        var mailbox = Environment.GetEnvironmentVariable("YR_MAILBOX")!;
         Assert.True(Path.IsPathFullyQualified(mailbox) && Directory.Exists(mailbox));
         using var api = new DeviceApi(origin.GetLeftPart(UriPartial.Authority));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
@@ -104,7 +104,7 @@ public sealed class LiveServiceTests
             // Only cleanup uses a browser session. All actions above use the native client.
             using var cleanup = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
                 { BaseAddress = new Uri(origin, "api/v1/"), Timeout = TimeSpan.FromSeconds(8) };
-            cleanup.DefaultRequestHeaders.Add("X-Interaction-Client", "1");
+            cleanup.DefaultRequestHeaders.Add("X-Yours-Remotely-Client", "1");
             using var login = await cleanup.PostAsJsonAsync("auth/login", new { handle, password });
             login.EnsureSuccessStatusCode();
             await DeleteTestAccount(cleanup, password);
@@ -125,12 +125,12 @@ public sealed class LiveServiceTests
     private static async Task WithAccount(
         Func<HttpClient, HttpClient, DeviceApi, string, string, CancellationToken, Task> scenario)
     {
-        var origin = Environment.GetEnvironmentVariable("IP_TEST_ORIGIN")!;
+        var origin = Environment.GetEnvironmentVariable("YR_TEST_ORIGIN")!;
         var endpoint = new Uri(LocalTestOrigin(origin), "api/v1/");
         HttpClient Session()
         {
             var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = endpoint };
-            client.DefaultRequestHeaders.Add("X-Interaction-Client", "1");
+            client.DefaultRequestHeaders.Add("X-Yours-Remotely-Client", "1");
             return client;
         }
 

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Tests;
+namespace YoursRemotely\Tests;
 
 use Opis\JsonSchema\Validator;
 use PHPUnit\Framework\Assert;

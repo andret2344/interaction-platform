@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
 
-use Interaction\Realtime\Gateway;
-use Interaction\Support\Config;
+use YoursRemotely\Realtime\Gateway;
+use YoursRemotely\Support\Config;
 use Workerman\Worker;
 
 require dirname(__DIR__).'/vendor/autoload.php';
@@ -19,7 +19,7 @@ Worker::$logFile = $var.'/realtime.log';
 Worker::$statusFile = $var.'/realtime.status';
 $config = Config::load();
 $worker = new Worker('websocket://'.$config->socketListen);
-$worker->name = 'interaction-realtime';
+$worker->name = 'yours-remotely-realtime';
 $worker->count = 1;
 (new Gateway($config))->attach($worker);
 Worker::runAll();

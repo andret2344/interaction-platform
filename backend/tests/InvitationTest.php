@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Tests;
+namespace YoursRemotely\Tests;
 
-use Interaction\Support\Secrets;
+use YoursRemotely\Support\Secrets;
 
 final class InvitationTest extends ApiCase
 {

@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
 
-namespace Interaction\Maintenance;
+namespace YoursRemotely\Maintenance;
 
-use Interaction\Delivery\Lifecycle;
-use Interaction\Support\Database;
+use YoursRemotely\Delivery\Lifecycle;
+use YoursRemotely\Support\Database;
 
 /** Revoke access on an offline copy after replaying the authoritative recovery log. */
 final readonly class RestoreQuarantine
