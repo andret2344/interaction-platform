@@ -29,6 +29,24 @@ def require(condition, reason):
         raise SystemExit(reason)
 
 
+def production_host():
+    # Validate the unmodified files before adapting them for a loopback test.
+    official = (root / 'contracts/service-origin.txt').read_text(encoding='ascii').strip()
+    host = urlsplit(official).hostname
+    require(host and official == f'https://{host}' and re.fullmatch(r'[a-z0-9.-]+\.[a-z]+', host)
+            and not host.endswith('.invalid'), 'Invalid production origin')
+    service = (debian / 'service.env.example').read_text()
+    require(re.findall(r'^APP_ORIGIN=(.*)$', service, re.MULTILINE) == [official], 'Service origin differs from contract')
+    site = (debian / 'yours-remotely.nginx').read_text()
+    require(re.findall(r'\bserver_name\s+([^;]+);', site) == [host, host], 'Wrong nginx host')
+    for directive in (f'return 308 {official}$request_uri;', f'if ($host != {host})',
+                      f'ssl_certificate /etc/letsencrypt/live/{host}/fullchain.pem;',
+                      f'ssl_certificate_key /etc/letsencrypt/live/{host}/privkey.pem;',
+                      f"connect-src 'self' wss://{host};"):
+        require(directive in site, 'Origin mismatch in nginx redirect, Host check, TLS or socket policy')
+    return host
+
+
 def check_templates(tmp, env):
     # The per-user verifier parses the original units without requiring a booted
     # system manager. Map executable paths for unpacked Debian packages.
@@ -56,12 +74,12 @@ def local_site(tmp):
     text = re.sub(r'^    listen \[::\].*$', '', text, flags=re.MULTILINE)
     if tls:
         for name, file in (('fullchain', 'cert'), ('privkey', 'key')):
-            text = text.replace(f'/etc/letsencrypt/live/yours-remotely.example.invalid/{name}.pem',
+            text = text.replace(f'/etc/letsencrypt/live/{official_host}/{name}.pem',
                                 str(fixture / f'{file}.pem'))
     else:
         text = re.sub(r'^    ssl_.*$', '', text, flags=re.MULTILINE)
-    text = text.replace('wss://yours-remotely.example.invalid', ws_origin)
-    text = text.replace('yours-remotely.example.invalid', '127.0.0.1')
+    text = text.replace(f'wss://{official_host}', ws_origin)
+    text = text.replace(official_host, '127.0.0.1')
     text = text.replace('/srv/yours-remotely/current', str(root))
     text = text.replace('/run/yours-remotely-api', str(tmp))
     listen = os.getenv('SOCKET_LISTEN', '127.0.0.1:8790')
@@ -269,7 +287,7 @@ def verify(nginx, fpm, tmp):
 
 
 require(os.getuid() != 0, 'Run as an ordinary user')
-usage = 'Usage: scripts/verify-debian [--release directory] [--tls-fixture directory] [-- command ...]'
+usage = 'Usage: scripts/verify-debian [--release directory] [--check-origin | [--tls-fixture directory] [-- command ...]]'
 args = sys.argv[1:]
 root = checkout
 if args[:1] == ['--release']:
@@ -284,6 +302,11 @@ if args[:1] == ['--release']:
             and json.loads(installed.read_text()).get('dev') is False,
             'Missing production-only Composer installation')
     print(f'Testing extracted service at {revision}', flush=True)
+debian = root / 'infra/debian'
+official_host = production_host()
+if args == ['--check-origin']:
+    print('Service, nginx, TLS paths and WSS policy match the service origin. No network used.')
+    sys.exit(0)
 tls = None
 if args[:1] == ['--tls-fixture']:
     require(len(args) >= 2 and args[1] != '--', usage)
@@ -298,7 +321,6 @@ if args[:1] == ['--tls-fixture']:
 origin = 'https://127.0.0.1:5173' if tls else 'http://127.0.0.1:5173'
 ws_origin = origin.replace('http', 'ws', 1)
 require(not args or (len(args) > 1 and args[0] == '--'), usage)
-debian = root / 'infra/debian'
 require(all(binaries.values()), 'Install Debian 13 nginx, php8.4-cli, php8.4-fpm and systemd-analyze')
 require((root / 'web/dist/sw.js').is_file(), 'Build the web app first')
 require(os.getenv('APP_ENV') in ('dev', 'test') and os.getenv('APP_ORIGIN') == origin,

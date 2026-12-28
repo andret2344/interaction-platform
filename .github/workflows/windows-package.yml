@@ -51,6 +51,8 @@ jobs:
       digest: ${{ steps.build.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check the configured production host offline
+        run: ./scripts/verify-debian --check-origin
       - name: Assemble an isolated Linux test service for the Windows worker
         id: build
         run: |

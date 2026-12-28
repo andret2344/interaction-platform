@@ -4,7 +4,7 @@
 
 The [mail worker](../backend/bin/mail.php) polls the same database independently of HTTP and delivery. A development Compose stack uses a private, local-only mailbox in the mail container at `/app/backend/var/mail`. For native dev or test runs set `YR_MAILBOX` to an absolute, private 0700 directory outside any web root and run `php backend/bin/mail.php --work` against the same isolated database. Read only the test recipient’s file locally. Never publish this directory or include it in support logs. The worker removes its development messages after 15 minutes. Use `--once` for one bounded batch.
 
-Before production, replace the reserved [official origin](../contracts/service-origin.txt) in the build and match it in the environment and TLS configuration. Configure the [mail service](../infra/debian/yours-remotely-mail.service) with a locally restricted sendmail-compatible relay for the domain's no-reply address. The production worker refuses the .invalid placeholder, a development mailbox or PHP mail logging. Verify sender authentication, relay delivery, suppression, retention, privacy and systemd sandbox compatibility with an approved test domain before enabling the unit. This repository includes no external relay, credentials or live delivery evidence. Stop the mail worker before a restore and quarantine old codes before restarting it.
+The [official production origin](../contracts/service-origin.txt) is `https://yoursremotely.app`. The owner has registered the domain. No service is live there. The examples below are for a later authorized deployment. Configure the [mail service](../infra/debian/yours-remotely-mail.service) with a locally restricted sendmail-compatible relay for the domain's no-reply address. The production worker refuses reserved `.invalid` domains, a development mailbox or PHP mail logging. Verify sender authentication, relay delivery, suppression, retention, privacy and systemd sandbox compatibility with an approved test domain before enabling the unit. This repository includes no external relay, credentials or live delivery evidence. Stop the mail worker before a restore and quarantine old codes before restarting it.
 
 Use the [README](../README.md) to start development. This guide describes a single-origin, single-gateway deployment. None of the workflows publishes or deploys a service. The examples below assume control of the host, DNS, a certificate and the service data. Run them only on a host designated for this purpose.
 
@@ -120,7 +120,7 @@ On first installation create `/etc/yours-remotely/service.env` from `service.env
 
 systemd mounts these with `LoadCredential`. Only the migration unit receives the schema user's password. The API master's group is `www-data` so nginx can reach both mode 0660 sockets. PHP-FPM clears the general environment and allows only the settings listed in `php-worker.inc`. The gateway writes runtime files to its private directory in `/run`. Do not use verbose FPM config dumps in logs.
 
-Replace every instance of `yours-remotely.example.invalid` in nginx with the same hostname as `APP_ORIGIN`. Supply a valid full certificate chain and its protected private key at the configured paths. Check the renewal and reload procedure before enabling HSTS. A dedicated origin keeps unrelated scripts out of the service worker's scope. Use a separate rejecting default virtual host for other names. Adjust IPv6 listeners if unavailable. No inbound Forwarded or X-Forwarded-For value supplies client identity here. With a trusted edge, explicitly restrict nginx real-IP handling to that edge's addresses.
+Verify `APP_ORIGIN=https://yoursremotely.app` and the matching apex hostname in the nginx template with `./scripts/verify-debian --check-origin`. This performs an offline consistency check. Supply a valid full certificate chain and its protected private key at the configured paths. Check the renewal and reload procedure before enabling HSTS. A dedicated origin keeps unrelated scripts out of the service worker's scope. Use a separate rejecting default virtual host for other names. Adjust IPv6 listeners if unavailable. No inbound Forwarded or X-Forwarded-For value supplies client identity here. With a trusted edge, explicitly restrict nginx real-IP handling to that edge's addresses.
 
 ### 4. Migrate and start
 
@@ -143,11 +143,11 @@ systemctl reload nginx
 
 Create the nginx symlink only once. The migration service is a one-shot command. Check its result and the migration checksums before enabling traffic. The CLI acquires a named database lock, applies numbered SQL files in lexical order and rejects changes to an applied file. MySQL DDL may commit each statement. For the link and visit indexes, a retry verifies the complete column order and index properties before accepting an existing index. A conflicting index must be investigated. Never edit an applied migration or assume a multi-file rollback.
 
-Check the public health endpoint, the private status of MySQL and Redis, a browser session, a real WebSocket handshake and disconnect, and verification and recovery mail, a desktop handoff and the [live scenario](TESTING.md#live-guest-and-tray-acceptance) in a staging environment before opening access. The health endpoint checks SQL and Redis. Only a live socket test verifies the gateway. Use a synthetic account. Do not capture request headers, payloads, PINs, fragments or cookies in monitoring.
+Only after an authorized deployment, check the public health endpoint, the private status of MySQL and Redis, a browser session, a real WebSocket handshake and disconnect, and verification and recovery mail, a desktop handoff and the [live scenario](TESTING.md#live-guest-and-tray-acceptance) in a staging environment before opening access. The health endpoint checks SQL and Redis. Only a live socket test verifies the gateway. Use a synthetic account. Do not capture request headers, payloads, PINs, fragments or cookies in monitoring.
 
 ```sh
 systemctl is-active yours-remotely-api yours-remotely-realtime yours-remotely-mail
-curl --fail --silent --show-error https://yours-remotely.example.invalid/api/v1/health
+curl --fail --silent --show-error https://yoursremotely.app/api/v1/health
 systemctl enable --now yours-remotely-prune.timer
 systemctl list-timers yours-remotely-prune.timer
 ```

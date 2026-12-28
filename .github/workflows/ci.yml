@@ -22,6 +22,8 @@ jobs:
           coverage: none
       - run: ./scripts/check-assets
       - run: ./scripts/check-docs
+      - name: Check the configured production host offline
+        run: ./scripts/verify-debian --check-origin
       - name: Verify the development environment
         run: |
           ./scripts/init-env
@@ -189,12 +191,17 @@ jobs:
       - name: Verify credential protection with Windows DPAPI
         if: runner.os == 'Windows'
         run: dotnet test YoursRemotely.Windows.Tests --no-build -c Release
+      - name: Verify Debug and unsigned review origin isolation
+        run: |
+          dotnet test YoursRemotely.Tests --no-restore -c Debug --filter FullyQualifiedName~CompiledServiceUsesHttps
+          dotnet test YoursRemotely.Tests --no-restore -c Release -p:YoursRemotelyReview=true --filter FullyQualifiedName~CompiledServiceUsesHttps
       - name: Verify the offline Playground with a private display and audio sink
         if: runner.os == 'Linux'
         working-directory: .
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends dbus-x11 xfwm4 xfce4-panel xvfb xauth xdotool imagemagick tesseract-ocr tesseract-ocr-eng pulseaudio pulseaudio-utils
+          dotnet build desktop/YoursRemotely.Desktop -f net10.0 -c Release --no-restore -p:YoursRemotelyReview=true
           YR_BUILD_CONFIGURATION=Release ./scripts/verify-tray --playground
           YR_BUILD_CONFIGURATION=Release ./scripts/verify-tray --scaling
   compose:

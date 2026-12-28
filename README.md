@@ -61,7 +61,7 @@ curl -fsS http://127.0.0.1:5173/api/v1/health
 
 Expect `status` to be `ready`. The migration container exits with code zero. MySQL, Redis, mail, HTTP, WebSocket and web services stay up. Create an account directly in the desktop app or [in the browser](http://127.0.0.1:5173/register). Both use the same service. A local review link works on this computer only. Keep the development ports private.
 
-The [service origin](contracts/service-origin.txt) is a placeholder for one official HTTPS service. The production client derives its API, WebSocket and browser URLs from it. Debug builds and unsigned review packages use loopback. There is no address field in the app. See [configuration](docs/DEPLOYMENT.md) before preparing a production build.
+The [configured production origin](contracts/service-origin.txt) is `https://yoursremotely.app`. The service has not been deployed there. The production client derives its API, WebSocket and browser URLs from it. Debug builds and unsigned review packages use loopback. There is no address field in the app. See [configuration](docs/DEPLOYMENT.md) before preparing a production build.
 
 The initializer derives local passwords from secure random bytes and leaves an existing `.env` alone. Keep that file private and preserve it with the MySQL volume. [Configuration template](.env.example). Rebuild after changing source. Stop with `docker compose down` to keep your data.
 

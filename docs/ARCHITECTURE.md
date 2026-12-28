@@ -38,7 +38,7 @@ flowchart TB
 
 ## From invitation to completion
 
-Production uses a [single HTTPS origin](../contracts/service-origin.txt). Both native and web accounts use the same service. A fresh desktop sign-in returns an empty interaction scope. Only the authenticated receiver can add capabilities through the separate Permissions panel. A recipient separately grants a sender or a link the right to start a subset of those interactions.
+The [single production origin](../contracts/service-origin.txt) is `https://yoursremotely.app`. It is configured for a future service. There is no live deployment. Both native and web accounts use the same service. A fresh desktop sign-in returns an empty interaction scope. Only the authenticated receiver can add capabilities through the separate Permissions panel. A recipient separately grants a sender or a link the right to start a subset of those interactions.
 
 ```mermaid
 sequenceDiagram

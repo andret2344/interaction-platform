@@ -41,8 +41,8 @@ final readonly class Config
             throw new \RuntimeException('Restore mode is reserved for offline recovery');
         }
         $official = trim((string) file_get_contents(dirname(__DIR__, 3).'/contracts/service-origin.txt'));
-        $origin = $env('APP_ORIGIN', $official);
         $production = !in_array($environment, ['dev', 'test'], true);
+        $origin = $env('APP_ORIGIN', $production ? $official : 'http://127.0.0.1:5173');
         $secure = preg_match('~^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?$~D', $origin);
         $local = preg_match('~^http://(localhost|127\.0\.0\.1)(:[0-9]{1,5})?$~D', $origin);
         if (!$secure && ($production || !$local)) {

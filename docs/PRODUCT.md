@@ -13,6 +13,10 @@ Yours Remotely lets people share brief interactions within permissions they choo
 | Maintain a personal points balance | Web **Rewards** | The owner opts in, defines rewards or achievements and can record positive entries. A remote award needs explicit permission and a confirmed completion. |
 | See what happened or withdraw access | **Activity**, **Safety Center**, **Settings** and desktop tray | Review incoming and outgoing records, end a visit, remove permission, change your password, block a member, revoke a device or browser, pause or stop. |
 
+## Service address
+
+The production address is `https://yoursremotely.app`. The service is not live yet. Debug builds and unsigned review packages use a local test service. You never need to enter a server address in the app.
+
 ## Desktop home
 
 Your computer receives a default name at sign-in. Additional computers have numbered names until you rename them in Settings. Each starts with an empty list in **Permissions**. The web dashboard shows connection and readiness separately. When creating an Open Link on the web with several computers, choose the target first. Switching computers clears the selection of interaction types.

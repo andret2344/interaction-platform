@@ -2,6 +2,8 @@
 
 This service lets a person invite an action on another person's desktop. The recipient chooses what can run when granting access. Each allowed interaction starts automatically and can be stopped locally. The service and operating system are trusted. TLS protects transport in production. The service sees metadata and active payloads. There is no end-to-end encryption or independent security certification. See [the threat model](THREAT_MODEL.md) for boundaries and residual risks.
 
+The configured production origin is `https://yoursremotely.app`. No service is live there yet. Production accepts only the configured HTTPS origin and uses WSS. Keep review credentials and local test mail on loopback. A domain purchase alone provides no evidence of DNS, TLS or mail readiness.
+
 ## If you need to stop
 
 1. Use **Emergency stop** in a desktop window or the tray menu. This takes effect locally before any network call. It closes the active windows and blocks new remote interactions and links on that installation. An attached device retries the server stop when connectivity returns. If the machine is offline, other devices and senders cannot receive that stop yet. The local-only warning remains until a newer service revision confirms the requested state. If a preference replacement is interrupted, the receiver skips automatic sign-in and starts paused locally. [Recovery guidance](WINDOWS.md#when-a-setting-cannot-be-saved). Do not rely on the receiver to send an unconfirmed command after exiting, removing credentials or enrolling a different account. Use the web Safety Center on a connected device.

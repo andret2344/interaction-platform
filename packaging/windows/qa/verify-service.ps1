@@ -118,7 +118,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON yoursr
     $health = Invoke-RestMethod "$env:YR_TEST_ORIGIN/api/v1/health" -MaximumRedirection 0 -TimeoutSec 6
     if ($health.status -ne 'ready') { throw 'Loopback application unavailable.' }
     Write-Output 'Windows browser origin, PHP API, MySQL, Redis and gateway are ready.'
-    dotnet test desktop/YoursRemotely.Tests --no-restore -c Release
+    dotnet test desktop/YoursRemotely.Tests --no-restore -c Release -p:YoursRemotelyReview=true
     if ($LASTEXITCODE -ne 0) { throw 'Windows live transport tests failed.' }
     $env:YR_WINDOWS_TRAY = '1'
     Push-Location $web

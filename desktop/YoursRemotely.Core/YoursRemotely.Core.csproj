@@ -1,7 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup Condition="'$(YoursRemotelyReview)' == 'true'">
-    <DefineConstants>$(DefineConstants);YOURS_REMOTELY_REVIEW</DefineConstants>
-  </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="YoursRemotely.Tests" />
     <EmbeddedResource Include="../../contracts/service-origin.txt" LogicalName="service-origin.txt" />

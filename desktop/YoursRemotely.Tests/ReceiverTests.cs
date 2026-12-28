@@ -256,10 +256,15 @@ public sealed class ReceiverTests
     public void CompiledServiceUsesHttpsAndWebLinksStayOnTheSameOrigin()
     {
         Assert.Equal(Uri.UriSchemeHttps, ServiceOrigin.Production.Scheme);
+        Assert.Equal("https://yoursremotely.app/", ServiceOrigin.Production.AbsoluteUri);
         Assert.False(ServiceOrigin.Production.IsLoopback);
-#if !DEBUG
+#if DEBUG || YOURS_REMOTELY_REVIEW
+        Assert.True(ServiceOrigin.Current.IsLoopback);
+        Assert.NotEqual(ServiceOrigin.Production, ServiceOrigin.Current);
+#else
         Assert.Equal(ServiceOrigin.Production, ServiceOrigin.Current);
 #endif
+        Assert.Throws<ArgumentException>(() => ServiceOrigin.Loopback(ServiceOrigin.Production.AbsoluteUri));
         Assert.Equal(ServiceOrigin.Authority + "/safety", ServiceOrigin.Web("/safety").AbsoluteUri);
         foreach (var url in new[] { "//other.invalid", @"\/other.invalid", "https://other.invalid", "file:///etc" })
             Assert.Throws<ArgumentException>(() => ServiceOrigin.Web(url));

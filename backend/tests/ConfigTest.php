@@ -49,6 +49,20 @@ final class ConfigTest extends TestCase
         $this->checkRefusal('Invalid service credential mysql-password');
     }
 
+    public function testProductionUsesTheChosenApexAndDevelopmentDefaultsToLoopback(): void
+    {
+        putenv('CREDENTIALS_DIRECTORY');
+        putenv('APP_ORIGIN');
+        self::assertSame('https://yoursremotely.app', Config::load()->origin);
+        putenv('APP_ORIGIN=https://app.yoursremotely.app');
+        $this->checkRefusal('Service origin does not match the application build');
+        putenv('APP_ORIGIN');
+        foreach (['dev','test'] as $mode) {
+            putenv('APP_ENV='.$mode);
+            self::assertSame('http://127.0.0.1:5173', Config::load()->origin);
+        }
+    }
+
     public function testProductionCannotUseAnInsecureOrigin(): void
     {
         putenv('CREDENTIALS_DIRECTORY');

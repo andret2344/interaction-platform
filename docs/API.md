@@ -4,7 +4,7 @@ The [OpenAPI 3.1 document](../contracts/openapi.v1.json) describes all paths, re
 
 ## Wire rules
 
-* Use the application origin and prefix every path below with `/api/v1`. For development the full readiness URL is `http://127.0.0.1:5173/api/v1/health`. Use HTTPS in production. Do not follow redirects with credentials.
+* Use the application origin and prefix every path below with `/api/v1`. For development the full readiness URL is `http://127.0.0.1:5173/api/v1/health`. The configured production origin is `https://yoursremotely.app` with `wss://yoursremotely.app/ws`. It is not live yet. Do not follow redirects with credentials.
 * Use UTF-8 JSON. For every write including DELETE send `Content-Type: application/json`, `X-Yours-Remotely-Client: 1` and a JSON object. Send `{}` for parameterless actions. A supplied `Origin` must exactly equal `APP_ORIGIN`. Cross-origin browser access is unsupported.
 * The request body limit is 65,536 bytes. Send only declared properties, with unique names, proper booleans and integers. A repeated name in one object, even if spelled with Unicode escapes, returns `400 invalid_json` before applying the action. Strings render as plain text. The server trims labels and rejects invisible-only text, control characters and unsafe text direction overrides. It validates relationships across fields and current consent after structural validation.
 * Resource IDs and client-generated `requestId` values have 32 lowercase hexadecimal digits. Use cryptographically random IDs. Timestamps are Unix seconds except for the explicitly named `serverTimeMs` (Unix milliseconds). Durations and relative expiries are whole seconds. A definition `revision` or reward `version` is an opaque consistency value and confers no authority.

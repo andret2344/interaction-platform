@@ -38,7 +38,7 @@ Start-Process (Join-Path $destination 'YoursRemotely.Desktop.exe')
 
 Keep the entire folder together. Exit before moving or replacing files. Portable builds do not register for startup automatically. If you enabled it, turn it off before moving a portable copy. Installed and portable copies share the same per-user settings. Windows DPAPI protects the enrollment and account credentials, bound to the exact service origin. **Remember on this PC** defaults to on. Turning it off in Settings makes the current session memory-only. A later sign-in creates a new named enrollment. Review unused devices and their links before removing them in Settings.
 
-All packages from this development workflow are unsigned review builds for the local test service (`http://127.0.0.1:5173`). Normal Release builds use the HTTPS origin compiled from [the service configuration](../contracts/service-origin.txt). It is deliberately an unassigned placeholder. There is no production deployment or user-facing environment selector.
+All packages from this development workflow are unsigned review builds for the local test service (`http://127.0.0.1:5173`). Normal Release builds use the HTTPS origin compiled from [the service configuration](../contracts/service-origin.txt). The configured origin is `https://yoursremotely.app`. There is no production deployment or user-facing environment selector. Use `-p:YoursRemotelyReview=true` for a Release-mode loopback review.
 
 ## Per-user installer
 

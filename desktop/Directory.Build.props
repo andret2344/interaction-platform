@@ -1,4 +1,7 @@
 <Project>
+  <PropertyGroup Condition="'$(YoursRemotelyReview)' == 'true'">
+    <DefineConstants>$(DefineConstants);YOURS_REMOTELY_REVIEW</DefineConstants>
+  </PropertyGroup>
   <PropertyGroup>
     <TargetFramework Condition="'$(MSBuildProjectName)' != 'YoursRemotely.Desktop'">net10.0</TargetFramework>
     <Nullable>enable</Nullable>
