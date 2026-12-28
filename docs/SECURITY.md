@@ -32,7 +32,9 @@ The current password is required. A successful change ends **every browser sessi
 
 A password change defaults to the same withdrawal as recovery. It signs out desktops, retires their account credentials, stops incoming and outgoing work, withdraws grants and ends visits, Open Links and invitation links. The optional keep choice applies to every reviewed computer and preserves sharing. Any such computer retains full native account access, including the ability to send to friends. A changed set cancels that attempt. Email recovery never offers this exception.
 
-Both clients offer recovery through a previously verified email address. A recovery code is single-use, valid for 15 minutes and bound to its purpose. Without a verified address there is no email reset.
+Both clients offer recovery through a previously verified email address. The 20-character hexadecimal code is single-use and expires 15 minutes after the first request. Repeating the request preserves both pending and delivered codes, and cannot extend validity. The worker allows up to three transport attempts for one job. After a lost delivery you may have to wait for expiry. Without a verified address there is no email reset.
+
+In 15 minutes one IP may request recovery four times for one address, and submit eight guesses. Each path caps an IP at 12 across addresses. Verification mail shares the first IP limit and retains its four-per-address ceiling. Known and unknown addresses have the same recovery responses and limits. Distributed sources can still exhaust 40 requests or 80 submissions per address. The two budgets are independent so exhausting requests alone leaves an existing code usable.
 
 ## Request boundaries and abuse controls
 

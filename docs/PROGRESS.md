@@ -1115,3 +1115,11 @@ Previous checkpoint `254325a`. Second independent review finding.
 
 * Browser login and native enrollment share 10 attempts per handle and source address in five minutes. Kept the 30 per IP limit and set a separate ceiling of 100 per handle. A rejected request in a lower limit cannot consume the wider handle budget. A sufficiently distributed attack or a shared IP can still delay access.
 * Reproduced the 429 for the correct password on a second IP. The two new PHP tests now pass (96 assertions), including login, enrollment, case folding, untrusted forwarding headers and both wider limits. Updated the OpenAPI contract and security, API, decision and user guides.
+
+## 130 · Preserve recovery access and bound mail delivery
+
+Previous checkpoint `2dcab2f`. Third independent review finding.
+
+* Reproduced replacement of a pending mail job and denial after four requests from one address. Recovery now preserves the first pending or delivered job, deadline and transport retry budget under the account lock. A lost delivery can require waiting out its original 15 minutes. Verification mail keeps the existing address ceiling and replacement behavior.
+* Added independent IP, address and source-pair limits to both request and submission paths before account lookup. Kept eight attempts per pair and raised the distributed reset ceiling to 80. Recovery codes now use 20 hex characters (80 bits) to improve resistance to guessing. Updated both clients, EN and PL, and the HTTP schema. Existing 16-character verification codes are unaffected.
+* All seven recovery PHP cases passed (863 assertions), including one delivery across 40 requests, expiry replacement, source isolation, absent addresses and reuse denial. The live native recovery test and the Chromium sign-in scenario both reused the first private test email after another request. Web build and 61 Vitest tests passed. No external mail was sent.

@@ -7,6 +7,75 @@ use YoursRemotely\Support\{Fault, Secrets};
 
 final class RecoveryTest extends ApiCase
 {
+    public function testRecoveryPreservesPendingAndSentCodesAcrossSourcesUntilExpiry(): void
+    {
+        $email = Secrets::id().'@example.invalid';
+        $m = $this->desktopMember($email);
+        $this->send('POST', '/me/email/verify', ['code'=>$this->mailCode($email, 'verify')], $m['token']);
+        $response = $this->send('POST', '/auth/recover', ['email'=>Secrets::id().'@example.invalid']);
+        $pending = fn () => $this->s->db->one("SELECT id, expires_at, attempts FROM account_codes
+            WHERE owner_id = ? AND purpose = 'reset'", [$m['id']]);
+        $this->send('POST', '/auth/recover', compact('email'));
+        $job = $pending();
+        self::assertNotNull($job);
+        self::assertSame($response, $this->send('POST', '/auth/recover', ['email'=>strtoupper($email)]));
+        self::assertSame($job, $pending());
+        $code = $this->mailCode($email, 'reset');
+        $source = $this->ip;
+        // Even a full distributed window cannot replace a delivered code or cause a second delivery.
+        for ($i = 0; $i < 10; $i++) {
+            $this->ip = $i === 0 ? $source : $source.':'.$i;
+            for ($n = 0; $n < ($i === 0 ? 2 : 4); $n++) {
+                self::assertSame($response, $this->send('POST', '/auth/recover', compact('email')));
+            }
+            $this->send('POST', '/auth/recover', compact('email'), status: 429);
+        }
+        $this->ip = $source.':a';
+        $this->send('POST', '/auth/recover', compact('email'), status: 429);
+        self::assertFalse($this->s->codes->dispatch(static fn () => true));
+        $job['attempts'] = 1;
+        self::assertSame($job, $pending());
+        self::assertTrue(hash_equals(Secrets::digest($code),
+            $this->s->db->value('SELECT digest FROM account_codes WHERE owner_id = ?', [$m['id']])));
+        $this->send('POST', '/auth/reset', compact('email', 'code') + ['newPassword'=>Secrets::token('p')]);
+    }
+
+    public function testRecoveryAndCodeAttemptsFromOneIpDoNotDenyAnotherIp(): void
+    {
+        $email = Secrets::id().'@example.invalid';
+        $m = $this->desktopMember($email);
+        $this->send('POST', '/me/email/verify', ['code'=>$this->mailCode($email, 'verify')], $m['token']);
+        for ($i = 0; $i < 4; $i++) $this->send('POST', '/auth/recover', compact('email'));
+        $this->send('POST', '/auth/recover', ['email'=>strtoupper($email)], status: 429);
+        $code = $this->mailCode($email, 'reset');
+        $body = compact('email', 'code') + ['newPassword'=>Secrets::token('p')];
+        $wrong = ($code[0] === 'A' ? 'B' : 'A').substr($code, 1);
+        for ($i = 0; $i < 8; $i++) $this->send('POST', '/auth/reset', ['code'=>$wrong] + $body, status: 422);
+        $this->send('POST', '/auth/reset', $body, status: 429);
+        $this->ip .= ':1';
+        self::assertSame(['requested'=>true], $this->send('POST', '/auth/recover', ['email'=>strtoupper($email)]));
+        self::assertFalse($this->s->codes->dispatch(static fn () => true));
+        $this->send('POST', '/auth/reset', $body);
+    }
+
+    public function testExpiredRecoveryCanBeRequestedAgainAndGuessingHasASharedCeiling(): void
+    {
+        $email = Secrets::id().'@example.invalid';
+        $m = $this->desktopMember($email);
+        $this->send('POST', '/me/email/verify', ['code'=>$this->mailCode($email, 'verify')], $m['token']);
+        $this->send('POST', '/auth/recover', compact('email'));
+        $old = $this->mailCode($email, 'reset');
+        $this->s->db->execute('UPDATE account_codes SET expires_at = ? WHERE owner_id = ?', [time(), $m['id']]);
+        $this->send('POST', '/auth/recover', compact('email'));
+        $code = $this->mailCode($email, 'reset');
+        $body = compact('email', 'code') + ['newPassword'=>Secrets::token('p')];
+        $this->send('POST', '/auth/reset', ['code'=>$old] + $body, status: 422);
+        $this->send('POST', '/auth/reset', ['code'=>substr($code, 0, 16)] + $body, status: 422);
+        for ($i = 2; $i < 80; $i++) $this->s->limits->take('reset-code', $email, 80, 900);
+        $this->ip .= ':2';
+        $this->send('POST', '/auth/reset', $body, status: 429);
+    }
+
     public function testVerificationIsPrivateBoundExpiringAndSingleUse(): void
     {
         $email = Secrets::id().'@example.invalid';

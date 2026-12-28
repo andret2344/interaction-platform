@@ -65,7 +65,8 @@ component('Register', record({ handle, displayName: label, password: { ...passwo
 component('RequestEmail', record({ email, password }))
 component('Recover', record({ email }))
 component('VerifyEmail', record({ code }))
-component('ResetPassword', record({ email, code, newPassword: { ...password, minLength: 12 } }))
+component('ResetPassword', record({ email, code: { ...pattern('^[0-9A-Fa-f]{20}$'), writeOnly: true },
+  newPassword: { ...password, minLength: 12 } }))
 component('MailRequested', record({ requested: { const: true } }))
 component('EmailStatus', record({ verified: flag, pending: flag }))
 component('SignedOut', record({ signedOut: { const: true } }))
@@ -364,7 +365,7 @@ route('Accounts', 'POST', '/auth/login', 'login', 'Start a browser session', '',
   'At most 24 active sessions per account. A new login beyond that limit signs out the oldest browser session. ' + signInLimits)
 route('Accounts', 'POST', '/auth/logout', 'logout', 'End the current browser session', member, 'Empty', 'IdReceipt')
 route('Accounts', 'POST', '/auth/logout-all', 'logoutAll', 'End every session and revoke desktop access and Open Links', owner, 'DeleteAccount', 'SignedOut')
-route('Accounts', 'POST', '/auth/recover', 'recover', 'Request a password recovery code', '', 'Recover', 'MailRequested')
+route('Accounts', 'POST', '/auth/recover', 'recover', 'Request recovery without disclosing registration or replacing a pending or live 15-minute code', '', 'Recover', 'MailRequested')
 route('Accounts', 'POST', '/auth/reset', 'resetPassword', 'Replace password and retire all sessions and devices', '', 'ResetPassword', 'PasswordChanged')
 route('Accounts', 'GET', '/me/email', 'emailStatus', 'Check recovery setup without returning the address', owner, null, 'EmailStatus')
 route('Accounts', 'POST', '/me/email', 'requestVerification', 'Confirm current password to add or change a recovery address', owner, 'RequestEmail', 'MailRequested')

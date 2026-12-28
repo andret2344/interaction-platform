@@ -63,7 +63,8 @@ public sealed class LiveServiceTests
                     catch (IOException) { continue; }
                     if (lines.Length > 5 && lines[0] == "To: " + email &&
                         lines[1].StartsWith("Subject: Yours Remotely - " + purpose, StringComparison.Ordinal)
-                        && lines[5].Length == 16 && lines[5].All(char.IsAsciiHexDigit)) return lines[5];
+                        && lines[5].Length == (purpose == "Password reset" ? 20 : 16)
+                        && lines[5].All(char.IsAsciiHexDigit)) return lines[5];
                 }
                 await Task.Delay(150, ct);
             }
@@ -82,6 +83,7 @@ public sealed class LiveServiceTests
             Assert.Empty(other.Permissions);
             await api.RecoverAsync(email, ct);
             var code = await Code("Password reset");
+            await api.RecoverAsync(email, ct); // The first email must still work.
             var next = Guid.NewGuid().ToString("N");
             await api.ResetAsync(email, code, next, ct);
             var previous = password;

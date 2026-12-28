@@ -24,7 +24,7 @@ internal sealed partial class ShellWindow
     private Control Recovery()
     {
         var email = new TextBox { MaxLength = 254 };
-        var code = new TextBox { MaxLength = 16, PasswordChar = '●' };
+        var code = new TextBox { MaxLength = 20, PasswordChar = '●' };
         var next = new TextBox { PasswordChar = '●', MaxLength = 128,
             PlaceholderText = L("At least 12 characters", "Co najmniej 12 znaków") };
         var step = new ContentControl();
@@ -37,8 +37,8 @@ internal sealed partial class ShellWindow
             email.Text = address;
             email.IsReadOnly = true;
             step.Content = Stack(12,
-                _ui.Note(L("If the address is verified, a code is on its way. It expires in 15 minutes.",
-                    "Jeśli adres jest potwierdzony, otrzymasz kod ważny przez 15 minut.")),
+                _ui.Note(L("If this address is verified, check your email for a 20-character code. It lasts up to 15 minutes. A repeat request keeps the same code and expiry.",
+                    "Jeśli adres jest potwierdzony, sprawdź pocztę. Kod ma 20 znaków i jest ważny do 15 minut. Ponowna prośba nie zmienia kodu ani terminu ważności.")),
                 _ui.Field(L("Recovery code", "Kod odzyskiwania"), code),
                 _ui.Field(L("New password", "Nowe hasło"), next),
                 _ui.Note(L("This signs out all devices and cancels existing access and links.",

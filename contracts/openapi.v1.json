@@ -296,7 +296,7 @@
           "Accounts"
         ],
         "operationId": "recover",
-        "summary": "Request a password recovery code",
+        "summary": "Request recovery without disclosing registration or replacing a pending or live 15-minute code",
         "security": [],
         "parameters": [
           {
@@ -4898,7 +4898,7 @@
           },
           "code": {
             "type": "string",
-            "pattern": "^[0-9A-Fa-f]{16}$",
+            "pattern": "^[0-9A-Fa-f]{20}$",
             "writeOnly": true
           },
           "newPassword": {

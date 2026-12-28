@@ -18,11 +18,16 @@ final readonly class AccountCodes
         Fault::require(filter_var($email, FILTER_VALIDATE_EMAIL) !== false &&
             preg_match('/^[a-z0-9._%+-]+@[a-z0-9.-]+$/D', $email) === 1, field: 'email');
         $this->limits->take('email-ip', $ip, 12, 900);
-        $this->limits->take('email-'.$purpose, $email, 4, 900);
+        if ($purpose === 'reset') {
+            $this->limits->takeForTarget('email-reset', $email, $ip, 4, 40, 900);
+        } else {
+            // Unverified addresses can appear on multiple accounts. Keep the delivery ceiling.
+            $this->limits->take('email-verify', $email, 4, 900);
+        }
         return $email;
     }
 
-    /** Caller holds the account row. A resend invalidates the previous code. */
+    /** Caller holds the account row. Only a verification resend can replace a live job. */
     public function queue(string $owner, string $email, string $purpose): void
     {
         $now = time();
@@ -41,9 +46,10 @@ final readonly class AccountCodes
         return ['verified' => (bool) $verified, 'pending' => (bool) $pending];
     }
 
-    private function digest(Input $input): string
+    private function digest(Input $input, bool $reset = false): string
     {
-        return Secrets::digest(strtoupper($input->pattern('code', '/^[0-9A-Fa-f]{16}$/D')));
+        $pattern = $reset ? '/^[0-9A-Fa-f]{20}$/D' : '/^[0-9A-Fa-f]{16}$/D';
+        return Secrets::digest(strtoupper($input->pattern('code', $pattern)));
     }
 
     public function verify(Principal $actor, Input $input): array
@@ -76,6 +82,9 @@ final readonly class AccountCodes
             $this->db->transaction(function () use ($owner, $email) {
                 if (!$this->db->value('SELECT id FROM users WHERE id = ? FOR UPDATE', [$owner])) return;
                 if (!$this->db->value('SELECT 1 FROM verified_emails WHERE address = ? AND owner_id = ?', [$email, $owner])) return;
+                // Preserve both queued and delivered codes, including expiry and delivery attempts.
+                if ($this->db->value("SELECT 1 FROM account_codes WHERE owner_id = ?
+                    AND purpose = 'reset' AND expires_at > ?", [$owner, time()])) return;
                 $this->queue($owner, $email, 'reset');
                 $this->db->audit($owner, 'recovery_requested');
             });
@@ -89,8 +98,8 @@ final readonly class AccountCodes
         $input->only('email', 'code', 'newPassword');
         $this->limits->take('reset-code-ip', $ip, 12, 900);
         $email = strtolower($input->string('email', 3, 254));
-        $this->limits->take('reset-code', $email, 8, 900);
-        $digest = $this->digest($input);
+        $this->limits->takeForTarget('reset-code', $email, $ip, 8, 80, 900);
+        $digest = $this->digest($input, reset: true);
         $password = $input->string('newPassword', 12, 128, false);
         $sql = "SELECT c.owner_id FROM account_codes c JOIN verified_emails v ON v.owner_id = c.owner_id
             AND c.address = v.address WHERE c.purpose = 'reset' AND c.address = ? AND c.digest = ? AND c.expires_at > ?";
@@ -116,7 +125,8 @@ final readonly class AccountCodes
             JOIN users u ON u.id = c.owner_id WHERE c.digest IS NULL AND c.send_after <= ? AND c.expires_at > ?
             AND c.attempts < 3 ORDER BY c.send_after, c.id LIMIT 1', [$now, $now]);
         if (!$job) return false;
-        $code = strtoupper(bin2hex(random_bytes(8)));
+        // More than compensate for the larger distributed reset attempt budget.
+        $code = strtoupper(bin2hex(random_bytes($job['purpose'] === 'reset' ? 10 : 8)));
         $digest = Secrets::digest($code);
         if (!$this->db->execute('UPDATE account_codes SET digest = ?, attempts = attempts + 1
             WHERE id = ? AND digest IS NULL AND expires_at > ? AND send_after <= ? AND attempts < 3',

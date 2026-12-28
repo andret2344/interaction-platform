@@ -15,8 +15,8 @@ export async function recoverAccount(page: Page, handle: string, password: strin
         if (!/^[0-9a-f]{32}\.eml$/.test(file)) continue
         const mail = await readFile(join(box, file), 'utf8')
         if (mail.startsWith('To: ' + address + '\nSubject: Yours Remotely - ' + purpose)) {
-          code = mail.match(/\n([0-9A-F]{16})\n/)?.[1] ?? ''
-          return !!code
+          code = mail.match(/\n([0-9A-F]+)\n/)?.[1] ?? ''
+          return code.length === (purpose === 'Password reset' ? 20 : 16)
         }
       }
       return false
@@ -36,8 +36,12 @@ export async function recoverAccount(page: Page, handle: string, password: strin
   await button(page, 'Forgot password?').click()
   await page.getByLabel('Email address').fill(address)
   await button(page, 'Send recovery code').click()
+  await expect(page.getByText(/keeps the same code and expiry/)).toBeVisible()
+  const first = await readCode('Password reset')
+  await button(page, 'Start again').click()
+  await button(page, 'Send recovery code').click()
   const next = id()
-  await page.getByLabel('Recovery code').fill(await readCode('Password reset'))
+  await page.getByLabel('Recovery code').fill(first)
   await page.getByLabel('New password').fill(next)
   await accessible(page)
   await button(page, 'Reset password').click()

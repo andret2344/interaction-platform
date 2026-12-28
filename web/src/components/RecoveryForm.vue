@@ -28,14 +28,15 @@ function recover() {
 <template>
   <form @submit.prevent="recover">
     <p class="lead" role="status">{{ requested
-      ? t('If the address is verified, a code is on its way. It expires in 15 minutes.', 'Jeśli adres jest potwierdzony, otrzymasz kod ważny przez 15 minut.')
+      ? t('If this address is verified, check your email for a 20-character code. It lasts up to 15 minutes. A repeat request keeps the same code and expiry.',
+        'Jeśli adres jest potwierdzony, sprawdź pocztę. Kod ma 20 znaków i jest ważny do 15 minut. Ponowna prośba nie zmienia kodu ani terminu ważności.')
       : t('Enter the recovery address you verified in your account.', 'Podaj adres e-mail potwierdzony na Twoim koncie.') }}</p>
     <label class="field">{{ t('Email address', 'Adres e-mail') }}
       <input v-model.trim="email" type="email" autocomplete="email" required maxlength="254" :readonly="requested || busy" />
     </label>
     <template v-if="requested">
       <label class="field">{{ t('Recovery code', 'Kod odzyskiwania') }}
-        <input v-model.trim="code" autocomplete="one-time-code" spellcheck="false" maxlength="16" required pattern="[0-9A-Fa-f]{16}" />
+        <input v-model.trim="code" autocomplete="one-time-code" spellcheck="false" maxlength="20" required pattern="[0-9A-Fa-f]{20}" />
       </label>
       <label class="field">{{ t('New password', 'Nowe hasło') }}
         <input v-model="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128"

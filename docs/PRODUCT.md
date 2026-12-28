@@ -27,6 +27,8 @@ If sign-in is temporarily limited, wait before trying again. Browser and desktop
 
 Use **Settings → Change password** in the browser. All browsers sign out. By default all computers also sign out, interactions stop and you must grant access and share new links again. Leave the keep option off if someone else could have used the password. For a routine change you can review each listed computer, including those offline, and explicitly keep them signed in with full account access and existing sharing.
 
+If you forgot your password, use the verified address on either client. Check your inbox and spam folder for a 20-character code. Requesting again within 15 minutes keeps the same code and expiry. If no email arrives, wait 15 minutes before requesting a fresh code. A successful reset signs out every computer and browser and cancels existing access and links.
+
 ## Permission presets
 
 Create a preset in web Settings or desktop Permissions to reuse a selection with friends, the people selected in a shared group, or guests. Applying it fills the draft with the types available on this computer. Review any skipped types before saving. Changing a preset leaves existing access unchanged. Withdraw a permission on the relevant person, group or link.

@@ -83,7 +83,8 @@ abstract class ApiCase extends TestCase
             if ($email === $address && $kind === $purpose && in_array($locale, ['en', 'pl'], true)) $code = $value;
             return true;
         });
-        self::assertTrue($sent && is_string($code) && strlen($code) === 16, 'Expected exactly one local delivery');
+        self::assertTrue($sent && is_string($code) && strlen($code) === ($purpose === 'reset' ? 20 : 16),
+            'Expected exactly one local delivery');
         return $code;
     }
 
