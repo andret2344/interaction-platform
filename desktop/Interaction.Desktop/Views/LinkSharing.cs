@@ -135,10 +135,35 @@ internal sealed partial class ShellWindow
             details.Children.Add(actions);
             page.Children.Add(_ui.Card(details, 17));
         }
+        var others = data.Links.Where(l => l.DeviceId != device.Id && l.State is "active" or "disabled").ToArray();
+        if (others.Length > 0)
+        {
+            var profile = await api.ProfileAsync(device, ct);
+            var expired = profile.Devices.Where(d => d.ExpiresAt <= DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+                .Select(d => d.Id).ToHashSet();
+            var detached = others.Where(l => expired.Contains(l.DeviceId)).ToArray();
+            if (detached.Length > 0)
+            {
+                page.Children.Add(_ui.Title(L("Links awaiting a computer", "Linki oczekujące na komputer"), 18));
+                page.Children.Add(_ui.Note(L("The previous sign-in expired. These links keep their original limits.",
+                    "Poprzednia sesja komputera wygasła. Linki zachowują swoje limity.")));
+            }
+            foreach (var link in detached)
+            {
+                var details = Stack(8, _ui.Title(link.Label, 17), _ui.Text(ScopeSummary(link.Permissions)),
+                    _ui.Note(LinkState(link.State) + " · " + Limits(link.ExpiresAt, link.Uses, link.MaxUses)));
+                var assign = _ui.Button(L("Use on this computer", "Użyj na tym komputerze"), () =>
+                    AssignLink(device, link, data.SafetyRevision, AvailableTypes(profile)), "accent");
+                var remove = _ui.Button(L("Revoke link", "Unieważnij link"), () => Confirm(device,
+                    L("Revoke link", "Unieważnij link"), link.Label, service => service.RemoveAsync(device, AccountItem.Link, link.Id)), "stop");
+                details.Children.Add(Actions(assign, remove));
+                page.Children.Add(_ui.Card(details, 17));
+            }
+        }
         page.Children.Add(_ui.Title(L("Friend and Group Links", "Linki do znajomych i grup"), 18));
         var invites = (await invitations).Invitations;
         if (invites.Length == 0) page.Children.Add(_ui.Note(L("You can create Group Links in People.", "Linki do grup tworzysz w Kontaktach.")));
-        foreach (var invite in invites.Take(50))
+        foreach (var invite in invites.Where(i => i.State == "active").Concat(invites.Where(i => i.State != "active").Take(10)))
         {
             var kind = invite.Kind == "friend" ? L("Friend", "Znajomy") : L("Group", "Grupa");
             var details = Stack(6, _ui.Title(invite.Label, 16), _ui.Note(kind + " · @" + invite.Handle + " · " + LinkState(invite.State)),
@@ -150,6 +175,27 @@ internal sealed partial class ShellWindow
         }
         page.Children.Add(_ui.Button(L("More link controls on the web", "Więcej ustawień linków w przeglądarce"), () => Web("/links"), "flat", "arrow"));
         return page;
+    }
+
+    private void AssignLink(Enrollment device, GuestLink link, long revision, string[] allowed)
+    {
+        var section = Stack(12, _ui.Title(link.Label, 18), _ui.Text(ScopeSummary(link.Permissions)),
+            _ui.Note(LinkState(link.State) + " · " + Limits(link.ExpiresAt, link.Uses, link.MaxUses)));
+        var missing = link.Permissions.Except(allowed).ToArray();
+        if (missing.Length > 0)
+        {
+            section.Children.Add(_ui.Note(L("First allow these types on this computer.", "Najpierw zezwól na te typy na tym komputerze.")));
+            section.Children.Add(_ui.Text(ScopeSummary(missing)));
+            section.Children.Add(_ui.Button(L("Open permissions", "Otwórz uprawnienia"), () => Navigate("permissions"), "accent"));
+        }
+        else
+        {
+            section.Children.Add(_ui.Text(L("When active, this link lets guests start these interactions automatically on this computer. Current visits will end. The URL, PIN and limits stay the same.",
+                "Aktywny link pozwoli gościom automatycznie uruchamiać te interakcje na tym komputerze. Bieżące sesje gości się zakończą. Link, PIN i limity pozostaną bez zmian.")));
+            section.Children.Add(Commit(device, L("Assign link", "Przypisz link"),
+                service => service.AssignOpenLinkAsync(device, link, revision)));
+        }
+        Panel(L("Use on this computer", "Użyj na tym komputerze"), _ui.Card(section));
     }
 
     private void Visits(GuestLink link) => Panel(L("Guest sessions", "Sesje gości"), async (device, api, ct) =>

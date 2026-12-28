@@ -35,6 +35,7 @@
   "link_created": {"en": "Open Link created", "pl": "Utworzono otwarty link"},
   "link_disabled": {"en": "Open Link disabled", "pl": "Wyłączono otwarty link"},
   "link_enabled": {"en": "Open Link enabled", "pl": "Włączono otwarty link"},
+  "link_moved": {"en": "Open Link assigned to a new computer", "pl": "Przypisano otwarty link do nowego komputera"},
   "link_narrowed": {"en": "Link permissions reduced", "pl": "Ograniczono uprawnienia linku"},
   "link_revoked": {"en": "Open Link revoked", "pl": "Unieważniono otwarty link"},
   "manual_points": {"en": "Points added", "pl": "Dodano punkty"},

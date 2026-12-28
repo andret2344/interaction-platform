@@ -83,6 +83,29 @@ public sealed class DeviceTransportTests
     }
 
     [Fact]
+    public async Task ReassigningAnOpenLinkCannotChangeItsScopeOrRestoreSpentUses()
+    {
+        using var origin = Listen();
+        using var api = new DeviceApi(Root(origin));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var ct = timeout.Token;
+        var original = new GuestLink(Guid.NewGuid().ToString("N"), "Test", Guid.NewGuid().ToString("N"),
+            ["message"], "disabled", null, 2, 5, 0);
+        var confirmed = original with { DeviceId = Device.Id };
+        foreach (var invalid in new[] { original, confirmed with { Permissions = ["message", "reaction"] },
+            confirmed with { State = "active" }, confirmed with { MaxUses = null }, confirmed with { Uses = 0 },
+            confirmed with { ActiveGuests = 1 }, confirmed with { ExpiresAt = Device.Expires } })
+        {
+            var response = Reply(origin, JsonSerializer.Serialize(invalid, Wire.Json), ct);
+            await Assert.ThrowsAsync<InvalidDataException>(() => api.AssignOpenLinkAsync(Device, original, 1, ct));
+            await response;
+        }
+        var ok = Reply(origin, JsonSerializer.Serialize(confirmed, Wire.Json), ct);
+        await api.AssignOpenLinkAsync(Device, original, 1, ct);
+        await ok;
+    }
+
+    [Fact]
     public async Task EnrollmentRejectsAdditionalScopesAndRedirects()
     {
         using var origin = Listen();

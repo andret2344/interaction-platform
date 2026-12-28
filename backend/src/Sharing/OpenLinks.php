@@ -116,6 +116,38 @@ final readonly class OpenLinks
             ?? throw new Fault('not_found', 404);
     }
 
+    /** Caller holds the owner lock. A native account can grant only to its own receiver. */
+    private function checkTarget(Principal $actor, string $deviceId, array $permissions): void
+    {
+        $actor->authorizeTarget($deviceId);
+        $device = $this->db->one(
+            'SELECT d.permissions, u.rewards_enabled FROM devices d JOIN users u ON u.id = d.owner_id
+             WHERE d.id = ? AND d.owner_id = ? AND d.expires_at > ?', [$deviceId, $actor->owner, time()]
+        ) ?? throw new Fault('not_found', 404);
+        $effective = $this->catalog->effective(Json::decode($device['permissions']), $permissions, (bool) $device['rewards_enabled']);
+        Fault::require($permissions === $effective, 'permission_denied', 403);
+    }
+
+    /** Device credentials expire independently of a URL. Never follow a sign-in or a label automatically. */
+    private function replaceExpiredTarget(Principal $actor, array $link, Input $input): void
+    {
+        $input->only('deviceId', 'previousDeviceId', 'delivery', 'safetyRevision', 'permissions');
+        $input->enum('delivery', ['automatic']);
+        $target = $input->id('deviceId');
+        $previous = $input->id('previousDeviceId');
+        $permissions = $this->catalog->permissions($input);
+        $now = time();
+        Fault::require(($link['expires_at'] === null || $link['expires_at'] > $now) && !$link['used_at'], 'link_expired', 410);
+        $this->life->advanceSafety($actor->owner, $input->integer('safetyRevision', 0, PHP_INT_MAX));
+        Fault::require($previous === $link['device_id'] && $permissions === Json::decode($link['permissions'])
+            && $this->db->value('SELECT 1 FROM devices WHERE id = ? AND owner_id = ? AND expires_at <= ?',
+                [$previous, $actor->owner, $now]), 'device_changed', 409);
+        $this->checkTarget($actor, $target, $permissions);
+        $this->life->endLink($link['id'], 'link_moved');
+        $this->db->execute('UPDATE open_links SET device_id = ? WHERE id = ?', [$target, $link['id']]);
+        $this->db->audit($actor->owner, 'link_moved', $link['id']);
+    }
+
     public function create(Principal $actor, Input $input): array
     {
         $this->limits->take('link-create', $actor->owner, 20, 600);
@@ -140,12 +172,7 @@ final readonly class OpenLinks
             $this->db->lockUsers($actor->owner);
             $this->auth->current($actor);
             $this->life->advanceSafety($actor->owner, $revision);
-            $device = $this->db->one(
-                'SELECT d.permissions, d.expires_at, u.rewards_enabled FROM devices d JOIN users u ON u.id = d.owner_id
-                 WHERE d.id = ? AND d.owner_id = ? AND d.expires_at > ?', [$deviceId, $actor->owner, time()]
-            ) ?? throw new Fault('not_found', 404);
-            $effective = $this->catalog->effective(Json::decode($device['permissions']), $permissions, (bool) $device['rewards_enabled']);
-            Fault::require(!array_diff($permissions, $effective), 'permission_denied', 403);
+            $this->checkTarget($actor, $deviceId, $permissions);
             $count = $this->db->value(
                 'SELECT COUNT(*) FROM open_links l WHERE l.owner_id = ? AND (l.expires_at IS NULL OR l.expires_at > ?) AND l.revoked_at IS NULL
                  AND (l.used_at IS NULL OR EXISTS (SELECT 1 FROM guests g WHERE g.link_id = l.id AND g.revoked_at IS NULL AND g.expires_at > ?))',
@@ -176,6 +203,8 @@ final readonly class OpenLinks
             if ($settings === null) {
                 $this->life->advanceSafety($actor->owner);
                 $this->life->narrowLink($actor->owner, $id, []);
+            } elseif (array_key_exists('deviceId', $settings->data)) {
+                $this->replaceExpiredTarget($actor, $link, $settings);
             } elseif (array_key_exists('removePermissions', $settings->data)) {
                 $removed = $this->catalog->kinds($settings->only('removePermissions'), 'removePermissions');
                 Fault::require(($link['expires_at'] === null || $link['expires_at'] > time()) && !$link['used_at'], 'link_expired', 410);

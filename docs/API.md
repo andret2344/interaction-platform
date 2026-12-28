@@ -98,6 +98,12 @@ Wrong current passwords return 403. Reusing the current password or submitting a
 
 Set `expiresIn` to 60–31,536,000 seconds or omit it (or use null) for no scheduled expiration. The target must still have a current enrollment and live connection. Removing the device removes its capabilities. Set `maxUses` to 1–1,000 or null for unlimited uses. A use is one admitted interaction across all visitors. Concurrent requests serialize against this limit. Cancellation cannot refund a use. A visit can see `remainingUses`, including zero while the last interaction is still running. The owner sees `uses` and `maxUses`. If both usage fields are absent, one use is the default. The older `singleUse` boolean must agree with any explicit cap. A visit ends no later than 30 minutes after exchange. Reusable links allow 1–30 visitors, 1–20 requests per minute and 1–3 concurrent requests. For one use all limits equal one. Owners may have up to 50 current links. A guest sees at most 15 of their own requests. The server permits three outstanding invitations per recipient across all sources.
 
+### Replacing a computer after sign-in expires
+
+When the original computer's `expiresAt` has passed, the owner can explicitly confirm a replacement with `PATCH /links/{id}`. Send exactly `{previousDeviceId, deviceId, permissions, delivery: "automatic", safetyRevision}`. Use the link's original device ID, its unchanged permission list and the revision from `GET /links`. The new computer must belong to this account and already allow every type. A native account session can assign only its own computer. If the device, scope or revision changed, reload and ask for confirmation again.
+
+The change ends every existing visit and associated interaction. Guests can reopen the same URL with the same PIN, remaining uses and expiry. A disabled link stays disabled. Expired, exhausted and revoked links cannot move. Removing a computer explicitly also removes its links.
+
 ### Owner access history
 
 | Member query | No query string | `?view=current` | `?view=all` |

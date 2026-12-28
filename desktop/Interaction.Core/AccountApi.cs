@@ -148,6 +148,19 @@ public sealed partial class DeviceApi
 
     public Task ChangeLinkAsync(Enrollment device, string id, bool enabled, long safetyRevision, CancellationToken ct = default) =>
         Save(device, HttpMethod.Patch, "links/" + Wire.RouteId(id), enabled ? new { enabled, safetyRevision } : new { enabled }, id, ct);
+
+    public async Task AssignOpenLinkAsync(Enrollment device, GuestLink link, long safetyRevision, CancellationToken ct = default)
+    {
+        AccountChecks.Require(AccountChecks.Link(link) && link.DeviceId != device.Id && link.State is "active" or "disabled");
+        var result = await Send<GuestLink>(HttpMethod.Patch, "links/" + Wire.RouteId(link.Id), new
+        {
+            deviceId = device.Id, previousDeviceId = link.DeviceId, delivery = "automatic", link.Permissions, safetyRevision,
+        }, device.AccountToken, ct, 'a').ConfigureAwait(false);
+        AccountChecks.Require(AccountChecks.Link(result) && result.Id == link.Id && result.DeviceId == device.Id &&
+            result.Permissions.SequenceEqual(link.Permissions) && result.State == link.State &&
+            result.ExpiresAt == link.ExpiresAt && result.MaxUses == link.MaxUses && result.Uses == link.Uses &&
+            result.ActiveGuests == 0);
+    }
 }
 
 public enum AccountItem { Device, Session, Contact, Block, Group, GroupGrant, Grant, Invitation, Link, Visit, Preset }

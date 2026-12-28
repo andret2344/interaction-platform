@@ -59,6 +59,7 @@ export function reasonLabel(reason: string | null) {
     case 'guest_left': return t('The guest left the session.', 'Gość opuścił sesję.')
     case 'guest_removed': return t('The owner ended this guest session.', 'Właściciel zakończył tę sesję gościa.')
     case 'link_narrowed': return t('The link no longer allows this request.', 'Link nie pozwala już na tę prośbę.')
+    case 'link_moved': return t('This link now opens a different computer.', 'Ten link prowadzi teraz do innego komputera.')
     case 'link_disabled': return t('The link was disabled.', 'Link został wyłączony.')
     case 'link_revoked': return t('Access through the link was revoked.', 'Cofnięto dostęp przez link.')
     case 'link_expired': return t('The link expired.', 'Link wygasł.')

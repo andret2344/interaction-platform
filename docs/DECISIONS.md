@@ -1,5 +1,9 @@
 # Decisions
 
+## Permanent URLs and expiring computers
+
+An enrollment expires after 90 days. Deleting its row during routine cleanup used to cascade to permanent guest links. Keep the expired reference while an attached link still needs it. Never renew a credential or redirect a guest to a computer with a matching name. The owner can explicitly assign the existing scope to a current computer. End the old visits, check the exact previous target and scope under the owner lock and keep the original URL, limits and enabled state. Explicit removal of a device still removes its attached links.
+
 ## Invitation handoff
 
 * Open a first-party web page first. Prepare the launch code only on explicit request. A second real link gesture supports browsers that require direct user activation for external protocols. Keep the original browser flow available even when the visitor declines the system prompt or has no installed app.

@@ -29,6 +29,74 @@ final class OpenLinksTest extends ApiCase
         return $this->send('POST', '/guest/access', $extra + ['token' => $token], status: 201)['token'];
     }
 
+    public function testReplacingAnExpiredComputerNeedsFreshConsentAndCannotExpandAccessOrTransferAVisit(): void
+    {
+        $owner = $this->member();
+        $device = $this->enroll($owner);
+        $limited = $this->enroll($owner, []);
+        $next = $this->enroll($owner, ['message', 'reaction']);
+        $other = $this->enroll($this->member());
+        $pin = (string)random_int(100000, 999999);
+        [$id, $token] = $this->link($owner, $device, ['expiresIn'=>null, 'pin'=>$pin, 'maxUses'=>2]);
+        $this->online($device);
+        $guest = $this->join($token, compact('pin'));
+        $first = $this->send('POST', '/requests', $this->message(), $guest, 201);
+        $path = "/links/$id";
+        $move = ['previousDeviceId'=>$device['id'], 'deviceId'=>$next['id'], 'delivery'=>'automatic',
+            'permissions'=>['message'], 'safetyRevision'=>$this->safetyVersion($owner['token'])];
+        $this->send('PATCH', $path, $move, $owner['token'], 409);
+        $this->s->db->execute('UPDATE devices SET expires_at = ? WHERE id = ?', [time()-1, $device['id']]);
+        $offline = $this->send('GET', '/guest/session', [], $guest);
+        self::assertFalse($offline['online']);
+        self::assertGreaterThan(time(), $offline['expiresAt']);
+        $this->send('POST', '/requests', $this->message(), $guest, 409);
+        $this->send('PATCH', $path, $move, $guest, 403);
+        $this->send('PATCH', $path, $move, $next['token'], 403);
+        $this->send('PATCH', $path, $move, $other['accountToken'], 404);
+        $this->send('PATCH', $path, $move, $limited['accountToken'], 403);
+        $this->send('PATCH', $path, ['deviceId'=>$limited['id']] + $move, $owner['token'], 403);
+        $this->send('PATCH', $path, ['deviceId'=>$other['id']] + $move, $owner['token'], 404);
+        $this->send('PATCH', $path, ['permissions'=>['message','reaction']] + $move, $owner['token'], 409);
+        $this->send('PATCH', $path, ['safetyRevision'=>0] + $move, $owner['token'], 409);
+        foreach (array_keys($move) as $key) {
+            $this->send('PATCH', $path, array_diff_key($move, [$key=>true]), $owner['token'], 422);
+        }
+        $this->send('PATCH', $path, $move + ['enabled'=>true], $owner['token'], 422);
+        $result = $this->send('PATCH', $path, $move, $next['accountToken']);
+        self::assertSame($next['id'], $result['deviceId']);
+        self::assertSame(['message'], $result['permissions']);
+        self::assertSame([1, 2, null, 0, true], [$result['uses'], $result['maxUses'], $result['expiresAt'],
+            $result['activeGuests'], $result['pinProtected']]);
+        self::assertSame('cancelled', $this->s->db->value('SELECT status FROM interactions WHERE id = ?', [$first['id']]));
+        $this->send('GET', '/guest/session', [], $guest, 410);
+        $this->send('POST', '/guest/access', compact('token'), status: 401);
+        $visitor = $this->join($token, compact('pin'));
+        $this->online($next);
+        $last = $this->send('POST', '/requests', $this->message(), $visitor, 201);
+        self::assertSame($next['id'], $this->s->db->value('SELECT device_id FROM interactions WHERE id = ?', [$last['id']]));
+        $this->send('PATCH', $path, $move, $owner['token'], 410);
+        $this->send('POST', '/guest/access', compact('token','pin'), status: 410);
+    }
+
+    public function testMovingADisabledLinkCannotEnableOrExtendIt(): void
+    {
+        $owner = $this->member();
+        $expired = $this->enroll($owner);
+        $target = $this->enroll($owner);
+        [$id, $token] = $this->link($owner, $expired);
+        $path = "/links/$id";
+        $disabled = $this->send('PATCH', $path, ['enabled'=>false], $owner['token']);
+        $this->s->db->execute('UPDATE devices SET expires_at = ? WHERE id = ?', [time()-1, $expired['id']]);
+        $move = ['deviceId'=>$target['id'], 'previousDeviceId'=>$expired['id'], 'permissions'=>['message'],
+            'delivery'=>'automatic', 'safetyRevision'=>$this->safetyVersion($owner['token'])];
+        $moved = $this->send('PATCH', $path, $move, $owner['token']);
+        self::assertSame('disabled', $moved['state']);
+        self::assertSame($disabled['expiresAt'], $moved['expiresAt']);
+        $this->send('POST', '/guest/access', compact('token'), status: 403);
+        $this->send('DELETE', $path, [], $owner['token']);
+        $this->send('PATCH', $path, $move, $owner['token'], 410);
+    }
+
     public function testHistoryCannotSelectAnotherOwnerOrUseAnUnscopedCursor(): void
     {
         $owner = $this->member();

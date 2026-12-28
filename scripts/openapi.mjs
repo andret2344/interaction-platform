@@ -278,6 +278,8 @@ component('Respond', record({ accept: flag }))
 component('EnableLink', one(
   record({ enabled: { const: false } }),
   record({ enabled: { const: true }, safetyRevision: int() }),
+  { description: 'Replace an expired enrollment only. Confirm the full unchanged scope. All existing visits end.',
+    ...record({ deviceId: id, previousDeviceId: id, delivery, permissions: scope, safetyRevision: int() }) },
   { description: 'Permanently remove types from the current scope. An empty remaining scope revokes the link.',
     ...record({ removePermissions: scope }) },
 ))
@@ -411,7 +413,7 @@ route('Invitations', 'POST', '/invitations/accept', 'acceptInvitation', 'Join a 
 route('Open Links', 'GET', '/links', 'listLinks', 'List current and previous links without secrets', account, null, 'OpenLinks', 200,
   'Default summary includes up to 200 rows with current links first. Current includes disabled links and used links with a live visit. All orders by creation time and ID, newest first, and returns next or null.')
 route('Open Links', 'POST', '/links', 'createLink', 'Create a scoped capability and reveal its URL once', account, 'NewOpenLink', 'OpenLinkIssued', 201)
-route('Open Links', 'PATCH', '/links/{id}', 'switchLink', 'Enable, disable or permanently narrow an Open Link', account, 'EnableLink', 'OpenLink')
+route('Open Links', 'PATCH', '/links/{id}', 'switchLink', 'Enable, disable, narrow an Open Link or replace an expired target', account, 'EnableLink', 'OpenLink')
 route('Open Links', 'DELETE', '/links/{id}', 'revokeLink', 'Permanently revoke the capability and end visits', account, 'Empty', 'OpenLink')
 route('Open Links', 'GET', '/links/{id}/visits', 'visits', 'Review anonymous access history', account, null, 'Visits', 200,
   'Default summary lists up to 100 visits. Current lists only open sessions. All pins every open session above each page of 25 ended visits ordered by creation time and ID, newest first. Only ended visits advance next.')

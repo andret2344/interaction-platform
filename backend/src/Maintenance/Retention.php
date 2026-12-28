@@ -25,24 +25,28 @@ final readonly class Retention
             'account_codes' => ['expires_at <= ?', $now],
             'permissions' => ['expires_at <= ?', $now],
             'group_grants' => ['expires_at <= ?', $now],
-            'invitation_links' => ['COALESCE(revoked_at, expires_at) <= ?', $history],
+            // An exhausted social link no longer admits anyone, even when it has no scheduled expiry.
+            'invitation_links' => ['IF(uses_count >= max_uses, created_at, COALESCE(revoked_at, expires_at)) <= ?', $history],
             'connections' => ['accepted_at IS NULL AND created_at <= ?', $history],
             'interactions' => ['NOT ('.Lifecycle::ACTIVE.') AND updated_at <= ?', $history],
             'flow_runs' => ["status <> 'running' AND updated_at <= ?", $history],
             'guests' => ['LEAST(COALESCE(revoked_at, expires_at), expires_at) <= ?', $history],
             'open_links' => ['COALESCE(revoked_at, used_at, expires_at) <= ?', $history],
-            'devices' => ['expires_at <= ?', $history],
+            // Deleting an expired enrollment would cascade to still-valid URLs.
+            'devices' => ['expires_at <= ? AND NOT EXISTS (SELECT 1 FROM open_links l WHERE l.device_id = devices.id
+                AND (COALESCE(l.revoked_at, l.used_at, l.expires_at) <= ?) IS NOT TRUE)', $history, $history],
             'audit' => ['occurred_at <= ?', $now - self::AUDIT_DAYS * 86400],
         ];
         $counts = [];
-        foreach ($rules as $table => [$filter, $cutoff]) {
+        foreach ($rules as $table => $rule) {
+            $filter = array_shift($rule);
             if (!$apply) {
-                $counts[$table] = (int) $this->db->value("SELECT COUNT(*) FROM $table WHERE $filter", [$cutoff]);
+                $counts[$table] = (int) $this->db->value("SELECT COUNT(*) FROM $table WHERE $filter", $rule);
                 continue;
             }
             $counts[$table] = 0;
             do {
-                $deleted = $this->db->execute("DELETE FROM $table WHERE $filter LIMIT ".self::BATCH, [$cutoff]);
+                $deleted = $this->db->execute("DELETE FROM $table WHERE $filter LIMIT ".self::BATCH, $rule);
                 $counts[$table] += $deleted;
             } while ($deleted === self::BATCH);
         }

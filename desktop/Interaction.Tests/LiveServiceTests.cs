@@ -105,10 +105,19 @@ public sealed class LiveServiceTests
             cleanup.DefaultRequestHeaders.Add("X-Interaction-Client", "1");
             using var login = await cleanup.PostAsJsonAsync("auth/login", new { handle, password });
             login.EnsureSuccessStatusCode();
-            using var removal = new HttpRequestMessage(HttpMethod.Delete, "me") { Content = JsonContent.Create(new { password }) };
-            using var result = await cleanup.SendAsync(removal);
-            result.EnsureSuccessStatusCode();
+            await DeleteTestAccount(cleanup, password);
         }
+    }
+
+    private static async Task DeleteTestAccount(HttpClient owner, string password)
+    {
+        // The development proxy needs a known content length for DELETE.
+        using var deletion = new HttpRequestMessage(HttpMethod.Delete, "me")
+        {
+            Content = new StringContent(JsonSerializer.Serialize(new { password }), System.Text.Encoding.UTF8, "application/json")
+        };
+        using var deleted = await owner.SendAsync(deletion);
+        deleted.EnsureSuccessStatusCode();
     }
 
     private static async Task WithAccount(
@@ -145,15 +154,7 @@ public sealed class LiveServiceTests
             Assert.Equal(401, revoked.Status);
             await scenario(owner, guest, api, handle, password, ct);
         }
-        finally
-        {
-            using var deletion = new HttpRequestMessage(HttpMethod.Delete, "me")
-            {
-                Content = new StringContent(JsonSerializer.Serialize(new { password }), System.Text.Encoding.UTF8, "application/json")
-            };
-            using var deleted = await owner.SendAsync(deletion);
-            deleted.EnsureSuccessStatusCode();
-        }
+        finally { await DeleteTestAccount(owner, password); }
     }
 
     [ServiceFact]

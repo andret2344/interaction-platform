@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { Ban, Clock, Eye, KeyRound, Link2, Link2Off, Monitor, Plus, UsersRound } from '@lucide/vue'
 import { api, ApiError, useTask, useClock } from '../api'
-import { count, date, t } from '../localization'
+import { availability, count, date, t } from '../localization'
 import { selectable, validScope, type Kind, type OpenLink } from '../models'
 import { member, notify, safety } from '../state'
 import { usePages } from '../resources'
@@ -25,8 +25,37 @@ const { data, failure, reload, heading, page, move } =
 const { busy, error, run } = useTask()
 const devices = computed(() => member.value?.devices.filter(d => d.expiresAt > now.value) ?? [])
 const device = (id: string) => member.value?.devices.find(d => d.id === id)
-const dialog = ref<'new' | 'copy' | 'guide' | 'revoke' | 'visits' | 'permissions' | ''>('')
+const dialog = ref<'new' | 'copy' | 'guide' | 'revoke' | 'visits' | 'permissions' | 'move' | ''>('')
 const target = ref<OpenLink>()
+const replacement = ref('')
+const replacements = computed(() => devices.value.filter(d => {
+  const allowed = selectable(d.permissions, !!member.value?.rewardsEnabled)
+  return target.value?.permissions.every(kind => allowed.includes(kind))
+}))
+let moveRevision = 0
+function chooseComputer(link: OpenLink) {
+  if (!data.value) return
+  target.value = link
+  moveRevision = data.value.safetyRevision
+  replacement.value = ''
+  error.value = ''
+  dialog.value = 'move'
+}
+function moveLink() {
+  const link = target.value
+  const deviceId = replacement.value
+  if (!link || dialog.value !== 'move' || !replacements.value.some(d => d.id === deviceId)) return
+  void run(async () => {
+    try {
+      await api('/links/' + link.id, 'PATCH', {
+        previousDeviceId: link.deviceId, deviceId, permissions: link.permissions,
+        delivery: 'automatic', safetyRevision: moveRevision,
+      })
+      dialog.value = ''
+      notify(t('Computer changed. Guests can reopen the same link.', 'Zmieniono komputer. Goście mogą ponownie otworzyć ten sam link.'))
+    } finally { await reload() }
+  })
+}
 const url = ref('')
 const fresh = () => ({
   delivery: 'automatic', safetyRevision: data.value?.safetyRevision,
@@ -144,9 +173,14 @@ function viewVisits(link: OpenLink) {
           </span>
         </header>
         <div class="meta-line">
-          <span><Monitor />{{ device(link.deviceId)?.label }} · {{ device(link.deviceId)?.online ? t('Online', 'Online') : t('Offline', 'Offline') }}</span>
+          <span><Monitor />{{ device(link.deviceId)?.label }} · {{ availability(device(link.deviceId)?.availability ?? 'offline') }}</span>
           <span><Clock />{{ link.expiresAt === null ? t('No expiry', 'Bezterminowy') : date(link.expiresAt) }}</span>
           <span v-if="link.pinProtected"><KeyRound />PIN</span>
+        </div>
+        <div v-if="current(link) && link.state !== 'used' && (device(link.deviceId)?.expiresAt ?? Infinity) <= now" class="stack">
+          <p class="warning">{{ t('This computer’s sign-in expired. The link still works once you choose another computer.',
+            'Sesja komputera wygasła. Wybierz inny komputer, aby nadal korzystać z tego linku.') }}</p>
+          <button class="outline compact" :disabled="busy" @click="chooseComputer(link)">{{ t('Choose computer', 'Wybierz komputer') }}</button>
         </div>
         <div class="link-scope">
           <ScopeSummary :permissions="link.permissions" />
@@ -179,7 +213,7 @@ function viewVisits(link: OpenLink) {
           </label>
           <label class="field">{{ t('Desktop', 'Komputer') }}
             <select v-model="form.deviceId" required>
-              <option v-for="d in devices" :key="d.id" :value="d.id">{{ d.label }} · {{ d.online ? 'Online' : 'Offline' }}</option>
+              <option v-for="d in devices" :key="d.id" :value="d.id">{{ d.label }} · {{ availability(d.availability) }}</option>
             </select>
           </label>
         </div>
@@ -211,6 +245,27 @@ function viewVisits(link: OpenLink) {
         <CopyValue share :value="url" :label="t('Guest URL', 'Adres dla gościa')" />
         <button class="primary" :disabled="busy" @click="close">{{ t('Done', 'Gotowe') }}</button>
       </div>
+    </Modal>
+    <Modal v-if="dialog === 'move' && target" :title="t('Choose computer', 'Wybierz komputer')" @close="close">
+      <form class="form-stack" @submit.prevent="moveLink">
+        <strong>{{ target.label }}</strong>
+        <ScopeSummary :permissions="target.permissions" />
+        <p>{{ t('When the link is active, anyone with it and any required PIN can start these interactions automatically on the selected computer. Current visits will end. The URL, limits and expiry stay the same.',
+          'Gdy link jest aktywny, każdy z linkiem i wymaganym PIN-em może automatycznie uruchamiać te interakcje na wybranym komputerze. Bieżące sesje gości się zakończą. Link, limity i data ważności pozostaną bez zmian.') }}</p>
+        <label v-if="replacements.length" class="field">{{ t('New computer', 'Nowy komputer') }}
+          <select v-model="replacement" required>
+            <option value="" disabled>{{ t('Choose computer', 'Wybierz komputer') }}</option>
+            <option v-for="d in replacements" :key="d.id" :value="d.id">{{ d.label }} · {{ availability(d.availability) }}</option>
+          </select>
+        </label>
+        <p v-else class="notice">{{ t('Sign in on a computer and allow these types in Permissions first. You can also limit the link’s scope.',
+          'Zaloguj się na komputerze i zezwól na te typy w Uprawnieniach. Możesz też ograniczyć zakres linku.') }}</p>
+        <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <div class="modal-actions">
+          <button type="button" class="ghost" :disabled="busy" @click="close">{{ t('Cancel', 'Anuluj') }}</button>
+          <button class="primary" :disabled="busy || !replacements.some(d => d.id === replacement)">{{ t('Assign link', 'Przypisz link') }}</button>
+        </div>
+      </form>
     </Modal>
     <Modal v-if="dialog === 'revoke' && target" :title="t('Revoke link?', 'Cofnąć dostęp?')" @close="close">
       <div class="form-stack">

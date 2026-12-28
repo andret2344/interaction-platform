@@ -138,7 +138,8 @@ final readonly class Access
         $scope = $this->scope($actor->link, $actor->id, null);
         return [
             'sessionId' => $actor->id, 'permissions' => $scope['allowed'], 'online' => $scope['online'],
-            'expiresAt' => $scope['expires_at'], 'singleUse' => (bool) $scope['single_use'],
+            // The visit stays readable while a receiver is offline. Submission still uses the shorter device deadline.
+            'expiresAt' => $actor->expires, 'singleUse' => (bool) $scope['single_use'],
             'used' => $scope['used_at'] !== null, 'maxRequests' => $scope['max_requests'],
             'remainingUses' => $scope['max_uses'] === null ? null : max(0, $scope['max_uses'] - $scope['uses_count']),
             'maxConcurrent' => $scope['max_concurrent'],

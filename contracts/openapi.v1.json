@@ -2789,7 +2789,7 @@
           "Open Links"
         ],
         "operationId": "switchLink",
-        "summary": "Enable, disable or permanently narrow an Open Link",
+        "summary": "Enable, disable, narrow an Open Link or replace an expired target",
         "security": [
           {
             "member": []
@@ -9177,6 +9177,37 @@
             },
             "required": [
               "enabled",
+              "safetyRevision"
+            ]
+          },
+          {
+            "description": "Replace an expired enrollment only. Confirm the full unchanged scope. All existing visits end.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "deviceId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "previousDeviceId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "delivery": {
+                "const": "automatic",
+                "description": "Consent to automatic execution of the selected interactions."
+              },
+              "permissions": {
+                "$ref": "#/components/schemas/GrantedScope"
+              },
+              "safetyRevision": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "deviceId",
+              "previousDeviceId",
+              "delivery",
+              "permissions",
               "safetyRevision"
             ]
           },

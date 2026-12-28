@@ -8,6 +8,42 @@ use Interaction\Support\{Json, Secrets};
 
 final class RetentionTest extends ApiCase
 {
+    public function testPruningAnExpiredDeviceDoesNotSetALifetimeOnPermanentLinks(): void
+    {
+        $db = $this->s->db;
+        self::assertSame(0, $db->value('SELECT COUNT(*) FROM users'), 'Requires an empty disposable test database.');
+        $cleanup = new Retention($db);
+        $owner = $this->member();
+        $visitor = $this->member();
+        $device = $this->enroll($owner);
+        $old = time() - 150 * 86400;
+        $link = $this->send('POST', '/links', [
+            'delivery'=>'automatic', 'safetyRevision'=>$this->safetyVersion($owner['token']),
+            'label'=>'Keep', 'deviceId'=>$device['id'], 'permissions'=>['message'], 'maxUses'=>null,
+        ], $owner['token'], 201);
+        $invite = ['kind'=>'friend', 'label'=>'Meet'];
+        $limited = $this->send('POST', '/invitations', $invite + ['maxUses'=>1], $owner['token'], 201);
+        $unlimited = $this->send('POST', '/invitations', $invite, $owner['token'], 201);
+        $this->send('POST', '/invitations/accept', ['token'=>parse_url($limited['url'], PHP_URL_FRAGMENT)], $visitor['token']);
+        $db->execute('UPDATE invitation_links SET created_at = ? WHERE owner_id = ?', [$old, $owner['id']]);
+        $db->execute('UPDATE open_links SET created_at = ? WHERE owner_id = ?', [$old, $owner['id']]);
+        $db->execute('UPDATE devices SET created_at = ?, expires_at = ? WHERE id = ?', [$old, $old+90*86400, $device['id']]);
+        $before = $cleanup->run();
+        self::assertSame(1, $before['invitation_links']);
+        self::assertSame(0, $before['devices']);
+        self::assertSame($before, $cleanup->run(true));
+        $this->send('POST', '/invitations/preview', ['token'=>parse_url($unlimited['url'], PHP_URL_FRAGMENT)]);
+        $this->send('POST', '/invitations/preview', ['token'=>parse_url($limited['url'], PHP_URL_FRAGMENT)], status:404);
+        $guest = $this->send('POST', '/guest/access', ['token'=>parse_url($link['url'], PHP_URL_FRAGMENT)], status:201);
+        self::assertFalse($this->send('GET', '/guest/session', [], $guest['token'])['online']);
+        $this->send('GET', '/me', [], $device['accountToken'], 401);
+        $db->execute('UPDATE open_links SET revoked_at = ? WHERE id = ?', [$old+100*86400, $link['link']['id']]);
+        $before = $cleanup->run();
+        self::assertSame(1, $before['devices']);
+        self::assertSame($before, $cleanup->run(true));
+        self::assertSame(0, $db->value('SELECT COUNT(*) FROM devices WHERE owner_id = ?', [$owner['id']]));
+    }
+
     public function testDryRunPruningAndDataThatMustSurvive(): void
     {
         $db = $this->s->db;
