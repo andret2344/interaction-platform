@@ -10,6 +10,17 @@ namespace Interaction.Tests;
 
 public sealed class DeviceTransportTests
 {
+    [Theory]
+    [InlineData("invitation_link_used", "Invitation link used", "Użyto linku z zaproszeniem")]
+    [InlineData("group_permission_revoked", "Group permission withdrawn", "Cofnięto uprawnienia w grupie")]
+    [InlineData("unknown_event", "Account activity", "Aktywność na koncie")]
+    public void NotificationsUseLocalLabelsWithoutExposingUnknownEventKeys(string key, string english, string polish)
+    {
+        var notice = new SecurityEvent(key, 1);
+        Assert.Equal(english, notice.Label("en"));
+        Assert.Equal(polish, notice.Label("pl"));
+    }
+
     private static readonly Enrollment Device = new(Guid.NewGuid().ToString("N"), "Test device", "d_" + new string('A', 43),
         DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 1800, ["message"], "a_" + new string('B', 43));
 

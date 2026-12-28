@@ -12,10 +12,13 @@ public sealed class LiveServiceTests
 {
     private sealed class ServiceFact : FactAttribute
     {
-        public ServiceFact()
+        public ServiceFact(bool mail = false)
         {
             if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("IP_TEST_ORIGIN")))
                 Skip = "Set IP_TEST_ORIGIN to a running development stack";
+            else if (mail && (Environment.GetEnvironmentVariable("APP_ENV") != "test" ||
+                string.IsNullOrEmpty(Environment.GetEnvironmentVariable("IP_MAILBOX"))))
+                Skip = "Requires a private test mailbox";
         }
     }
 
@@ -33,6 +36,79 @@ public sealed class LiveServiceTests
         Assert.Throws<InvalidOperationException>(() => LocalTestOrigin("https://service.example.invalid"));
         Assert.Equal("https", LocalTestOrigin("https://127.0.0.1:5173").Scheme);
         Assert.Equal("http", LocalTestOrigin("http://localhost:5173").Scheme);
+    }
+
+    [ServiceFact(mail: true)]
+    public async Task NativeSignupVerificationRecoveryAndSignOutEverywhere()
+    {
+        var origin = LocalTestOrigin(Environment.GetEnvironmentVariable("IP_TEST_ORIGIN")!);
+        var mailbox = Environment.GetEnvironmentVariable("IP_MAILBOX")!;
+        Assert.True(Path.IsPathFullyQualified(mailbox) && Directory.Exists(mailbox));
+        using var api = new DeviceApi(origin.GetLeftPart(UriPartial.Authority));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var ct = timeout.Token;
+        var handle = "mail_" + Guid.NewGuid().ToString("N")[..16];
+        var password = Guid.NewGuid().ToString("N");
+        var email = handle + "@example.invalid";
+
+        async Task<string> Code(string purpose)
+        {
+            while (true)
+            {
+                foreach (var file in Directory.EnumerateFiles(mailbox, "*.eml"))
+                {
+                    if (!Guid.TryParseExact(Path.GetFileNameWithoutExtension(file), "N", out _)) continue;
+                    string[] lines;
+                    try { lines = await File.ReadAllLinesAsync(file, ct); }
+                    catch (IOException) { continue; }
+                    if (lines.Length > 5 && lines[0] == "To: " + email && lines[1].Contains(purpose, StringComparison.Ordinal)
+                        && lines[5].Length == 16 && lines[5].All(char.IsAsciiHexDigit)) return lines[5];
+                }
+                await Task.Delay(150, ct);
+            }
+        }
+
+        var device = await api.RegisterAsync(handle, password, "My computer", "en", email, ct);
+        try
+        {
+            Assert.Empty(device.Permissions);
+            Assert.Equal(new EmailState(false, true), await api.EmailAsync(device, ct));
+            await api.VerifyEmailAsync(device, await Code("Email verification"), ct);
+            Assert.Equal(new EmailState(true, false), await api.EmailAsync(device, ct));
+            await api.UpdateAsync(device, ["message"], [], ct);
+            var other = await api.EnrollAsync(handle, password, "Second computer", ct);
+            Assert.Empty(other.Permissions);
+            await api.RecoverAsync(email, ct);
+            var code = await Code("Password reset");
+            var next = Guid.NewGuid().ToString("N");
+            await api.ResetAsync(email, code, next, ct);
+            var previous = password;
+            password = next;
+            Assert.Equal(422, (await Assert.ThrowsAsync<ServiceException>(() => api.ResetAsync(email, code, next, ct))).Status);
+            Assert.Equal(401, (await Assert.ThrowsAsync<ServiceException>(() => api.EnrollAsync(handle, previous, "Test", ct))).Status);
+            foreach (var retired in new[] { device, other })
+            {
+                Assert.Equal(401, (await Assert.ThrowsAsync<ServiceException>(() => api.EmailAsync(retired, ct))).Status);
+                Assert.Equal(401, (await Assert.ThrowsAsync<ServiceException>(() => api.ProfileAsync(retired, ct))).Status);
+            }
+            var fresh = await api.EnrollAsync(handle, password, "My computer", ct);
+            Assert.Empty(fresh.Permissions);
+            Assert.Equal(new EmailState(true, false), await api.EmailAsync(fresh, ct));
+            await api.LogoutAllAsync(fresh, password, ct);
+            Assert.Equal(401, (await Assert.ThrowsAsync<ServiceException>(() => api.ProfileAsync(fresh, ct))).Status);
+        }
+        finally
+        {
+            // Only cleanup uses a browser session. All actions above use the native client.
+            using var cleanup = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+                { BaseAddress = new Uri(origin, "api/v1/"), Timeout = TimeSpan.FromSeconds(8) };
+            cleanup.DefaultRequestHeaders.Add("X-Interaction-Client", "1");
+            using var login = await cleanup.PostAsJsonAsync("auth/login", new { handle, password });
+            login.EnsureSuccessStatusCode();
+            using var removal = new HttpRequestMessage(HttpMethod.Delete, "me") { Content = JsonContent.Create(new { password }) };
+            using var result = await cleanup.SendAsync(removal);
+            result.EnsureSuccessStatusCode();
+        }
     }
 
     private static async Task WithAccount(

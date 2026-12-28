@@ -44,45 +44,14 @@ internal sealed partial class ShellWindow
         }
 
         var events = Stack(12, _ui.Title(L("Account and invitations", "Konto i zaproszenia"), 18));
-        foreach (var item in feed.Audit.Where(e => EventLabel(e.Event) != null).Take(12))
-            events.Children.Add(ResponsiveColumns("*,Auto", 8, 460, _ui.Text(EventLabel(item.Event)!), _ui.Note(When(item.OccurredAt))));
+        foreach (var item in feed.Audit.Take(12))
+            events.Children.Add(ResponsiveColumns("*,Auto", 8, 460, _ui.Text(item.Label(_prefs.Locale)), _ui.Note(When(item.OccurredAt))));
         if (events.Children.Count == 1) events.Children.Add(_ui.Note(L("No new account events.", "Brak nowych zdarzeń na koncie.")));
         page.Children.Add(_ui.Card(events));
         page.Children.Add(_ui.Card(interactions));
         page.Children.Add(_ui.Button(L("Full history in the browser", "Pełna historia w przeglądarce"), () => Web("/activity"), "flat", "arrow"));
         return page;
     }
-
-    private string? EventLabel(string key) => key switch
-    {
-        "registered" => L("Account created", "Utworzono konto"),
-        "signed_in" => L("Browser sign-in", "Logowanie w przeglądarce"),
-        "session_revoked" => L("Session ended", "Zakończono sesję"),
-        "device_enrolled" => L("New computer connected", "Połączono nowy komputer"),
-        "device_revoked" => L("Computer disconnected", "Rozłączono komputer"),
-        "device_updated" => L("Computer settings changed", "Zmieniono ustawienia komputera"),
-        "password_changed" or "password_reset" => L("Password changed", "Zmieniono hasło"),
-        "recovery_requested" => L("Password recovery requested", "Prośba o odzyskanie hasła"),
-        "verification_requested" => L("Email verification requested", "Prośba o potwierdzenie adresu"),
-        "email_verified" => L("Email verified", "Potwierdzono adres"),
-        "emergency_stop" => L("Emergency stop", "Zatrzymano wszystko"),
-        "signed_out_all" => L("Signed out everywhere", "Wylogowano ze wszystkich urządzeń"),
-        "invitation_received" => L("New friend invitation", "Nowe zaproszenie do znajomych"),
-        "invitation_link_used" => L("Invitation link used", "Użyto linku zaproszenia"),
-        "invitation_accepted" => L("Friend invitation accepted", "Przyjęto zaproszenie do znajomych"),
-        "group_joined" => L("Joined a group", "Dołączono do grupy"),
-        "group_member_joined" => L("A new group member joined", "Do grupy dołączyła nowa osoba"),
-        "group_role_changed" => L("Group role changed", "Zmieniono rolę w grupie"),
-        "group_member_left" => L("A member left the group", "Osoba opuściła grupę"),
-        "permission_given" or "group_permission_given" => L("Access granted", "Przyznano dostęp"),
-        "permission_received" or "group_permission_received" => L("New permission received", "Otrzymano nowe uprawnienie"),
-        "permission_revoked" or "group_permission_revoked" => L("Access withdrawn", "Cofnięto dostęp"),
-        "interaction_reported" => L("Report received", "Przyjęto zgłoszenie"),
-        "link_created" => L("Open Link created", "Utworzono otwarty link"),
-        "link_revoked" => L("Open Link revoked", "Unieważniono otwarty link"),
-        "blocked" => L("User blocked", "Zablokowano użytkownika"),
-        _ => null,
-    };
 
     private void Report(Enrollment device, ActivityItem item)
     {
@@ -125,8 +94,11 @@ internal sealed partial class ShellWindow
         var page = Stack(14, _ui.Title("@" + profile.Handle, 17));
         foreach (var entry in profile.Devices.OrderByDescending(row => row.Id == device.Id))
         {
-            var state = entry.Stopped ? L("Stopped", "Zatrzymano") : _host.Availability.Label(entry.Availability);
+            var state = entry.ExpiresAt <= DateTimeOffset.UtcNow.ToUnixTimeSeconds() ? L("Expired", "Wygasło")
+                : entry.Stopped ? L("Stopped", "Zatrzymano") : _host.Availability.Label(entry.Availability);
             var view = Stack(9, _ui.Title(entry.Label, 17), _ui.Note(state + " · " + ScopeSummary(entry.Permissions)));
+            if (entry.LinksBlocked && !entry.Stopped)
+                view.Children.Add(_ui.Note(L("Open Links suspended on this computer.", "Otwarte linki są wstrzymane na tym komputerze.")));
             if (entry.Id == device.Id)
             {
                 var name = new TextBox { MaxLength = 60, Text = entry.Label };

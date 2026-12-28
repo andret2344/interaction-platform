@@ -6,7 +6,7 @@ Start at the repository root. [Progress](PROGRESS.md) records executed commands,
 
 * Use a disposable checkout, generated credentials and a **separate, empty** MySQL database and Redis database. Do not use shared accounts, an existing production database, or a working gateway that serves other users. Tests create and delete synthetic data, exercise throttling, consume wakeups and intentionally interrupt sessions. Use a single gateway per database. Stop it before running PHP unit tests.
 * Do not copy tokens, credentials, link fragments, private labels or message contents into a report. Playwright disables traces, screenshots, video and retained output. Its reporter prints test names and source locations. For diagnostics use a narrow test and synthetic data. Keep application logs free of credentials, request bodies and query strings.
-* The development registration limit is eight per source in ten minutes. A full production-browser run uses seven accounts. The socket suite uses one account. The two live .NET cases use one each. The tray scenario uses one. The Debian harness itself uses one. The local concurrency sample uses one additional account. Demo creation uses two. Run suites in their assigned isolated environments or let the window expire between them. Preserve the limits. Other rate limits are documented in [security](SECURITY.md).
+* The development registration limit is eight per source in ten minutes. A full production-browser run uses seven accounts. The socket suite uses one account. The two live .NET transport cases use one each. Native email recovery uses one more when the private test sink is configured. The tray scenario uses one. The Debian harness itself uses one. The local concurrency sample uses one additional account. Demo creation uses two. Run suites in their assigned isolated environments or let the window expire between them. Preserve the limits. Other rate limits are documented in [security](SECURITY.md).
 * All test listeners must remain on loopback. Keep the system clocks synchronized. Device policy expires locally with a short watchdog. A debugging breakpoint or a suspended VM may correctly close the invitation.
 
 ## Dependencies and static checks
@@ -31,7 +31,7 @@ dotnet package list --project desktop/Interaction.slnx --vulnerable --include-tr
 dotnet test desktop/Interaction.Tests --no-build
 ```
 
-The asset check verifies approved clip formats, peak levels and durations. Rebuilding the PWA and tray icons from the shared SVG must produce the tracked files. Composer may warn that no final project license has been chosen. Report a registry or tool error separately from a clean audit. The .NET command without `IP_TEST_ORIGIN` **skips** both live transport tests. See below to run them. To additionally validate the OpenAPI 3.1 file in an isolated Python environment with `openapi-spec-validator` installed, use `python3 -m openapi_spec_validator contracts/openapi.v1.json`.
+The asset check verifies approved clip formats, peak levels and durations. Rebuilding the PWA and tray icons from the shared SVG must produce the tracked files. Composer may warn that no final project license has been chosen. Report a registry or tool error separately from a clean audit. The .NET command without `IP_TEST_ORIGIN` **skips** both live transport tests and the optional native mail test. See below to run them. To additionally validate the OpenAPI 3.1 file in an isolated Python environment with `openapi-spec-validator` installed, use `python3 -m openapi_spec_validator contracts/openapi.v1.json`.
 
 For real current-user DPAPI checks on Windows, run `dotnet test desktop/Interaction.Windows.Tests --no-build` after the solution build. Credential checks use synthetic, in-memory enrollments. They exercise origin binding, local permission reduction, opt-in and removal, malformed and expired data and protected storage. File tests use fresh temporary directories to check interrupted saves, corrupt settings and inconsistent safety flags. The three DPAPI tests and a Windows sharing violation test skip on other systems. No test reads a real user's preferences.
 
@@ -74,6 +74,8 @@ Start the next three commands in **separate terminals**, from the repository roo
 | Gateway and flow scheduler | `php backend/bin/realtime.php start` |
 | Vue development server | `cd web && npm run dev` |
 
+To include email verification and recovery, use a fresh private directory outside the web root (mode 0700). Export its absolute path as `IP_MAILBOX` with `APP_ENV=test` in the test shells and a fourth terminal running `php backend/bin/mail.php --work`. Never use a real address, relay or personal mailbox. The CI service job runs the native test in a separate disposable instance with its own Redis database. Browser recovery shares its existing guest scenario account.
+
 Restart the long-lived gateway after editing service code. For a production PWA test, stop Vite dev first and use `cd web && npm run build && npm run preview`. Use one frontend on port 5173. The compiler builds the service worker only for a production build. Use a fresh browser profile when switching between development and the cached shell.
 
 ## Live suites
@@ -86,7 +88,7 @@ Choose a set that fits the registration limits. For example, run the protocol an
 | Protocol | `node --test tests/realtime.mjs` | Real listeners on 8789 and 8790. Origin, path, text framing, ticket, ACK, generation, replay, concurrent single-use, revocation and stop checks pass. Use `TEST_API` and `TEST_WS` for alternative local ports. |
 | Web | `cd web && npm run test:e2e` | Real HTTP and socket traffic. Two-account and mobile guest cases use a protocol test receiver. This row alone does not check native windows. |
 | Production browser | `cd web && IP_TEST_PWA=1 npm run test:e2e` | Includes the offline shell and private-cache exclusion. Test against the built site. |
-| Live device | `IP_TEST_ORIGIN=http://127.0.0.1:5173 dotnet test desktop/Interaction.Tests --no-build` | No skips. Enroll and receive through the C# HTTP and WebSocket implementation. Exercise all 13 Polish catalog examples, validate returned results and check the ledger. The transport tests use programmatic decisions. The next two rows exercise native controls. |
+| Live device | `IP_TEST_ORIGIN=http://127.0.0.1:5173 dotnet test desktop/Interaction.Tests --no-build` | Enroll with no permissions, then authorize explicitly and receive through C# HTTP and WebSocket. Exercise all 13 Polish catalog examples, validate results and check the ledger. The native mail case skips without the private test sink. With it, verify native signup, two isolated desktops, recovery, failed code reuse, old credential rejection, fresh login and sign-out everywhere. |
 | Offline native | `./scripts/verify-tray --playground` | Compact layout at 616×364, draft preservation on resize, all 13 examples, form controls, three clip choices, software playback, cancellation, local stop persistence and Exit |
 | Scaled native | `./scripts/verify-tray --scaling` | Run five real Avalonia processes on a private 2360×1620 X display with scale factors 1, 1.25, 1.5, 1.75 and 2. Check login, signup, appearance switching, Message, Overlay, emergency controls, compact layout, tray restore and a second process after Exit at each scale. The test only changes its own rendering environment. |
 | Full native | `./scripts/verify-tray` | Real browser, backend, tray icon, enrollment in a deliberately moved window, hidden receiver, OCR, disconnection, recovery, cancellation and process shutdown |
@@ -135,7 +137,7 @@ Stop foreground processes with Ctrl+C. To stop the QA data services, use `docker
 | Limit access | Withdraw one type from an active link. Check cancellation of affected invitations including Surprise, continued access for other types, unchanged guest ID and a fresh selection if the selected action vanished. Test simultaneous edits, a disabled link and the last removal. |
 | Browser recovery | Hold the socket close handshake, advance both clocks, deliver stale frames, drop the guest network and reconnect. Confirm the button is disabled immediately, a draft survives the outage, the same visit returns and no request is submitted automatically. |
 | Request timeline | Check participant-only reads, identical 404s for foreign and missing requests, device label privacy, ordered same-second events, terminal cleanup and deletion. Open details with the keyboard. In a phone-sized Safety Center, end the correct one of two visits to the same link and check the other can still send. |
-| Desktop | Unapproved fields, invalid Unicode direction controls, false grant, unsafe origin, redirect, wrong device receipt, expiry extension, clock rollback, duplicate delivery, old generation, delayed acceptance, interrupted permission save and stale stop confirmation |
+| Desktop | Unapproved fields, invalid Unicode direction controls, false grant, unsafe origin, redirect, wrong device receipt, expiry extension, clock rollback, duplicate delivery, old generation, delayed claim and start receipts, interrupted permission save and stale stop confirmation |
 | Friends and groups | Pending invitation has no permission. Scope is directional and device-specific. A stale editor cannot reinstate a withdrawn grant. Membership changes, group size limits, blocks and revocation interrupt delivery. |
 | Flows | Ambiguous JSON imports, invalid edges and cycles, unreachable nodes, unknown actions, bounded delays, manual and task triggers, changed definition, decision branch, preview without side effects, permission loss and cancellation during waits |
 | Rewards | Disabled participation, duplicate source, negative award, forged completion, foreign claims, stale price, simultaneous eligibility, account removal and ledger cursor handling |
@@ -238,7 +240,7 @@ IP_TEST_TLS_CHROMIUM=1 ./scripts/verify-debian --release "$release" --tls-fixtur
   env SSL_CERT_FILE="$fixture/cert.pem" ./scripts/verify-tray
 ```
 
-The two commands above consume five registrations in total. To repeat the concurrent withdrawal test over HTTPS and WSS, run the following command using the same test fixture. It consumes two further registrations.
+The two commands above consume five registrations in total, or six with the optional native mail case. To repeat the concurrent withdrawal test over HTTPS and WSS, run the following command using the same test fixture. It consumes two further registrations.
 
 ```sh
 ./scripts/verify-debian --release "$release" --tls-fixture "$fixture" -- \
@@ -265,12 +267,12 @@ Perform the same eleven steps by hand on Windows. Use one synthetic owner, a new
 | Step | Action | Pass condition |
 | --- | --- | --- |
 | 1 | Register in the web app. | The named owner is signed in. No devices or grants exist. |
-| 2 | Enter the exact service origin in the desktop app. Connect with the handle and password, allowing Messages. | The dashboard and browser both report a live device. |
-| 3 | Create the scoped Open Link. | A complete URL is shown once. The owner can inspect limits and expiry. |
+| 2 | Sign in to the desktop with only the handle and password. | Both clients show a connected computer with an automatic name and no permissions. There is no environment, server or permission picker. |
+| 3 | After sign-in, open **Permissions**, select Message and save. Create the scoped Open Link. | Enabling a type grants nobody access by itself. The form explains automatic delivery. A complete URL is shown once with the selected scope and limits. |
 | 4 | Click **X**. | The main window vanishes. The icon and receiver remain reachable. The web device stays online. |
 | 5 | Open the URL in the private browser. | No registration or installation. The fragment disappears. Only Message is offered. |
-| 6 | Send a message with an unambiguous synthetic phrase. | Guest sees awaiting approval. The desktop asks first and the dashboard stays hidden. |
-| 7 | Accept locally. | The desktop shows the actual phrase, the sender source and the remaining time. Decline, Dismiss and Stop must remain usable in their appropriate states. |
+| 6 | Send a message with an unambiguous synthetic phrase. | It appears automatically in a visible interaction window. The dashboard stays hidden. The browser reports the active interaction. There is no approval prompt. |
+| 7 | Check the phrase, source and remaining time. Dismiss, then send another message. | Dismissal cancels the first request. The second runs under the same grant and shows Dismiss and Emergency stop. |
 | 8 | Revoke the link while the request is executing. Repeat with another link and tray **Emergency stop**. | The relevant windows close and work is cancelled. Emergency also pauses the account and suspends links after service confirmation. |
 | 9 | Try the old guest session and URL again. | The old session cannot submit. A revoked URL is permanently invalid. The harness independently checks HTTP 410 for an ended visit. |
 | 10 | Double-click the icon. | The original dashboard returns. The process count is one. No cancelled interaction reopens. |
@@ -278,7 +280,7 @@ Perform the same eleven steps by hand on Windows. Use one synthetic owner, a new
 
 The Linux native test also checks minimize and second launch, a connection cut mid-invitation, automatic reconnect without replay, three distinct on-screen windows and a second offline Stop. It reads the local-only notice, then checks that reconnection delivers the pending account-wide pause and suspension and clears the notice.
 
-The [Windows package workflow](WINDOWS.md#hosted-windows-service-check) uses an installed copy, Chrome and Windows UI Automation on a disposable hosted worker. It shares the Linux test's loopback device relay. Its two live transport tests and the guest journey use a total of three registrations on a fresh isolated stack. The Windows test checks revocation, a connection cut during execution and the invitation's Stop button. It verifies shell registration and restores the dashboard by second launch. Check the tray gestures separately on both client editions. Never run the installer harness on a personal workstation.
+The [Windows package workflow](WINDOWS.md#hosted-windows-service-check) uses an installed copy, Chrome and Windows UI Automation on a disposable hosted worker. It shares the Linux test's loopback device relay. Its two live transport tests and the guest journey use four registrations on a fresh isolated stack, including native registration from a Friend Link. The Windows test checks revocation, a connection cut during execution and the invitation's Stop button. It verifies shell registration and restores the dashboard by second launch. Check the tray gestures separately on both client editions. Never run the installer harness on a personal workstation.
 
 ## Windows 10 and 11 acceptance
 
@@ -309,6 +311,6 @@ Use separate, fully patched x64 machines under a standard account. Include an el
 
 The [hosted Windows job](WINDOWS.md#hosted-windows-service-check) tests setup, launch, close behavior, single-instance handoff, visible Stop, Pause and Exit in a compact window, offline Stop and resume, Dismiss and Stop in a live Playground preview, a deliberately blocked settings save with local Stop and automatic retry, optional startup registration and removal, accessible Exit and uninstall on an ephemeral runner. With a taskbar it also checks close-to-tray, minimize restoration, start minimized and close-to-exit. The test asks the public shell API for the first WinForms notification icon on the receiver's own UI thread and checks its rectangle after close, minimize and Exit. It uses simulated notification callbacks to restore and open the receiver's menu, then invokes real menu items offline and with a live guest.
 
-The live Windows test also opts in to remembering an enrollment after a confirmed Stop, exits and resumes the account in a browser. The same device must reconnect after relaunch and cancel a new invitation while paused locally. Removing that device must clear the saved sign-in. A further relaunch must show the enrollment form with the local veto intact.
+The live Windows test toggles session persistence off and on, confirms Stop, exits and resumes the account in a browser. The same device must reconnect after relaunch and deny new delivery until explicit local resume. Removing that device must clear the saved sign-in. A further relaunch must show the enrollment form with the local veto intact.
 
 The offline test looks for the notification area item through UI Automation while the receiver starts hidden. When available, it invokes the standard Explorer overflow button. An exposed item must disappear on exit. If Explorer hides the item or the overflow cannot be reopened, the script reports the missing evidence. Registration and simulated callbacks cannot establish that a person can see and operate the icon. Startup registration does not exercise a real sign-out and sign-in. Use the matrix above for those checks. Record each failure with a minimal synthetic reproduction and retest after fixes.

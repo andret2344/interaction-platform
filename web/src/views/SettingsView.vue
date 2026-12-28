@@ -140,8 +140,10 @@ function confirm() {
           <div class="actions"><Monitor /><strong>{{ d.label }}</strong>
             <span class="badge" :class="{ ok: d.online && !d.stopped && d.availability !== 'dnd' }">{{ d.expiresAt <= now ? t('Expired','Wygasło') : availability(d.availability) }}</span>
           </div>
-          <small v-if="d.stopped || d.linksBlocked">{{ t('Stopped on this computer. Resume there to receive interactions or enable Open Links.',
-            'Zatrzymano na tym komputerze. Na nim możesz wznowić interakcje lub włączyć otwarte linki.') }}</small>
+          <small v-if="d.stopped">{{ t('Stopped. Resume on this computer to receive interactions.',
+            'Zatrzymano interakcje. Wznów je na tym komputerze, by znów je odbierać.') }}</small>
+          <small v-if="d.linksBlocked">{{ t('Open Links suspended. Enable them on this computer.',
+            'Otwarte linki są wstrzymane. Możesz je włączyć na tym komputerze.') }}</small>
           <small>{{ t('Expires', 'Wygasa') }} {{ date(d.expiresAt, true) }}</small>
           <ScopeSummary :permissions="d.permissions" />
         </div>

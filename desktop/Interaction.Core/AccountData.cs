@@ -27,7 +27,20 @@ public sealed record Visit(string Id, long CreatedAt, long ExpiresAt, long? Revo
 public sealed record VisitList(Visit[] Visits);
 public sealed record ActivityItem(string Id, string Kind, string Status, long CreatedAt, string Direction,
     string? Peer, string? GuestId, string? LinkId);
-public sealed record SecurityEvent(string Event, long OccurredAt);
+public sealed record SecurityEvent(string Event, long OccurredAt)
+{
+    private static readonly Dictionary<string, Localized> Labels = Load();
+
+    private static Dictionary<string, Localized> Load()
+    {
+        using var stream = typeof(SecurityEvent).Assembly.GetManifestResourceStream("activity-events.v1.json")!;
+        return System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, Localized>>(stream, Wire.Json)
+            ?? throw new InvalidDataException("Missing activity labels");
+    }
+
+    public string Label(string locale) => Labels.TryGetValue(Event, out var text) ? text.In(locale)
+        : locale == "pl" ? "Aktywność na koncie" : "Account activity";
+}
 public sealed record ActivityFeed(ActivityItem[] Interactions, SecurityEvent[] Audit);
 
 /// <summary>Validate the account UI independently of the receiver. No display value becomes a command or URL.</summary>

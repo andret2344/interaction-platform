@@ -59,6 +59,29 @@ jobs:
           echo "IP_TEST_RELEASE=$release" >> "$GITHUB_ENV"
           echo "IP_TEST_BUNDLE=$bundle" >> "$GITHUB_ENV"
           echo "IP_TEST_BUNDLE_SHA256=$(sha256sum "artifacts/$bundle" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Verify native account recovery with the packaged service and private mailbox
+        run: |
+          dotnet restore desktop/Interaction.Tests --locked-mode
+          set -a
+          source .env
+          set +a
+          unset MYSQL_ROOT_PASSWORD
+          # Keep this isolated service's rate counters separate from the browser and socket suite.
+          export APP_ENV=test REDIS_URL=redis://127.0.0.1:36379/1
+          IP_MAILBOX=$(mktemp -d "$RUNNER_TEMP/ip-native-mail.XXXXXXXX")
+          export IP_MAILBOX
+          php -S 127.0.0.1:8788 -t "$IP_TEST_RELEASE/backend/public" "$IP_TEST_RELEASE/backend/public/index.php" > /dev/null 2>&1 &
+          api=$!
+          php "$IP_TEST_RELEASE/backend/bin/mail.php" --work &
+          worker=$!
+          trap 'kill "$api" "$worker" || true' EXIT
+          unset MYSQL_PASSWORD REDIS_URL
+          export IP_TEST_ORIGIN=http://127.0.0.1:8788
+          curl --retry 8 --retry-connrefused --retry-delay 1 -fsS "$IP_TEST_ORIGIN/api/v1/health"
+          dotnet test desktop/Interaction.Tests --no-restore --filter FullyQualifiedName~NativeSignupVerification
       - name: Install browser test dependencies
         run: |
           cd web

@@ -55,6 +55,13 @@ internal sealed partial class ShellWindow
             async (device, api, ct) =>
             {
                 var account = await api.ProfileAsync(device, ct);
+                var dismiss = _ui.Button(L("Dismiss", "Zamknij"), () => Navigate("home"));
+                if (account.Handle.Equals(preview.Handle, StringComparison.OrdinalIgnoreCase))
+                    return _ui.Card(Stack(12, _ui.Title(preview.Label, 20),
+                        _ui.Text(L("This is your invitation. Share the original link with someone else.",
+                            "To Twoje zaproszenie. Udostępnij oryginalny link innej osobie.")), dismiss));
+                if (preview.Expired)
+                    return _ui.Card(Stack(12, _ui.Note(_host.Describe(new ServiceException("handoff_expired", 410))), dismiss));
                 var confirm = ActionButton(group ? L("Join group", "Dołącz do grupy") :
                     L("Accept invitation", "Przyjmij zaproszenie"), async () =>
                 {
@@ -72,7 +79,6 @@ internal sealed partial class ShellWindow
                         group ? L("You joined the group.", "Dołączono do grupy.") :
                         L("You’re now friends.", "Jesteście teraz znajomymi."));
                 });
-                confirm.IsEnabled = !preview.Expired && !account.Handle.Equals(preview.Handle, StringComparison.OrdinalIgnoreCase);
                 return _ui.Card(Stack(12, _ui.Title(preview.Label, 20),
                     _ui.Text($"{preview.DisplayName} (@{preview.Handle})"),
                     _ui.Note(group ? L($"Join {preview.Group} as @{account.Handle}. Members will see your name and handle.",
@@ -81,7 +87,7 @@ internal sealed partial class ShellWindow
                             $"Dodaj do znajomych jako @{account.Handle}. Znajomy zobaczy Twoją dostępność.")),
                     _ui.Note(L("No interaction permissions are granted.", "To nie przyznaje uprawnień do interakcji.")),
                     _ui.Note(L("Confirm by ", "Potwierdź do ") + When(preview.ValidUntil)),
-                    Actions(confirm, _ui.Button(L("Dismiss", "Zamknij"), () => Navigate("home")))));
+                    Actions(confirm, dismiss)));
             });
     }
 

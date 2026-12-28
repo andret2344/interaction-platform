@@ -15,6 +15,7 @@ const preview = ref<Preview>()
 const failure = ref('')
 const { busy, error, run } = useTask()
 const group = computed(() => preview.value?.kind === 'group')
+const own = computed(() => !!member.value && member.value.handle.toLowerCase() === preview.value?.handle.toLowerCase())
 usePageTitle(() => t('Invitation', 'Zaproszenie'))
 watch(invitationRevision, async (revision, _, cleanup) => {
   let active = true
@@ -37,7 +38,7 @@ const prepareDesktop = () => api('/invitations/handoff', 'POST', { token: invita
 function accept() {
   const token = invitationToken()
   const current = preview.value
-  if (!current || !member.value || !token) return
+  if (!current || !member.value || !token || own.value) return
   void run(async () => {
     const result = await api<{ joined: boolean }>('/invitations/accept', 'POST', { token })
     if (invitationToken() !== token) return
@@ -59,19 +60,21 @@ function close() {
       <template v-if="preview">
         <span class="tile-icon"><UsersRound v-if="group" /><UserRoundPlus v-else /></span>
         <h1>{{ group ? t('Group invitation', 'Zaproszenie do grupy') : t('Friend invitation', 'Zaproszenie do znajomych') }}</h1>
-        <p><strong>{{ preview.displayName }}</strong> @{{ preview.handle }}
+        <p v-if="own" role="status">{{ t('This is your invitation. Share the original link with someone else.',
+          'To Twoje zaproszenie. Udostępnij oryginalny link innej osobie.') }}</p>
+        <p v-else><strong>{{ preview.displayName }}</strong> @{{ preview.handle }}
           {{ group ? t('invites you to join', 'zaprasza Cię do grupy') : t('would like to be your friend.', 'chce dodać Cię do znajomych.') }}
           <strong v-if="group">{{ preview.group }}</strong>
         </p>
         <p>{{ preview.label }}</p>
         <small v-if="preview.expiresAt">{{ t('Expires', 'Wygasa') }} {{ date(preview.expiresAt,true) }}</small>
-        <p class="notice"><ShieldCheck />{{ group ?
+        <p v-if="!own" class="notice"><ShieldCheck />{{ group ?
           t('Members will see your name and handle. Joining grants no interaction permissions.', 'Członkowie zobaczą Twoje imię i nazwę użytkownika. Dołączenie nie przyznaje uprawnień do interakcji.') :
           t('Friends see your availability. You choose separately what they may send.', 'Znajomi widzą Twoją dostępność. Osobno wybierasz, co mogą wysyłać.') }}</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <template v-if="member">
           <small>{{ t('Signed in as', 'Zalogowano jako') }} @{{ member.handle }}</small>
-          <button class="primary" :disabled="busy" @click="accept">{{ group ? t('Join group', 'Dołącz do grupy') : t('Accept invitation', 'Przyjmij zaproszenie') }}</button>
+          <button v-if="!own" class="primary" :disabled="busy" @click="accept">{{ group ? t('Join group', 'Dołącz do grupy') : t('Accept invitation', 'Przyjmij zaproszenie') }}</button>
         </template>
         <div v-else class="actions">
           <RouterLink class="button primary" :to="{ path:'/login', query:{ next:'/invite' } }">{{ t('Sign in', 'Zaloguj się') }}</RouterLink>
