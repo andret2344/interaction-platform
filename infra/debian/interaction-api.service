@@ -1,5 +1,5 @@
 [Unit]
-Description=Interaction Platform HTTP pool
+Description=Yours Remotely HTTP pool
 Wants=network-online.target
 After=network-online.target mysql.service redis-server.service
 
@@ -7,14 +7,14 @@ After=network-online.target mysql.service redis-server.service
 Type=exec
 User=interaction
 Group=www-data
-WorkingDirectory=/srv/interaction-platform/current/backend
-EnvironmentFile=/etc/interaction-platform/service.env
+WorkingDirectory=/srv/yours-remotely/current/backend
+EnvironmentFile=/etc/yours-remotely/service.env
 Environment=MYSQL_USER=interaction
-LoadCredential=mysql-password:/etc/interaction-platform/mysql-password
-LoadCredential=redis-url:/etc/interaction-platform/redis-url
-RuntimeDirectory=interaction-platform-api
+LoadCredential=mysql-password:/etc/yours-remotely/mysql-password
+LoadCredential=redis-url:/etc/yours-remotely/redis-url
+RuntimeDirectory=yours-remotely-api
 RuntimeDirectoryMode=0750
-ExecStart=/usr/sbin/php-fpm8.4 -F -y /etc/interaction-platform/php-fpm.conf
+ExecStart=/usr/sbin/php-fpm8.4 -F -y /etc/yours-remotely/php-fpm.conf
 KillSignal=SIGQUIT
 KillMode=mixed
 TimeoutStopSec=15s

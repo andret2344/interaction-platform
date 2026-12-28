@@ -54,7 +54,7 @@ jobs:
       - name: Assemble an isolated Linux test service for the Windows worker
         id: build
         run: |
-          docker build -f infra/Dockerfile.api -t interaction-platform-service:dev .
+          docker build -f infra/Dockerfile.api -t yours-remotely-service:dev .
           docker build -t interaction-qa packaging/windows/qa
           image=$(docker create interaction-qa)
           docker export -o "$RUNNER_TEMP/rootfs.tar" "$image"

@@ -1,6 +1,6 @@
 # A disposable WSL 1 root for the hosted Windows check. No local configuration or test credentials.
 FROM redis:7-alpine AS cache
-FROM interaction-platform-service:dev
+FROM yours-remotely-service:dev
 COPY --from=cache /usr/local/bin/redis-server /usr/local/bin/redis-server
 COPY --chmod=0555 start-service.sh /app/start-service.sh
 COPY wsl.conf /etc/wsl.conf

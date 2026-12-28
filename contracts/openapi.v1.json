@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Interaction Platform API",
+    "title": "Yours Remotely API",
     "version": "1.0.0",
     "description": "Same-origin JSON API. Authenticated credentials are alternatives. Supplied origins must match the configured origin. All mutations require X-Interaction-Client and an object body, including DELETE. The body limit is 65,536 bytes. Reject repeated property names within each JSON object, including escaped aliases. Never put secrets in paths or queries. See docs/API.md and docs/REALTIME_PROTOCOL.md."
   },
@@ -7975,7 +7975,7 @@
         ]
       },
       "FlowDefinition": {
-        "title": "Interaction Platform flow v1",
+        "title": "Yours Remotely flow v1",
         "description": "A directed acyclic graph. The service additionally verifies reachability, one trigger, result compatibility, text safety, time and action budgets and current grants.",
         "type": "object",
         "additionalProperties": false,

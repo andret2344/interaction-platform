@@ -21,19 +21,19 @@ python3 scripts/check-docs
 (cd backend && composer validate --no-check-publish && composer install --prefer-dist --no-interaction)
 (cd backend && composer audit && composer analyse -- --no-progress)
 (cd web && npm ci && npm audit && npm run icons && npm run build && npm test)
-git diff --exit-code -- web/public desktop/Interaction.Desktop/Assets
+git diff --exit-code -- web/public desktop/YoursRemotely.Desktop/Assets
 node scripts/flow-schema.mjs
 node scripts/openapi.mjs
 git diff --exit-code -- contracts/
-dotnet restore desktop/Interaction.slnx --locked-mode
-dotnet build desktop/Interaction.slnx --no-restore
-dotnet package list --project desktop/Interaction.slnx --vulnerable --include-transitive --no-restore
-dotnet test desktop/Interaction.Tests --no-build
+dotnet restore desktop/YoursRemotely.slnx --locked-mode
+dotnet build desktop/YoursRemotely.slnx --no-restore
+dotnet package list --project desktop/YoursRemotely.slnx --vulnerable --include-transitive --no-restore
+dotnet test desktop/YoursRemotely.Tests --no-build
 ```
 
 The asset check verifies approved clip formats, peak levels and durations. Rebuilding the PWA and tray icons from the shared SVG must produce the tracked files. Composer may warn that no final project license has been chosen. Report a registry or tool error separately from a clean audit. The .NET command without `IP_TEST_ORIGIN` **skips** both live transport tests and the optional native mail test. See below to run them. To additionally validate the OpenAPI 3.1 file in an isolated Python environment with `openapi-spec-validator` installed, use `python3 -m openapi_spec_validator contracts/openapi.v1.json`.
 
-For real current-user DPAPI checks on Windows, run `dotnet test desktop/Interaction.Windows.Tests --no-build` after the solution build. Credential checks use synthetic, in-memory enrollments. They exercise origin binding, local permission reduction, opt-in and removal, malformed and expired data and protected storage. File tests use fresh temporary directories to check interrupted saves, corrupt settings and inconsistent safety flags. The three DPAPI tests and a Windows sharing violation test skip on other systems. No test reads a real user's preferences.
+For real current-user DPAPI checks on Windows, run `dotnet test desktop/YoursRemotely.Windows.Tests --no-build` after the solution build. Credential checks use synthetic, in-memory enrollments. They exercise origin binding, local permission reduction, opt-in and removal, malformed and expired data and protected storage. File tests use fresh temporary directories to check interrupted saves, corrupt settings and inconsistent safety flags. The three DPAPI tests and a Windows sharing violation test skip on other systems. No test reads a real user's preferences.
 
 For browser tests install the Playwright browser with `cd web && npx playwright install chromium`, then return to the root. On Linux, an existing compatible Chromium or Chrome can be selected using `export PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="$(command -v chromium)"`. Use a non-root session with the browser's normal protections.
 
@@ -47,7 +47,7 @@ In each Linux shell working on this QA stack, load the same environment. Source 
 set -a
 source .env
 set +a
-export COMPOSE_PROJECT_NAME=interaction-platform-qa
+export COMPOSE_PROJECT_NAME=yours-remotely-qa
 export APP_ENV=test
 export MYSQL_DATABASE=interactions_test
 export REDIS_URL=redis://127.0.0.1:36379/11
@@ -88,7 +88,7 @@ Choose a set that fits the registration limits. For example, run the protocol an
 | Protocol | `node --test tests/realtime.mjs` | Real listeners on 8789 and 8790. Origin, path, text framing, ticket, ACK, generation, replay, concurrent single-use, revocation and stop checks pass. Use `TEST_API` and `TEST_WS` for alternative local ports. |
 | Web | `cd web && npm run test:e2e` | Real HTTP and socket traffic. Two-account and mobile guest cases use a protocol test receiver. This row alone does not check native windows. |
 | Production browser | `cd web && IP_TEST_PWA=1 npm run test:e2e` | Includes the offline shell and private-cache exclusion. Test against the built site. |
-| Live device | `IP_TEST_ORIGIN=http://127.0.0.1:5173 dotnet test desktop/Interaction.Tests --no-build` | Enroll with no permissions, then authorize explicitly and receive through C# HTTP and WebSocket. Exercise all 13 Polish catalog examples, validate results and check the ledger. The native mail case skips without the private test sink. With it, verify native signup, two isolated desktops, recovery, failed code reuse, old credential rejection, fresh login and sign-out everywhere. |
+| Live device | `IP_TEST_ORIGIN=http://127.0.0.1:5173 dotnet test desktop/YoursRemotely.Tests --no-build` | Enroll with no permissions, then authorize explicitly and receive through C# HTTP and WebSocket. Exercise all 13 Polish catalog examples, validate results and check the ledger. The native mail case skips without the private test sink. With it, verify native signup, two isolated desktops, recovery, failed code reuse, old credential rejection, fresh login and sign-out everywhere. |
 | Offline native | `./scripts/verify-tray --playground` | Compact layout at 616×364, draft preservation on resize, all 13 examples, form controls, three clip choices, software playback, cancellation, local stop persistence and Exit |
 | Scaled native | `./scripts/verify-tray --scaling` | Run five real Avalonia processes on a private 2360×1620 X display with scale factors 1, 1.25, 1.5, 1.75 and 2. Check login, signup, appearance switching, Message, Overlay, emergency controls, compact layout, tray restore and a second process after Exit at each scale. At 150%, delete one safety field from the disposable profile and check that `--startup` shows the paused warning and keeps the receiver locked down after Exit. The test only changes its own rendering environment. |
 | Full native | `./scripts/verify-tray` | Real browser, backend, tray icon, enrollment in a deliberately moved window, hidden receiver, OCR, disconnection, recovery, cancellation and process shutdown |
@@ -230,7 +230,7 @@ Build the desktop beforehand. Run the transport check as an ordinary user. The c
 
 ```sh
 ./scripts/verify-debian --release "$release" --tls-fixture "$fixture" -- \
-  env SSL_CERT_FILE="$fixture/cert.pem" dotnet test desktop/Interaction.Tests --no-build --no-restore
+  env SSL_CERT_FILE="$fixture/cert.pem" dotnet test desktop/YoursRemotely.Tests --no-build --no-restore
 ```
 
 For the optional Chromium checks install `libnss3-tools` and use the Linux browser and tray dependencies above. The harness gives only the test browser a fresh home with an NSS peer entry. It also supplies `NODE_EXTRA_CA_CERTS` for the local Playwright API and socket clients. Certificate and hostname verification stay enabled. Keep these environment variables scoped to the test process.
@@ -258,7 +258,7 @@ Stop the gateway and discard the isolated data as in the HTTP check. This verifi
 
 ## Live guest and tray acceptance
 
-The Linux harness needs a Debug build of `desktop/Interaction.Desktop` for `net10.0`, the installed web dependencies and a working browser. Set `IP_BUILD_CONFIGURATION=Release` when testing a Release build. Use Xvfb, xauth, xdotool, xfwm4, xfce4-panel with a StatusNotifier plugin, dbus-x11, gdbus, ImageMagick, Tesseract with English data and the normal Linux Avalonia runtime libraries. Offline playback also needs PulseAudio, pactl and libpulse-simple. [CI](../.github/workflows/ci.yml) records the package list for a hosted Ubuntu runner.
+The Linux harness needs a Debug build of `desktop/YoursRemotely.Desktop` for `net10.0`, the installed web dependencies and a working browser. Set `IP_BUILD_CONFIGURATION=Release` when testing a Release build. Use Xvfb, xauth, xdotool, xfwm4, xfce4-panel with a StatusNotifier plugin, dbus-x11, gdbus, ImageMagick, Tesseract with English data and the normal Linux Avalonia runtime libraries. Offline playback also needs PulseAudio, pactl and libpulse-simple. [CI](../.github/workflows/ci.yml) records the package list for a hosted Ubuntu runner.
 
 The wrapper creates a disposable 1366×850 X11 display, D-Bus session, panel, preferences and browser profile. Offline audio uses a private virtual sink. Use the wrapper, never point the driver at your desktop. The live test uses a loopback-only TCP relay for the device so it can cut and restore connectivity without terminating unrelated processes. The relay passes traffic unchanged.
 
@@ -311,7 +311,7 @@ Use separate, fully patched x64 machines under a standard account. Include an el
 | Enable native notifications, mute one type, disable all ordinary notices, then try Windows notification suppression. Verify allowed work still starts, with no private message content in balloons. The tray icon, safety state and emergency controls remain accessible. Confirm the three clips at a safe volume and cancel playback. | ☐ | ☐ |
 | Install once with defaults, then sign out of Windows and back in. Check tray startup, reconnection, persistent Stop and no replay. Disable startup in Settings, reinstall over the app and check that a fresh Windows sign-in leaves it off. Repeat enabled and with installer opt-out on a clean profile. Test manual start minimized separately. | ☐ | ☐ |
 | Check default DPAPI restore and memory-only opt-out across restart and in-place reinstall. A changed origin, invalid stored credential or revocation must fail safely. | ☐ | ☐ |
-| Only on a disposable test profile, stop and exit with sign-in remembered. Remove the `safety.paused` field from `%LOCALAPPDATA%\InteractionPlatform\preferences.json` without copying or logging the file. Start with `--startup`. Expect a visible warning, local pause, links off and no connection. Remove the old device from web Settings. | ☐ | ☐ |
+| Only on a disposable test profile, stop and exit with sign-in remembered. Remove the `safety.paused` field from `%LOCALAPPDATA%\YoursRemotely\preferences.json` without copying or logging the file. Start with `--startup`. Expect a visible warning, local pause, links off and no connection. Remove the old device from web Settings. | ☐ | ☐ |
 | Explicit Exit while receiving stops audio, closes active windows and ends the process. Verify network presence clears and no automatic restart occurs. | ☐ | ☐ |
 | Uninstall and verify the per-user files and startup entry are removed. Check portable removal separately. Revoke a retained device in web Settings. | ☐ | ☐ |
 

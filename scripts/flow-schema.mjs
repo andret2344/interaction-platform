@@ -25,7 +25,7 @@ const common = { id, x: integer(-10000,10000), y: integer(-10000,10000) }
 const node = (type, fields) => object({ ...common, type: { const: type }, ...fields })
 const schema = {
   $schema: 'https://json-schema.org/draft/2020-12/schema',
-  title: 'Interaction Platform flow v1',
+  title: 'Yours Remotely flow v1',
   description: 'A directed acyclic graph. The service additionally verifies reachability, one trigger, result compatibility, text safety, time and action budgets and current grants.',
   ...object({
     version: { const: 1 },

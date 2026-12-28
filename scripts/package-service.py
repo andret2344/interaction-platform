@@ -23,7 +23,7 @@ if git('status', '--porcelain', '--', *inputs):
     raise SystemExit('Commit or set aside changes to service inputs before packaging HEAD.')
 revision = git('rev-parse', 'HEAD')
 stamp = git('show', '-s', '--format=%ct', revision)
-name = f'Interaction-Platform-service-{revision[:12]}.tar.gz'
+name = f'Yours-Remotely-service-{revision[:12]}.tar.gz'
 output = root / 'artifacts'
 output.mkdir(exist_ok=True)
 with tempfile.TemporaryDirectory(prefix='ip-service-') as name_tmp:
@@ -55,7 +55,7 @@ with tempfile.TemporaryDirectory(prefix='ip-service-') as name_tmp:
                      'contracts/activity-events.v1.json', 'contracts/service-origin.txt',
                      'backend/public/index.php', 'contracts/catalog.v1.json', 'web/dist/index.html',
                      'web/dist/sw.js', 'web/dist/third-party-notices.txt',
-                     'infra/debian/interaction-platform.nginx', 'infra/debian/php-fpm.conf',
+                     'infra/debian/yours-remotely.nginx', 'infra/debian/php-fpm.conf',
                      'infra/debian/php-worker.inc', 'infra/debian/interaction-mail.service', 'REVISION']:
             if file not in present:
                 raise SystemExit(f'Missing {file} in service archive')

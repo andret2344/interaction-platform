@@ -26,17 +26,17 @@ if ($expected -notmatch '^[0-9a-f]{64}$' -or $actual -ne $expected) {
     throw 'Installer checksum mismatch.'
 }
 $folder = Join-Path $env:RUNNER_TEMP ('interaction-smoke-' + [guid]::NewGuid().ToString('N'))
-$profileFolder = Join-Path $env:LOCALAPPDATA 'InteractionPlatform'
-$protocolKey = 'HKCU:\Software\Classes\interaction-platform'
+$profileFolder = Join-Path $env:LOCALAPPDATA 'YoursRemotely'
+$protocolKey = 'HKCU:\Software\Classes\yours-remotely'
 function Get-InteractionStartup {
     # After opt-out the key may exist with no matching value. Windows PowerShell can throw for that case.
     $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\Run')
     if ($key) {
-        try { $key.GetValue('InteractionPlatform', $null) } finally { $key.Dispose() }
+        try { $key.GetValue('YoursRemotely', $null) } finally { $key.Dispose() }
     }
 }
 if ((Test-Path $profileFolder) -or (Test-Path $protocolKey) -or (Get-InteractionStartup) -or
-    (Get-Process 'Interaction.Desktop' -ErrorAction SilentlyContinue)) {
+    (Get-Process 'YoursRemotely.Desktop' -ErrorAction SilentlyContinue)) {
     throw 'Expected an empty desktop profile.'
 }
 function Wait-InteractionState([scriptblock] $Condition, [string] $Failure) {
@@ -136,7 +136,7 @@ public static bool KeyFree(int key) {
 }
 // Send only the documented WM_HOTKEY callback to the test app's own message-only window.
 public static bool NotifyShortcut(int appPid, int key) {
-    var window = FindWindowExW(new System.IntPtr(-3), System.IntPtr.Zero, null, "Interaction Platform Emergency");
+    var window = FindWindowExW(new System.IntPtr(-3), System.IntPtr.Zero, null, "Yours Remotely Emergency");
     return window != System.IntPtr.Zero && OwnedBy(window, appPid) &&
         PostMessageW(window, 0x0312, new System.IntPtr(0x4950 + key), new System.IntPtr((key << 16) | 7));
 }
@@ -191,8 +191,8 @@ public static System.IntPtr FindIconOwner(System.IntPtr dashboard, int appPid) {
     return found;
 }
 '@
-$exe = Join-Path $folder 'Interaction.Desktop.exe'
-$menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Interaction Platform\Interaction Platform.lnk'
+$exe = Join-Path $folder 'YoursRemotely.Desktop.exe'
+$menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Yours Remotely\Yours Remotely.lnk'
 $startupCommand = '"' + $exe + '" --startup'
 function Assert-InteractionProtocol {
     $handler = (Get-Item "$protocolKey\shell\open\command").GetValue('')
@@ -208,9 +208,12 @@ function Install-InteractionApp([switch] $OptOut) {
     $install = Start-Process -FilePath $setup -Wait -PassThru -ArgumentList $options
     if ($install.ExitCode -ne 0 -or !(Test-Path $exe) -or !(Test-Path $menu)) { throw 'Setup or shortcut creation failed.' }
     Assert-InteractionProtocol
-    $version = ([xml](Get-Content (Join-Path $PSScriptRoot '..\..\desktop\Interaction.Desktop\Interaction.Desktop.csproj') -Raw)).Project.PropertyGroup.Version
+    $version = ([xml](Get-Content (Join-Path $PSScriptRoot '..\..\desktop\YoursRemotely.Desktop\YoursRemotely.Desktop.csproj') -Raw)).Project.PropertyGroup.Version
     foreach ($artifact in $exe, $setup) {
         $info = (Get-Item $artifact).VersionInfo
+        if ($info.ProductName.TrimEnd() -cne 'Yours Remotely') {
+            throw "Wrong product name on $([IO.Path]::GetFileName($artifact))."
+        }
         $numeric = ($info.FileMajorPart, $info.FileMinorPart, $info.FileBuildPart, $info.FilePrivatePart) -join '.'
         # Inno Setup pads the fixed-width text resource with spaces. Verify both values independently.
         if ($numeric -ne "$version.0" -or $info.FileVersion.TrimEnd() -ne "$version.0") {
@@ -363,11 +366,11 @@ try {
     }
     function Find-InteractionPreview {
         $dot = [char]0x00b7
-        Find-InteractionWindow "Preview $dot Message $dot Interaction Platform"
+        Find-InteractionWindow "Preview $dot Message $dot Yours Remotely"
     }
     function Test-InteractionIcon {
         # Ask only for this product's public offline status. Explorer can hide overflow items from UIA.
-        $status = "Interaction Platform $([char]0x00b7) Offline"
+        $status = "Yours Remotely $([char]0x00b7) Offline"
         $condition = [System.Windows.Automation.OrCondition]::new(
             [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $status),
             [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::HelpTextProperty, $status))

@@ -1,5 +1,11 @@
 # Decisions
 
+## Yours Remotely
+
+Use **Yours Remotely** in both languages and retain the existing symbol and palette. Use `YoursRemotely` for the desktop profile, startup value and .NET project prefix, `yours-remotely` for package and service identifiers and the invitation scheme. Keep the existing repository URL and development branch until the owner renames the repository.
+
+The renamed Windows build has a distinct installer identity. No deployed clients need migration. Isolating earlier test installations avoids inheriting a stale sign-in, claiming an unrelated handler or modifying a previous test build's startup choice.
+
 ## Restoring a saved safety profile
 
 Missing settings have a different meaning on the first launch and on a returning computer. A new profile can use constructor defaults because it has no credentials. An existing profile may still contain an encrypted live session. Without a complete local policy, restoration could discard an offline Stop or a pending withdrawal. Require every safety field, the permissions list and the sign-in choice. On error open visibly, keep the device paused with guest links off and skip restoration. A saved opt-out takes precedence over any leftover credentials.

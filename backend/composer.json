@@ -1,5 +1,5 @@
 {
-  "name": "interaction-platform/service",
+  "name": "yours-remotely/service",
   "description": "HTTP API, delivery worker and domain services",
   "type": "project",
   "require": {

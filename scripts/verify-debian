@@ -49,21 +49,21 @@ def check_templates(tmp, env):
 
 def local_site(tmp):
     # Keep one private listener. The optional TLS mode requires an existing test fixture.
-    text = (debian / 'interaction-platform.nginx').read_text()
+    text = (debian / 'yours-remotely.nginx').read_text()
     text = re.sub(r'server \{\s+listen 80;.*?\n}\n', '', text, count=1, flags=re.DOTALL)
     listener = '127.0.0.1:5173 ssl' if tls else '127.0.0.1:5173'
     text = text.replace('listen 443 ssl;', f'listen {listener};')
     text = re.sub(r'^    listen \[::\].*$', '', text, flags=re.MULTILINE)
     if tls:
         for name, file in (('fullchain', 'cert'), ('privkey', 'key')):
-            text = text.replace(f'/etc/letsencrypt/live/interactions.example.invalid/{name}.pem',
+            text = text.replace(f'/etc/letsencrypt/live/yours-remotely.example.invalid/{name}.pem',
                                 str(fixture / f'{file}.pem'))
     else:
         text = re.sub(r'^    ssl_.*$', '', text, flags=re.MULTILINE)
-    text = text.replace('wss://interactions.example.invalid', ws_origin)
-    text = text.replace('interactions.example.invalid', '127.0.0.1')
-    text = text.replace('/srv/interaction-platform/current', str(root))
-    text = text.replace('/run/interaction-platform-api', str(tmp))
+    text = text.replace('wss://yours-remotely.example.invalid', ws_origin)
+    text = text.replace('yours-remotely.example.invalid', '127.0.0.1')
+    text = text.replace('/srv/yours-remotely/current', str(root))
+    text = text.replace('/run/yours-remotely-api', str(tmp))
     listen = os.getenv('SOCKET_LISTEN', '127.0.0.1:8790')
     require(re.fullmatch(r'127\.0\.0\.1:[0-9]{1,5}', listen), 'Use a loopback WebSocket worker')
     text = text.replace('http://127.0.0.1:8790', 'http://' + listen)
@@ -83,12 +83,12 @@ access_log off;
 {text}
 }}
 ''')
-    pool = (debian / 'php-fpm.conf').read_text().replace('/run/interaction-platform-api', str(tmp))
+    pool = (debian / 'php-fpm.conf').read_text().replace('/run/yours-remotely-api', str(tmp))
     common = (debian / 'php-worker.inc').read_text()
     (tmp / 'php-worker.inc').write_text(common.replace('php_admin_value[error_log] = syslog',
                                                        'php_admin_value[error_log] = /dev/stderr'))
     (tmp / 'fpm.conf').write_text(pool.replace('error_log = syslog', 'error_log = /dev/stderr')
-                                 .replace('/etc/interaction-platform/php-worker.inc', str(tmp / 'php-worker.inc')))
+                                 .replace('/etc/yours-remotely/php-worker.inc', str(tmp / 'php-worker.inc')))
 
 
 @contextmanager

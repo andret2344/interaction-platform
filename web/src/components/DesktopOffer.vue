@@ -3,7 +3,7 @@ import { nextTick, onBeforeUnmount, ref } from 'vue'
 import { Monitor, X } from '@lucide/vue'
 import { message } from '../api'
 import { desktopOffer } from '../desktopLink'
-import { t } from '../localization'
+import { brand, t } from '../localization'
 
 const props = defineProps<{ prepare: () => Promise<unknown> }>()
 const dismissed = ref(false)
@@ -53,7 +53,7 @@ onBeforeUnmount(() => { finished = true; clear() })
   <div v-if="!dismissed" class="desktop-offer">
     <div class="offer-line">
       <a v-if="offer" ref="anchor" :href="offer.href" rel="noreferrer noopener" referrerpolicy="no-referrer"
-        class="button outline" @click="opened"><Monitor />{{ t('Open Interaction Platform', 'Otwórz Interaction Platform') }}</a>
+        class="button outline" @click="opened"><Monitor />{{ t('Open', 'Otwórz') }} {{ brand }}</a>
       <button v-else type="button" class="ghost" :disabled="busy" @click="prepare">
         <Monitor />{{ t('Use desktop app', 'Skorzystaj z aplikacji') }}
       </button>

@@ -1,10 +1,10 @@
 <Project>
   <PropertyGroup>
-    <TargetFramework Condition="'$(MSBuildProjectName)' != 'Interaction.Desktop'">net10.0</TargetFramework>
+    <TargetFramework Condition="'$(MSBuildProjectName)' != 'YoursRemotely.Desktop'">net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
-    <RuntimeIdentifiers Condition="'$(MSBuildProjectName)' != 'Interaction.Tests' and '$(MSBuildProjectName)' != 'Interaction.Windows.Tests'">win-x64</RuntimeIdentifiers>
+    <RuntimeIdentifiers Condition="'$(MSBuildProjectName)' != 'YoursRemotely.Tests' and '$(MSBuildProjectName)' != 'YoursRemotely.Windows.Tests'">win-x64</RuntimeIdentifiers>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AnalysisLevel>latest</AnalysisLevel>
     <Deterministic>true</Deterministic>

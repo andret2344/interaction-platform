@@ -11,8 +11,8 @@ if os.environ.get('IP_ISOLATED_TRAY') != '1' or not home.name.startswith('ip-tra
     raise SystemExit('Run only via scripts/verify-tray --scaling')
 capture = ['magick', 'import'] if shutil.which('magick') else ['import']
 exe = os.environ['IP_NATIVE']
-main = '^Interaction Platform$'
-preview = '^Preview.*Interaction Platform$'
+main = '^Yours Remotely$'
+preview = '^Preview.*Yours Remotely$'
 
 
 def x(*args):
@@ -61,7 +61,7 @@ def run(scale):
     folder = home / 'data' / str(px(100))
     folder.mkdir()
     env = dict(os.environ, XDG_DATA_HOME=str(folder), AVALONIA_GLOBAL_SCALE_FACTOR=str(scale))
-    prefs = folder / 'InteractionPlatform/preferences.json'
+    prefs = folder / 'YoursRemotely/preferences.json'
     with sp.Popen([exe], env=env) as app:
         try:
             window = wait(lambda: visible(main), 'Main window not shown')
@@ -80,7 +80,7 @@ def run(scale):
             label('welcome back', 630, 100, 380, 55)
             label('emergency stop', 884, 16, 186, 55)
             click(716, 415)
-            label('join interaction', 627, 98, 385, 58)
+            label('join yours remotely', 627, 98, 385, 58)
             click(103, 262)
             label('settings', 228, 15, 188, 62)
             label('appearance', 242, 90, 321, 54)

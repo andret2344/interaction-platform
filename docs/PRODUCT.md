@@ -1,6 +1,6 @@
 # Product specification
 
-Interaction Platform lets people share brief interactions within permissions they choose. A member can send and receive. The app never asks about relationship roles. A casual reaction, a shared focus timer and an audience quiz use the same permission model.
+Yours Remotely lets people share brief interactions within permissions they choose. A member can send and receive. The app never asks about relationship roles. A casual reaction, a shared focus timer and an audience quiz use the same permission model.
 
 ## Where to start
 

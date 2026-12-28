@@ -34,7 +34,7 @@ try {
     $deliver = static function (string $address, string $purpose, #[SensitiveParameter] string $code, string $locale)
         use ($domain, $config, $box): bool {
         $reset = $purpose === 'reset';
-        $subject = 'Interaction Platform - '.($reset ? 'Password reset / Zmiana hasla' : 'Email verification / Weryfikacja adresu');
+        $subject = 'Yours Remotely - '.($reset ? 'Password reset / Zmiana hasla' : 'Email verification / Weryfikacja adresu');
         $body = $locale === 'pl'
             ? ($reset ? 'Kod do zmiany hasła' : 'Kod do potwierdzenia adresu e-mail').
                 "\n\n$code\n\nKod jest ważny do 15 minut. Nie udostępniaj go nikomu. Jeśli to nie Ty, zignoruj tę wiadomość."
@@ -42,7 +42,7 @@ try {
                 "\n\n$code\n\nValid for up to 15 minutes. Never share this code. If you did not request it, ignore this email.";
         if ($config->production) {
             return @mail($address, $subject, $body, [
-                'From' => "Interaction Platform <no-reply@$domain>",
+                'From' => "Yours Remotely <no-reply@$domain>",
                 'Content-Type' => 'text/plain; charset=UTF-8',
                 'Content-Transfer-Encoding' => '8bit',
             ]);

@@ -1,16 +1,18 @@
-# Windows receiver
+# Yours Remotely for Windows
 
 Target Windows 10 22H2 or Windows 11 x64 on a machine that receives security updates. Use the Windows-specific build. Its Windows Forms NotifyIcon supplies native double-click and balloon behavior, while Avalonia owns the main and interaction windows. Ordinary startup, operation, installation and removal are per user.
+
+Yours Remotely 0.2.1 starts with a new per-user installation identity. If you tested a build from 0.2.0 or earlier, exit and uninstall it before installing this one. The new installer does not claim that build's profile, saved credentials, startup entry or invitation scheme. Within the new identity, a reinstall preserves the profile and startup choice.
 
 ## Portable build
 
 Install a current .NET 10 SDK and Python 3.11 or newer. From a PowerShell prompt in the repository root, run the following commands. The package script also runs a locked restore. The same script can cross-publish the ZIP on Linux using `python3`.
 
 ```powershell
-dotnet restore desktop/Interaction.slnx --locked-mode
-dotnet build desktop/Interaction.slnx -c Release --no-restore
-dotnet test desktop/Interaction.Tests -c Release --no-build
-dotnet test desktop/Interaction.Windows.Tests -c Release --no-build
+dotnet restore desktop/YoursRemotely.slnx --locked-mode
+dotnet build desktop/YoursRemotely.slnx -c Release --no-restore
+dotnet test desktop/YoursRemotely.Tests -c Release --no-build
+dotnet test desktop/YoursRemotely.Windows.Tests -c Release --no-build
 python scripts/check-assets
 python scripts/package-windows.py
 ```
@@ -26,12 +28,12 @@ The optional emergency shortcut starts off. Settings can register Ctrl+Alt+Shift
 For the current development version, compare the SHA-256 digest with a trusted copy before extracting. A checksum distributed with a build detects transfer damage. It cannot establish the publisher's identity.
 
 ```powershell
-$zip = Resolve-Path .\artifacts\Interaction-Platform-0.2.0-win-x64-unsigned.zip
+$zip = Resolve-Path .\artifacts\Yours-Remotely-0.2.1-win-x64-unsigned.zip
 $expected = ((Get-Content "$zip.sha256") -split ' ')[0]
 if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch' }
-$destination = Join-Path $env:LOCALAPPDATA 'Programs\Interaction Platform Portable'
+$destination = Join-Path $env:LOCALAPPDATA 'Programs\Yours Remotely Portable'
 Expand-Archive -LiteralPath $zip -DestinationPath $destination
-Start-Process (Join-Path $destination 'Interaction.Desktop.exe')
+Start-Process (Join-Path $destination 'YoursRemotely.Desktop.exe')
 ```
 
 Keep the entire folder together. Exit before moving or replacing files. Portable builds do not register for startup automatically. If you enabled it, turn it off before moving a portable copy. Installed and portable copies share the same per-user settings. Windows DPAPI protects the enrollment and account credentials, bound to the exact service origin. **Remember on this PC** defaults to on. Turning it off in Settings makes the current session memory-only. A later sign-in creates a new named enrollment. Review unused devices and their links before removing them in Settings.
@@ -51,7 +53,7 @@ Check the installer hash against a trusted value, then open the setup executable
 
 The sole automatic command is the quoted installed executable followed by `--startup` in the current user's Windows Run key. It starts in the tray, reconnects if remembered and preserves local vetoes. A missing notification area or unreadable profile forces a visible window. Repeated startup launches leave the running instance undisturbed. Manual launches normally open the dashboard. **Start minimized when opened manually** is independent.
 
-The installer registers the `interaction-platform` URL scheme in the current user's Classes key when available. It leaves another handler intact. The browser asks before presenting the final **Open Interaction Platform** link. Dismiss the offer or decline the Windows prompt to continue on the web. If no handler is installed the page remains usable. A portable ZIP does not register a handler.
+The installer registers the `yours-remotely` URL scheme in the current user's Classes key when available. It leaves another handler intact. The browser asks before presenting the final **Open Yours Remotely** link. Dismiss the offer or decline the Windows prompt to continue on the web. If no handler is installed the page remains usable. A portable ZIP does not register a handler.
 
 The protocol handler supplies `--invite` and exactly one quoted URI to the packaged executable. The client accepts only the fixed invitation scheme, host, path and one-use code described in [the API](API.md#optional-web-to-desktop-handoff). A current-user pipe forwards only an Open byte or the validated code to the first instance. No URL selects a server, runs a command, modifies startup or grants permissions. A social invitation requires account confirmation. Guests can use the same anonymous visit on either surface. Back returns to the dashboard. **End visit** ends the visit on both surfaces.
 
@@ -83,7 +85,7 @@ The installed protocol checks exercise Explorer dispatch into a hidden receiver,
 1. **Playground** runs without a server. Register or sign in from the desktop or browser. A new computer starts with no permitted types. After sign-in, choose permitted types in **Permissions**, then explicitly grant access in **People** or **Links**. Authorized interactions start automatically.
 2. **X** and **Minimize** hide the window in the notification area by default. Windows may place its icon in the overflow area. If the taskbar or this receiver's registration cannot be confirmed, the receiver stays visible and closing exits. A hidden receiver reopens at the next four-second check if the icon is missing. It attempts to restore the icon and keeps the window open. Double-click the icon to restore a hidden dashboard. Change close behavior in Settings. You can turn off launch at Windows sign-in and remembered credentials separately.
 3. **Emergency stop** works in the app, the interaction window and the tray. A local-only notice means the service has yet to confirm the change. Check the browser Safety Center on a connected device before exiting, particularly during an outage. **Exit application** terminates the receiver. Closing to tray keeps receiving enabled.
-4. To remove the app, disconnect the device or revoke it in web Settings. Choose Exit and uninstall in Windows Installed apps. The installer removes its own startup entry and the app's local preference files. For a portable copy, delete the extracted folder and remove the preference files in `%LOCALAPPDATA%\InteractionPlatform` if desired. Portable and installed copies share this Windows user's profile. Local removal does not delete the service account.
+4. To remove the app, disconnect the device or revoke it in web Settings. Choose Exit and uninstall in Windows Installed apps. The installer removes its own startup entry and the app's local preference files. For a portable copy, delete the extracted folder and remove the preference files in `%LOCALAPPDATA%\YoursRemotely` if desired. Portable and installed copies share this Windows user's profile. Local removal does not delete the service account.
 5. Check the [Windows acceptance checklist](TESTING.md#windows-10-and-11-acceptance) on both Windows versions. Desktop visibility, actual notification settings, audio devices and unexpected network loss require interactive verification.
 
 ### When the receiver needs a restart

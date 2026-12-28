@@ -8,7 +8,7 @@ import sys
 import wave
 
 root = Path(__file__).resolve().parents[1]
-folder = root / 'desktop/Interaction.Desktop/Assets/Audio'
+folder = root / 'desktop/YoursRemotely.Desktop/Assets/Audio'
 sound = json.loads((root / 'contracts/catalog.v1.json').read_text(encoding='utf-8'))['interactions']['sound']
 clips = set(sound['fields']['clip']['options'])
 

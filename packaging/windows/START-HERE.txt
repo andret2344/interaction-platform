@@ -1,10 +1,10 @@
-Interaction Platform
+Yours Remotely
 Windows 10/11 x64  |  Unsigned development build
 
 Check SHA-256 against a trusted copy. The installer works for the current
 Windows user. It starts the app in the system tray at sign-in by default.
 Clear the startup box during setup or change it in Settings. For a portable
-copy, extract the full ZIP and run Interaction.Desktop.exe. Portable copies
+copy, extract the full ZIP and run YoursRemotely.Desktop.exe. Portable copies
 do not register for startup automatically. The .NET runtime is included.
 
 1. Try Playground offline. For online features the review build uses the
@@ -25,7 +25,7 @@ do not register for startup automatically. The .NET runtime is included.
 
 Before removal, sign out or revoke the device. Exit. Use Windows Installed
 apps for a setup install. For a portable copy, disable startup before
-deleting the folder. Both use %LOCALAPPDATA%\InteractionPlatform.
+deleting the folder. Both use %LOCALAPPDATA%\YoursRemotely.
 Local removal does not delete the account on the service.
 
 See README.md, docs/SECURITY.md and docs/TESTING.md in the matching source.
@@ -33,13 +33,13 @@ THIRD-PARTY-NOTICES.txt contains the notices for bundled dependencies.
 
 ---
 
-Interaction Platform
+Yours Remotely
 Windows 10/11 x64  |  Niepodpisana wersja rozwojowa
 
 Porównaj sumę SHA-256 z zaufaną kopią. Instalator działa na bieżącym koncie
 Windows. Domyślnie po zalogowaniu uruchamia aplikację w zasobniku. Możesz
 odznaczyć autostart podczas instalacji lub wyłączyć go w Ustawieniach.
-Wersję przenośną rozpakuj w całości i otwórz Interaction.Desktop.exe.
+Wersję przenośną rozpakuj w całości i otwórz YoursRemotely.Desktop.exe.
 Nie włącza ona sama autostartu. Środowisko .NET jest w zestawie.
 
 1. Plac zabaw działa bez internetu. Funkcje online w tej wersji korzystają
@@ -62,5 +62,5 @@ Nie włącza ona sama autostartu. Środowisko .NET jest w zestawie.
 
 Przed usunięciem wyloguj się lub cofnij dostęp urządzenia. Zamknij aplikację.
 Odinstaluj ją w ustawieniach Windows. W wersji przenośnej wyłącz autostart
-przed usunięciem folderu. Obie wersje korzystają z %LOCALAPPDATA%\InteractionPlatform.
+przed usunięciem folderu. Obie wersje korzystają z %LOCALAPPDATA%\YoursRemotely.
 Usunięcie plików z komputera nie usuwa konta w usłudze.

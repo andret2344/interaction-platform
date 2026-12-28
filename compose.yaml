@@ -1,7 +1,7 @@
-name: interaction-platform
+name: yours-remotely
 
 x-php: &php
-  image: interaction-platform-service:dev
+  image: yours-remotely-service:dev
   pull_policy: never
   # A stopped dependency loses its Docker DNS record. Bound lookups separately from
   # socket I/O to keep resolution delays within the gateway's heartbeat budget.

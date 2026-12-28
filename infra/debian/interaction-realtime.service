@@ -1,5 +1,5 @@
 [Unit]
-Description=Interaction Platform WebSocket gateway and flow scheduler
+Description=Yours Remotely WebSocket gateway and flow scheduler
 Wants=network-online.target
 After=network-online.target mysql.service redis-server.service
 
@@ -7,12 +7,12 @@ After=network-online.target mysql.service redis-server.service
 Type=exec
 User=interaction
 Group=interaction
-WorkingDirectory=/srv/interaction-platform/current/backend
-EnvironmentFile=/etc/interaction-platform/service.env
+WorkingDirectory=/srv/yours-remotely/current/backend
+EnvironmentFile=/etc/yours-remotely/service.env
 Environment=MYSQL_USER=interaction
-LoadCredential=mysql-password:/etc/interaction-platform/mysql-password
-LoadCredential=redis-url:/etc/interaction-platform/redis-url
-RuntimeDirectory=interaction-platform-realtime
+LoadCredential=mysql-password:/etc/yours-remotely/mysql-password
+LoadCredential=redis-url:/etc/yours-remotely/redis-url
+RuntimeDirectory=yours-remotely-realtime
 RuntimeDirectoryMode=0700
 ExecStart=/usr/bin/php8.4 -d zend.exception_ignore_args=1 bin/realtime.php start
 KillSignal=SIGINT

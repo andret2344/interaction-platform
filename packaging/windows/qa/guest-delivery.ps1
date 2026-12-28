@@ -19,7 +19,7 @@ function Confirm-Step([string] $Name) {
 function Open-InteractionProtocol {
     Assert-InteractionProtocol
     $code = Read-BrowserInput '^h_[a-zA-Z0-9_-]{43}$'
-    $launch = [Diagnostics.ProcessStartInfo]::new('interaction-platform://invite/' + $code)
+    $launch = [Diagnostics.ProcessStartInfo]::new('yours-remotely://invite/' + $code)
     $launch.UseShellExecute = $true
     [Diagnostics.Process]::Start($launch)
 }
@@ -42,7 +42,7 @@ function Assert-DashboardHidden {
     }
 }
 function Find-Delivery {
-    Find-InteractionWindow "Interaction $([char]0x00b7) Interaction Platform"
+    Find-InteractionWindow "Interaction $([char]0x00b7) Yours Remotely"
 }
 function Wait-GuestDelivery {
     Wait-InteractionState { (Find-Delivery) -ne [IntPtr]::Zero } 'Missing interaction.'

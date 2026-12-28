@@ -50,7 +50,7 @@ jobs:
       - name: Build and verify the service archive
         run: |
           python3 scripts/package-service.py
-          bundle="Interaction-Platform-service-${GITHUB_SHA:0:12}.tar.gz"
+          bundle="Yours-Remotely-service-${GITHUB_SHA:0:12}.tar.gz"
           (cd artifacts && sha256sum --check "$bundle.sha256")
           release=$(mktemp -d "$RUNNER_TEMP/ip-release.XXXXXXXX")
           tar -xzf "artifacts/$bundle" -C "$release"
@@ -64,7 +64,7 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Verify native account recovery with the packaged service and private mailbox
         run: |
-          dotnet restore desktop/Interaction.Tests --locked-mode
+          dotnet restore desktop/YoursRemotely.Tests --locked-mode
           set -a
           source .env
           set +a
@@ -81,7 +81,7 @@ jobs:
           unset MYSQL_PASSWORD REDIS_URL
           export IP_TEST_ORIGIN=http://127.0.0.1:8788
           curl --retry 8 --retry-connrefused --retry-delay 1 -fsS "$IP_TEST_ORIGIN/api/v1/health"
-          dotnet test desktop/Interaction.Tests --no-restore --filter FullyQualifiedName~NativeSignupVerification
+          dotnet test desktop/YoursRemotely.Tests --no-restore --filter FullyQualifiedName~NativeSignupVerification
       - name: Install browser test dependencies
         run: |
           cd web
@@ -153,7 +153,7 @@ jobs:
       - name: Rebuild the tray and PWA icons
         run: |
           npm run icons
-          git diff --exit-code -- public ../desktop/Interaction.Desktop/Assets
+          git diff --exit-code -- public ../desktop/YoursRemotely.Desktop/Assets
       - run: npm audit --audit-level=high
       - run: npm run typecheck
       - run: npm test
@@ -184,11 +184,11 @@ jobs:
           .\scripts\init-env.ps1
           if ($first -ne (Get-FileHash .env).Hash) { throw 'Changed existing environment file' }
       - run: dotnet restore --locked-mode
-      - run: dotnet build Interaction.slnx --no-restore -c Release
-      - run: dotnet test Interaction.Tests --no-build -c Release
+      - run: dotnet build YoursRemotely.slnx --no-restore -c Release
+      - run: dotnet test YoursRemotely.Tests --no-build -c Release
       - name: Verify credential protection with Windows DPAPI
         if: runner.os == 'Windows'
-        run: dotnet test Interaction.Windows.Tests --no-build -c Release
+        run: dotnet test YoursRemotely.Windows.Tests --no-build -c Release
       - name: Verify the offline Playground with a private display and audio sink
         if: runner.os == 'Linux'
         working-directory: .
@@ -229,9 +229,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends dbus-x11 xfwm4 xfce4-panel xvfb xauth xdotool imagemagick tesseract-ocr tesseract-ocr-eng
-          dotnet restore desktop/Interaction.slnx --locked-mode
-          dotnet build desktop/Interaction.Desktop --no-restore -f net10.0
-          IP_TEST_ORIGIN=http://127.0.0.1:5173 dotnet test desktop/Interaction.Tests --no-restore
+          dotnet restore desktop/YoursRemotely.slnx --locked-mode
+          dotnet build desktop/YoursRemotely.Desktop --no-restore -f net10.0
+          IP_TEST_ORIGIN=http://127.0.0.1:5173 dotnet test desktop/YoursRemotely.Tests --no-restore
           ./scripts/verify-tray
       - name: Create and remove optional synthetic data
         run: |

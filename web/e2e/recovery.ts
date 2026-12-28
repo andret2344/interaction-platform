@@ -14,7 +14,7 @@ export async function recoverAccount(page: Page, handle: string, password: strin
       for (const file of await readdir(box)) {
         if (!/^[0-9a-f]{32}\.eml$/.test(file)) continue
         const mail = await readFile(join(box, file), 'utf8')
-        if (mail.startsWith('To: ' + address + '\n') && mail.includes(purpose)) {
+        if (mail.startsWith('To: ' + address + '\nSubject: Yours Remotely - ' + purpose)) {
           code = mail.match(/\n([0-9A-F]{16})\n/)?.[1] ?? ''
           return !!code
         }

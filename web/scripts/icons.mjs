@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { Resvg } from '@resvg/resvg-js'
 
 const root = new URL('../public/', import.meta.url)
-const desktop = new URL('../../desktop/Interaction.Desktop/Assets/', import.meta.url)
+const desktop = new URL('../../desktop/YoursRemotely.Desktop/Assets/', import.meta.url)
 mkdirSync(desktop, { recursive: true })
 const source = readFileSync(new URL('mark.svg', root), 'utf8')
 function png(svg, width) {

@@ -1,5 +1,5 @@
 [Unit]
-Description=Interaction Platform account mail
+Description=Yours Remotely account mail
 Wants=network-online.target
 After=network-online.target mysql.service redis-server.service
 
@@ -7,11 +7,11 @@ After=network-online.target mysql.service redis-server.service
 Type=simple
 User=interaction
 Group=interaction
-WorkingDirectory=/srv/interaction-platform/current/backend
-EnvironmentFile=/etc/interaction-platform/service.env
+WorkingDirectory=/srv/yours-remotely/current/backend
+EnvironmentFile=/etc/yours-remotely/service.env
 Environment=MYSQL_USER=interaction
-LoadCredential=mysql-password:/etc/interaction-platform/mysql-password
-LoadCredential=redis-url:/etc/interaction-platform/redis-url
+LoadCredential=mysql-password:/etc/yours-remotely/mysql-password
+LoadCredential=redis-url:/etc/yours-remotely/redis-url
 ExecStart=/usr/bin/php8.4 -d zend.exception_ignore_args=1 bin/mail.php --work
 Restart=on-failure
 RestartSec=10s

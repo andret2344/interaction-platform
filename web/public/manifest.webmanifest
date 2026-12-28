@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Interaction Platform",
-  "short_name": "Interactions",
+  "name": "Yours Remotely",
+  "short_name": "Yours Remotely",
   "description": "Connect your devices and share invitations to interact.",
   "start_url": "/",
   "scope": "/",

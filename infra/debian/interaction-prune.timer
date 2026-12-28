@@ -1,5 +1,5 @@
 [Unit]
-Description=Run Interaction Platform retention cleanup daily
+Description=Run Yours Remotely retention cleanup daily
 
 [Timer]
 OnCalendar=*-*-* 03:15:00 UTC

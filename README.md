@@ -1,6 +1,6 @@
 <img src="web/public/mark.svg" alt="" width="58" height="58">
 
-# Interaction Platform
+# Yours Remotely
 
 Share a message, a quiz or a short break with someone at their desktop. You choose which computer can receive each type and who may send it. Allowed interactions start automatically. You can dismiss one or stop everything at any time. A guest needs only a browser and an Open Link.
 
@@ -67,20 +67,20 @@ The initializer derives local passwords from secure random bytes and leaves an e
 
 ## Run the desktop
 
-For a portable build, verify the SHA-256 from a trusted source, extract the **whole** Windows x64 archive to a new folder and run `Interaction.Desktop.exe`. A self-contained build includes the runtime. See [building and installing on Windows](docs/WINDOWS.md) for the per-user installer, sign-in startup, removal and signing requirements.
+For a portable build, verify the SHA-256 from a trusted source, extract the **whole** Windows x64 archive to a new folder and run `YoursRemotely.Desktop.exe`. A self-contained build includes the runtime. See [building and installing on Windows](docs/WINDOWS.md) for the per-user installer, sign-in startup, removal and signing requirements.
 
 To run from source install the .NET 10 SDK. On Windows 10 or 11 x64, run the following in PowerShell.
 
 ```powershell
-dotnet restore desktop/Interaction.slnx --locked-mode
-dotnet run --project desktop/Interaction.Desktop --framework net10.0-windows --no-restore
+dotnet restore desktop/YoursRemotely.slnx --locked-mode
+dotnet run --project desktop/YoursRemotely.Desktop --framework net10.0-windows --no-restore
 ```
 
 On Linux with a graphical session, X11 or XWayland, a StatusNotifier host, libnotify and PulseAudio compatibility libraries, use the portable Avalonia target.
 
 ```sh
-dotnet restore desktop/Interaction.slnx --locked-mode
-dotnet run --project desktop/Interaction.Desktop --framework net10.0 --no-restore
+dotnet restore desktop/YoursRemotely.slnx --locked-mode
+dotnet run --project desktop/YoursRemotely.Desktop --framework net10.0 --no-restore
 ```
 
 Minimize and **X** normally hide the main window in the tray. Requests can still arrive. Double-click the icon to return. Use **Exit application** to terminate the process. Close behavior is configurable. New Windows installations start in the tray at sign-in by default. You can opt out during setup or change this in Settings. The Windows client remembers the session by default using current-user DPAPI. Disable it on a shared computer. If no tray host is available, closing exits.

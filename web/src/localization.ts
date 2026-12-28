@@ -3,7 +3,7 @@ import { formatCount, type CountUnit } from './counts'
 import { preferences } from './storage'
 import type { Accent, Availability, Locale, RequestSummary } from './models'
 
-export const brand = 'Interaction Platform'
+export const brand = 'Yours Remotely'
 // Use public section names only. Browser history and tab previews may persist them.
 export function usePageTitle(section: () => string | undefined) {
   watchEffect(() => {

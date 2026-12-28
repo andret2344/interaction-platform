@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="YoursRemotely.Core/YoursRemotely.Core.csproj" />
+  <Project Path="YoursRemotely.Desktop/YoursRemotely.Desktop.csproj" />
+  <Project Path="YoursRemotely.Tests/YoursRemotely.Tests.csproj" />
+  <Project Path="YoursRemotely.Windows.Tests/YoursRemotely.Windows.Tests.csproj" />
+</Solution>

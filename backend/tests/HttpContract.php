@@ -10,7 +10,7 @@ use Symfony\Component\HttpFoundation\{Request, Response};
 /** Exercise the same OpenAPI shapes that consumers see. No example payload or credential is logged. */
 final class HttpContract
 {
-    private const BASE = 'https://interaction.example.invalid/v1';
+    private const BASE = 'https://yours-remotely.example.invalid/v1';
     private static ?object $spec = null;
     private static ?Validator $validator = null;
     private static array $verified = [];

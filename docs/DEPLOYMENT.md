@@ -21,7 +21,7 @@ docker compose ps -a
 curl -fsS http://127.0.0.1:5173/api/v1/health
 ```
 
-The API, mail, migration and WebSocket services share the local `interaction-platform-service:dev` image. Build it through `migrate` before the first start. The short-lived migration container should exit successfully. The five services with health checks should be healthy. Confirm the local mail worker stays running and produces a verification message for a synthetic address. The single public entry point on this machine is `http://127.0.0.1:5173`. Use this exact origin in a browser. Desktop review builds already target it. The proxy sends API requests to PHP's development server and upgrades `/ws` to Workerman. Development IP limits are shared at the proxy. The PHP built-in server and plain HTTP are for loopback only.
+The API, mail, migration and WebSocket services share the local `yours-remotely-service:dev` image. Build it through `migrate` before the first start. The short-lived migration container should exit successfully. The five services with health checks should be healthy. Confirm the local mail worker stays running and produces a verification message for a synthetic address. The single public entry point on this machine is `http://127.0.0.1:5173`. Use this exact origin in a browser. Desktop review builds already target it. The proxy sends API requests to PHP's development server and upgrades `/ws` to Workerman. Development IP limits are shared at the proxy. The PHP built-in server and plain HTTP are for loopback only.
 
 * The initializer preserves an existing `.env`. Do not copy blank passwords from `.env.example`. Restrict its file permissions to the local user. Avoid printing the resolved Compose config, shell tracing or recording HTTP traffic.
 * MySQL persists in the project volume. Redis state is temporary. Host tools reach MySQL on 33306 and Redis on 36379, both on loopback. Keep this stack off shared or untrusted hosts. Never port-forward it as a public demo.
@@ -45,7 +45,7 @@ Use Git, GNU tar, PHP 8.4 with the extensions in [composer.json](../backend/comp
 ```sh
 python3 scripts/package-service.py
 cd artifacts
-sha256sum --check Interaction-Platform-service-*.tar.gz.sha256
+sha256sum --check Yours-Remotely-service-*.tar.gz.sha256
 ```
 
 The script reads a limited set of tracked paths at HEAD. It installs production PHP dependencies from the lockfile without plugins or scripts, checks the platform, builds the Vue app from `npm ci` and inspects the archive members. The resulting archive contains `REVISION`, `backend` including vendor and migrations, `contracts`, `infra/debian` and `web/dist`. The generated `web/dist/third-party-notices.txt` carries the terms for bundled web dependencies, including the font and icon set. Serve it at the root with the static files. It is also available for download in Settings. Keep build dependencies off the runtime host. Verify the SHA-256 against a value obtained through a trusted channel. Checksums do not prove authorship.
@@ -53,8 +53,8 @@ The script reads a limited set of tracked paths at HEAD. It installs production 
 On pushes to `develop/**`, the [platform workflow](../.github/workflows/ci.yml) retains the tested service archive and its checksum as the `service-bundle` artifact for seven days. Use a successful run of the intended revision. Unzip the Actions download in an empty directory, compare the inner tarball digest with the **Confirm the tested archive before handoff** step and check the full commit ID before extracting. The separate Windows testing filesystem is disposable and contains no deployment bundle.
 
 ```sh
-sha256sum --check Interaction-Platform-service-*.tar.gz.sha256
-tar -xOf Interaction-Platform-service-*.tar.gz REVISION
+sha256sum --check Yours-Remotely-service-*.tar.gz.sha256
+tar -xOf Yours-Remotely-service-*.tar.gz REVISION
 ```
 
 ### 2. Prepare the machine
@@ -68,8 +68,8 @@ php-fpm8.4 -i | grep -E '^Opcode Caching => Up and Running$'
 php8.4 -r 'foreach (["pdo_mysql","mbstring","pcntl","posix"] as $e) if (!extension_loaded($e)) exit(1); exit(defined("PASSWORD_ARGON2ID") ? 0 : 1);'
 useradd --system --user-group --no-create-home --shell /usr/sbin/nologin interaction
 useradd --system --user-group --no-create-home --shell /usr/sbin/nologin interaction-migrate
-install -d -o root -g root -m 0755 /srv/interaction-platform/releases
-install -d -o root -g root -m 0700 /etc/interaction-platform
+install -d -o root -g root -m 0755 /srv/yours-remotely/releases
+install -d -o root -g root -m 0700 /etc/yours-remotely
 ```
 
 Allocate memory for PHP-FPM concurrency and the database. Each concurrent password operation uses 64 MiB in Argon2id alone. The sample caps the regular pool at six workers and reserves a separate queue with up to two more workers for withdrawal and receiver decisions. Include both pools in the database connection and memory budgets. Size them from actual latency and memory measurements. Confirm that OPcache is running in FPM itself. It caches PHP bytecode independently of the browser and the CLI.
@@ -98,7 +98,7 @@ Use local TCP protected by the host boundary. The included PDO settings do not c
 Copy one reviewed archive to a private staging directory. Set `bundle` to its absolute path and verify it before extraction. No application user should have write access to this tree.
 
 ```sh
-base=/srv/interaction-platform
+base=/srv/yours-remotely
 revision=$(tar -xOf "$bundle" REVISION)
 printf '%s\n' "$revision" | grep -Eq '^[0-9a-f]{40}$' || exit 1
 release="$base/releases/$revision"
@@ -106,13 +106,13 @@ mkdir -m 0755 "$release"
 tar --no-same-owner --same-permissions -xzf "$bundle" -C "$release"
 cd "$release/infra/debian"
 install -m 0644 interaction-*.service interaction-prune.timer /etc/systemd/system/
-install -m 0644 php-fpm.conf php-worker.inc /etc/interaction-platform/
-install -m 0644 interaction-platform.nginx /etc/nginx/sites-available/interaction-platform
+install -m 0644 php-fpm.conf php-worker.inc /etc/yours-remotely/
+install -m 0644 yours-remotely.nginx /etc/nginx/sites-available/yours-remotely
 ```
 
-On first installation create `/etc/interaction-platform/service.env` from `service.env.example`. Set `APP_ENV=prod`, the exact HTTPS origin without a trailing slash, database name, host, port and `SOCKET_LISTEN=127.0.0.1:8790`. Each unit sets its database username. Do not put credentials in this environment file. Set up three root-owned mode 0600 files, one value per file without quotes. A single final newline is fine.
+On first installation create `/etc/yours-remotely/service.env` from `service.env.example`. Set `APP_ENV=prod`, the exact HTTPS origin without a trailing slash, database name, host, port and `SOCKET_LISTEN=127.0.0.1:8790`. Each unit sets its database username. Do not put credentials in this environment file. Set up three root-owned mode 0600 files, one value per file without quotes. A single final newline is fine.
 
-| File under `/etc/interaction-platform/` | Value |
+| File under `/etc/yours-remotely/` | Value |
 | --- | --- |
 | `mysql-password` | Normal application database password |
 | `migration-password` | Schema migration user's separate password |
@@ -120,7 +120,7 @@ On first installation create `/etc/interaction-platform/service.env` from `servi
 
 systemd mounts these with `LoadCredential`. Only the migration unit receives the schema user's password. The API master's group is `www-data` so nginx can reach both mode 0660 sockets. PHP-FPM clears the general environment and allows only the settings listed in `php-worker.inc`. The gateway writes runtime files to its private directory in `/run`. Do not use verbose FPM config dumps in logs.
 
-Replace every instance of `interactions.example.invalid` in nginx with the same hostname as `APP_ORIGIN`. Supply a valid full certificate chain and its protected private key at the configured paths. Check the renewal and reload procedure before enabling HSTS. A dedicated origin keeps unrelated scripts out of the service worker's scope. Use a separate rejecting default virtual host for other names. Adjust IPv6 listeners if unavailable. No inbound Forwarded or X-Forwarded-For value supplies client identity here. With a trusted edge, explicitly restrict nginx real-IP handling to that edge's addresses.
+Replace every instance of `yours-remotely.example.invalid` in nginx with the same hostname as `APP_ORIGIN`. Supply a valid full certificate chain and its protected private key at the configured paths. Check the renewal and reload procedure before enabling HSTS. A dedicated origin keeps unrelated scripts out of the service worker's scope. Use a separate rejecting default virtual host for other names. Adjust IPv6 listeners if unavailable. No inbound Forwarded or X-Forwarded-For value supplies client identity here. With a trusted edge, explicitly restrict nginx real-IP handling to that edge's addresses.
 
 ### 4. Migrate and start
 
@@ -134,9 +134,9 @@ systemd-analyze verify /etc/systemd/system/interaction-*.service /etc/systemd/sy
 systemctl start interaction-migrate.service
 # Enable mail only after reviewing the relay and sandbox as described above.
 systemctl enable --now interaction-api.service interaction-realtime.service interaction-mail.service
-test -S /run/interaction-platform-api/api.sock
-test -S /run/interaction-platform-api/withdrawal.sock
-ln -s /etc/nginx/sites-available/interaction-platform /etc/nginx/sites-enabled/interaction-platform
+test -S /run/yours-remotely-api/api.sock
+test -S /run/yours-remotely-api/withdrawal.sock
+ln -s /etc/nginx/sites-available/yours-remotely /etc/nginx/sites-enabled/yours-remotely
 nginx -t
 systemctl reload nginx
 ```
@@ -147,7 +147,7 @@ Check the public health endpoint, the private status of MySQL and Redis, a brows
 
 ```sh
 systemctl is-active interaction-api interaction-realtime interaction-mail
-curl --fail --silent --show-error https://interactions.example.invalid/api/v1/health
+curl --fail --silent --show-error https://yours-remotely.example.invalid/api/v1/health
 systemctl enable --now interaction-prune.timer
 systemctl list-timers interaction-prune.timer
 ```
@@ -156,11 +156,11 @@ Review [retention](SECURITY.md#data-lifecycle) before enabling the timer. The da
 
 ```sh
 systemd-run --wait --pipe --collect --uid=interaction --gid=interaction \
-  -p EnvironmentFile=/etc/interaction-platform/service.env \
+  -p EnvironmentFile=/etc/yours-remotely/service.env \
   -p Environment=MYSQL_USER=interaction \
-  -p LoadCredential=mysql-password:/etc/interaction-platform/mysql-password \
-  -p LoadCredential=redis-url:/etc/interaction-platform/redis-url \
-  /usr/bin/php8.4 /srv/interaction-platform/current/backend/bin/prune.php --dry-run
+  -p LoadCredential=mysql-password:/etc/yours-remotely/mysql-password \
+  -p LoadCredential=redis-url:/etc/yours-remotely/redis-url \
+  /usr/bin/php8.4 /srv/yours-remotely/current/backend/bin/prune.php --dry-run
 ```
 
 ### Maintenance and recovery

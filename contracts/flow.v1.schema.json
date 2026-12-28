@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Interaction Platform flow v1",
+  "title": "Yours Remotely flow v1",
   "description": "A directed acyclic graph. The service additionally verifies reachability, one trigger, result compatibility, text safety, time and action budgets and current grants.",
   "type": "object",
   "additionalProperties": false,

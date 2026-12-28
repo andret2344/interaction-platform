@@ -1,4 +1,4 @@
-# Interaction Platform engineering guide
+# Yours Remotely engineering guide
 
 Read docs/PROGRESS.md on resumption. Inspect git status and recent history before editing. Work on a dedicated branch and preserve unrelated changes. Record meaningful changes, tests actually run and outstanding risks in the progress log. Keep source, comments, commits and technical docs in English. Ship UI copy in English and Polish.
 

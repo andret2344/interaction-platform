@@ -1,6 +1,6 @@
 # Engineering checkpoint
 
-Original objective: deliver a complete neutral, bilingual interaction platform, including a Windows tray receiver, browser control surface and anonymous Open Links, real service, safety controls, flows, rewards and repeatable verification. See PRODUCT.md.
+The objective is to deliver Yours Remotely in English and Polish, including a Windows tray receiver, browser control surface and anonymous Open Links, real service, safety controls, flows, rewards and repeatable verification. See PRODUCT.md.
 
 Branch `develop/interaction-platform` from `a6bbb8d`. Use `git log -1 --oneline` for the latest checkpoint. Never merge directly to main.
 
@@ -348,7 +348,7 @@ Previous checkpoint `ba2f67f`.
 
 Previous checkpoint `135a350`.
 
-* All five checks passed on 135a350 (51681185245), including 3 Windows DPAPI tests. The expanded Windows packaging job 51681185278 got past install, close, restore and minimize, then failed while checking for an absent InteractionPlatform value in an existing Run key. Windows PowerShell threw despite SilentlyContinue. Read the value with the .NET registry API and an explicit null default. The opt-out assertion remains in place.
+* All five checks passed on 135a350 (51681185245), including 3 Windows DPAPI tests. The expanded Windows packaging job 51681185278 got past install, close, restore and minimize, then failed while checking for a missing app startup value in an existing Run key. Windows PowerShell threw despite SilentlyContinue. Read the value with the .NET registry API and an explicit null default. The opt-out assertion remains in place.
 * Rerun the expanded smoke job on Windows to confirm the correction. In parallel, reproduce small work areas with a private Xvfb desktop at 800×500. The original 1080×732 window placed emergency controls and Exit outside the work area. Fit it and check both languages, Settings and Playground before shipping.
 
 ## 40 · Keep desktop safety controls in view at compact sizes
@@ -1047,3 +1047,11 @@ Previous checkpoint `113a218`. No application changes in this checkpoint.
 * Verified the service archive from the build commit, including 1,769 entries, a second migration pass, the isolated MySQL 8.4 restore drill and restricted local HTTPS and WSS. All 79 .NET tests including private mail passed. The concurrent withdrawal run with three receivers, nine visits and six submissions observed the last stopped snapshot after 67 ms in this local sample. Live browser-to-tray delivery, reconnect, Stop, recovery and Exit passed on that stack. A separate Chromium run exercised 30 real visits, the guest admission limit, manual retry and withdrawal from an older history page.
 * Validated the extracted source against 368 tracked files, initialized and preserved private settings with both Bash and PowerShell, checked Compose configuration, verified the portable ZIP's 303 entries and checked the self-contained Windows x64 GUI and runtimes. Public DNS, production email delivery, signing and deployment remain outside this review.
 * The private mailbox guard rejected an extra local browser run in a shell without `APP_ENV=test`. Made this setting explicit in the packaged browser command. The service CI run above already exercised the full recovery path with the guard enabled. Updated the manual matrix for account isolation, status changes, preset snapshots, muted notifications and incomplete profile recovery.
+
+## 123 · Name the product Yours Remotely
+
+Previous checkpoint `4bcda60`. Both 0.2.0 workflows and all six jobs after that documentation checkpoint passed. The local six-case Chromium rerun with the private mailbox and explicit test environment also passed.
+
+* Named the product Yours Remotely throughout the desktop, web app, PWA, account mail, API documentation, review archives, service templates and Windows installer. Renamed the .NET projects, assembly metadata, profile, tray and startup registration. Retained the original artwork, repository address, branch and historical evidence. Version 0.2.1 distinguishes these review builds from the earlier unsigned packages.
+* The invitation offer, strict client validator, single-instance tests and per-user Windows registration now use `yours-remotely://invite/`. The URL still takes only the short-lived handoff code. The Windows installation identity is separate from previous development builds. Remove those manually before testing.
+* Both desktop targets built without warnings. All 76 offline core tests, 29 portable settings cases and 61 web tests passed. Three live and four Windows-only cases were excluded from those local runs. All five scaled Avalonia checks (100% through 200%) passed, including the updated registration title. Added offline PWA identity, Windows product resource and private mailbox subject assertions for the next integration run.

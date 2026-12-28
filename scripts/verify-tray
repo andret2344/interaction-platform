@@ -22,7 +22,7 @@ if not (shutil.which('magick') or shutil.which('import')):
 build = os.getenv('IP_BUILD_CONFIGURATION', 'Debug')
 if build not in ('Debug', 'Release'):
     raise SystemExit('IP_BUILD_CONFIGURATION must be Debug or Release.')
-exe = root / f'desktop/Interaction.Desktop/bin/{build}/net10.0/Interaction.Desktop'
+exe = root / f'desktop/YoursRemotely.Desktop/bin/{build}/net10.0/YoursRemotely.Desktop'
 if not exe.is_file():
     raise SystemExit(f'Build the Linux desktop in {build} first.')
 with tempfile.TemporaryDirectory(prefix='ip-tray-') as name:

@@ -25,13 +25,13 @@ function windows(selector: '--name' | '--class', pattern: string, retries = 2): 
   return found.stdout.trim().split(/\s+/).filter(Boolean)
 }
 const visible = (title: string) => windows('--name', title).length !== 0
-const main = () => visible('^Interaction Platform$')
-const interaction = () => visible('^Interaction .+ Interaction Platform$')
+const main = () => visible('^Yours Remotely$')
+const interaction = () => visible('^Interaction .+ Yours Remotely$')
 const tray = () => execFileSync('gdbus', ['call', '--session', '--dest', 'org.kde.StatusNotifierWatcher',
   '--object-path', '/StatusNotifierWatcher', '--method', 'org.freedesktop.DBus.Properties.Get',
   'org.kde.StatusNotifierWatcher', 'RegisteredStatusNotifierItems'], { encoding: 'utf8' }).includes('StatusNotifierItem')
 function windowPositions() {
-  const ids = windows('--name', '^Interaction .+ Interaction Platform$')
+  const ids = windows('--name', '^Interaction .+ Yours Remotely$')
   return ids.map(window => {
     const details = x('getwindowgeometry', '--shell', window)
     const value = (key: string) => Number(details.split('\n').find(line => line.startsWith(key + '='))?.split('=')[1])
@@ -57,8 +57,8 @@ function containsText(title: string, text: string, crop?: string) {
   const words = execFileSync('tesseract', ['stdin', 'stdout', '-l', 'eng'], { input: image, encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] })
   return words.toLowerCase().replace(/\s+/g, ' ').includes(text)
 }
-const displayed = () => containsText('^Interaction .+ Interaction Platform$', 'coffee together')
-const unconfirmed = () => containsText('^Interaction Platform$', 'waiting for the service', '850x180+215+62')
+const displayed = () => containsText('^Interaction .+ Yours Remotely$', 'coffee together')
+const unconfirmed = () => containsText('^Yours Remotely$', 'waiting for the service', '850x180+215+62')
 function panelMenu() {
   // Select the actual Xfce popup window. An interaction behind it also has an Emergency stop button.
   const panels = windows('--class', '^(wrapper-.*|xfce4-panel)$')
@@ -106,18 +106,18 @@ test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore a
     await expect.poll(main, { message: 'Native dashboard visible' }).toBe(true)
     await expect.poll(tray, { message: 'System tray registration' }).toBe(true)
     await delay(500)
-    const dashboard = x('search', '--onlyvisible', '--name', '^Interaction Platform$')
+    const dashboard = x('search', '--onlyvisible', '--name', '^Yours Remotely$')
     x('windowminimize', dashboard)
     await expect.poll(main, { message: 'Minimize hides dashboard' }).toBe(false)
     expect(tray()).toBe(true)
     const second = spawnSync(process.env.IP_NATIVE!, [], { stdio: 'ignore', timeout: 7000 })
     expect(second.status).toBe(0)
     await expect.poll(main, { message: 'Second launch restores first process' }).toBe(true)
-    expect(x('search', '--onlyvisible', '--name', '^Interaction Platform$')).toBe(dashboard)
+    expect(x('search', '--onlyvisible', '--name', '^Yours Remotely$')).toBe(dashboard)
     // Restoring a window can change its screen position. Exercise that case deliberately.
     x('windowmove', '--sync', dashboard, '30', '44')
     focus(dashboard)
-    await expect.poll(() => containsText('^Interaction Platform$', 'welcome back', '410x64+630+100'),
+    await expect.poll(() => containsText('^Yours Remotely$', 'welcome back', '410x64+630+100'),
       { message: 'Enrollment form ready before typing' }).toBe(true)
     inside(dashboard, 725, 188)
     input(user.handle)
@@ -130,7 +130,7 @@ test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore a
     expect((await api(page, '/me')).devices[0].permissions).toEqual([])
     focus(dashboard)
     x('key', '--clearmodifiers', 'ctrl+p')
-    await expect.poll(() => containsText('^Interaction Platform$', 'permissions', '405x75+210+0'),
+    await expect.poll(() => containsText('^Yours Remotely$', 'permissions', '405x75+210+0'),
       { message: 'Separate permission editor opened' }).toBe(true)
     // Check Message and Reaction using only the local permission panel's keyboard navigation.
     x('key', '--clearmodifiers', '--delay', '130', 'space', 'Tab', 'Tab', 'Tab', 'space', 'ctrl+s')
@@ -145,13 +145,13 @@ test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore a
     await expect(button(visitor, 'Send request')).toBeEnabled()
     await expect(button(visitor, 'Reaction')).toHaveCount(0)
     const token = await guestToken(visitor)
-    const launch = 'interaction-platform://invite/' + await desktopCode(visitor)
+    const launch = 'yours-remotely://invite/' + await desktopCode(visitor)
     const forwarded = spawnSync(process.env.IP_NATIVE!, ['--invite', launch], { stdio: 'ignore', timeout: 7000 })
     expect(forwarded.status).toBe(0)
-    await expect.poll(() => containsText('^Interaction Platform$', 'guest panel', '820x62+216+80'),
+    await expect.poll(() => containsText('^Yours Remotely$', 'guest panel', '820x62+216+80'),
       { message: 'Tray launch opened a guest view in the original window' }).toBe(true)
-    expect(x('search', '--onlyvisible', '--name', '^Interaction Platform$')).toBe(dashboard)
-    await expect.poll(() => containsText('^Interaction Platform$', 'desktop online', '520x80+236+132'),
+    expect(x('search', '--onlyvisible', '--name', '^Yours Remotely$')).toBe(dashboard)
+    await expect.poll(() => containsText('^Yours Remotely$', 'desktop online', '520x80+236+132'),
       { message: 'Browser visit continued with the same target' }).toBe(true)
     expect((await api(visitor, '/guest/session', undefined, 'GET', token)).requests).toHaveLength(0)
     focus(dashboard)

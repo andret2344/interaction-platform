@@ -16,10 +16,10 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 DESKTOP = ROOT / 'desktop'
-PROJECT = DESKTOP / 'Interaction.Desktop'
+PROJECT = DESKTOP / 'YoursRemotely.Desktop'
 PACKAGING = ROOT / 'packaging/windows'
 OUTPUT = ROOT / 'artifacts'
-APP = 'Interaction.Desktop'
+APP = 'YoursRemotely.Desktop'
 
 
 def require(valid, reason):
@@ -31,7 +31,7 @@ def verify(stage, version):
     """Check release structure and PE headers without executing a Windows binary on the build host."""
     required = [
         f'{APP}.exe', f'{APP}.dll', f'{APP}.deps.json', f'{APP}.runtimeconfig.json',
-        'Interaction.Core.dll', 'Avalonia.Win32.dll', 'System.Windows.Forms.dll',
+        'YoursRemotely.Core.dll', 'Avalonia.Win32.dll', 'System.Windows.Forms.dll',
         'System.Security.Cryptography.ProtectedData.dll', 'coreclr.dll', 'hostfxr.dll', 'hostpolicy.dll',
         'libHarfBuzzSharp.dll', 'libSkiaSharp.dll', 'av_libglesv2.dll',
     ]
@@ -62,7 +62,7 @@ def notices(libraries):
     """Carry the actual restored component notices, independently of any future project license."""
     obj = json.loads((PROJECT / 'obj/project.assets.json').read_text(encoding='utf-8-sig'))
     packages = [Path(p) for p in obj['packageFolders']]
-    output = ['Third-party components bundled with Interaction Platform',
+    output = ['Third-party components bundled with Yours Remotely',
               'These notices apply to their respective components only.', '']
     texts = {}
     for key in sorted(libraries):
@@ -129,17 +129,17 @@ def portable(stage, archive):
 def package(compiler=None):
     version = ET.parse(PROJECT / f'{APP}.csproj').findtext('.//Version')
     require(version and re.fullmatch(r'\d+\.\d+\.\d+', version), 'Expected a three-part development build version')
-    base = f'Interaction-Platform-{version}-win-x64-unsigned'
+    base = f'Yours-Remotely-{version}-win-x64-unsigned'
     OUTPUT.mkdir(exist_ok=True)
     env = {**os.environ, 'DOTNET_GENERATE_ASPNET_CERTIFICATE': 'false', 'DOTNET_CLI_TELEMETRY_OPTOUT': '1'}
-    subprocess.run(['dotnet', 'restore', 'Interaction.slnx', '--locked-mode'], cwd=DESKTOP, check=True, env=env)
+    subprocess.run(['dotnet', 'restore', 'YoursRemotely.slnx', '--locked-mode'], cwd=DESKTOP, check=True, env=env)
     with tempfile.TemporaryDirectory(prefix='package-', dir=OUTPUT) as temp:
         work = Path(temp)
         published = work / 'publish'
         stage = work / 'windows'
         subprocess.run(['dotnet', 'publish', str(PROJECT), '-f', 'net10.0-windows', '-c', 'Release',
                         '--no-restore', '-r', 'win-x64', '--self-contained', 'true',
-                        '-p:InteractionReview=true', '-p:DebugType=None', '-p:DebugSymbols=false', '-o', str(published)],
+                        '-p:YoursRemotelyReview=true', '-p:DebugType=None', '-p:DebugSymbols=false', '-o', str(published)],
                        cwd=DESKTOP, check=True, env=env)
         shutil.copytree(published, stage, ignore=shutil.ignore_patterns('*.pdb'))
         libraries = verify(stage, version)

@@ -14,8 +14,8 @@ if (os.getenv('IP_ISOLATED_TRAY') != '1' or not home.name.startswith('ip-tray-')
 catalog = json.loads((Path(__file__).resolve().parents[1] / 'contracts/catalog.v1.json')
                      .read_text(encoding='utf-8'))['interactions']
 capture = ['magick', 'import'] if shutil.which('magick') else ['import']
-main = '^Interaction Platform$'
-preview = '^Preview.*Interaction Platform$'
+main = '^Yours Remotely$'
+preview = '^Preview.*Yours Remotely$'
 
 
 def require(valid, detail):
@@ -195,7 +195,7 @@ def checks(app):
     click(379, 325, target)
     wait(lambda: not window(preview), 'Emergency stop did not close preview')
     sleep(.3)
-    settings = json.loads((home / 'data/InteractionPlatform/preferences.json').read_text(encoding='utf-8'))
+    settings = json.loads((home / 'data/YoursRemotely/preferences.json').read_text(encoding='utf-8'))
     require(settings['safety']['paused'] and settings['safety']['linksOff'], 'Emergency stop did not persist')
     click(249, 797)
     require(app.wait(timeout=4) == 0, 'Exit failed')
