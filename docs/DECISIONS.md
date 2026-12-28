@@ -1,5 +1,13 @@
 # Decisions
 
+## Restoring a saved safety profile
+
+Missing settings have a different meaning on the first launch and on a returning computer. A new profile can use constructor defaults because it has no credentials. An existing profile may still contain an encrypted live session. Without a complete local policy, restoration could discard an offline Stop or a pending withdrawal. Require every safety field, the permissions list and the sign-in choice. On error open visibly, keep the device paused with guest links off and skip restoration. A saved opt-out takes precedence over any leftover credentials.
+
+## Verifying review packages
+
+Record a digest for the installer and another for the portable build inside each Windows artifact. Normalize ZIP entry order, attributes and source timestamps, then build twice on the same runner. This catches accidental variation from cache or local clock metadata. Different toolchains can still change binaries. Check each separately and leave Authenticode signing to an authorized release process.
+
 ## Binding a flow to its initiating session
 
 A flow can outlast an individual interaction. Direct submission tracking alone left the scheduler free to start a later step after browser sign-out. Keep a session reference for each active run, cap all deadlines by that session's expiry, and check it before every scheduler advance. Revoke a session and stop its active, delayed and armed work under the same account lock. Drop that reference on termination. A second authenticated session can still inspect the history or start a new authorized run.

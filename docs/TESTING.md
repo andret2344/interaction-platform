@@ -247,10 +247,10 @@ The two commands above consume five registrations in total, or six with the opti
   env NODE_EXTRA_CA_CERTS="$fixture/cert.pem" node --test tests/pilot.mjs
 ```
 
-The following full browser suite needs a fresh test stack or a new registration window. It consumes all eight registrations including the harness check.
+The following full browser suite needs a fresh test stack or a new registration window. It consumes all eight registrations including the harness check. To exercise verification and password reset, run the private test mail worker as described [above](#isolated-services-and-a-fast-development-loop) and export the same absolute `IP_MAILBOX` directory in the browser test shell. The browser test requires its own `APP_ENV=test` when the mailbox is present. Setting it on the PHP worker alone will cause the test to refuse access.
 
 ```sh
-IP_TEST_TLS_CHROMIUM=1 ./scripts/verify-debian --release "$release" --tls-fixture "$fixture" -- \
+APP_ENV=test IP_TEST_TLS_CHROMIUM=1 ./scripts/verify-debian --release "$release" --tls-fixture "$fixture" -- \
   bash -ec 'cd web && IP_TEST_PWA=1 node node_modules/@playwright/test/cli.js test'
 ```
 
@@ -296,6 +296,9 @@ Use separate, fully patched x64 machines under a standard account. Include an el
 | Confirm the emergency shortcut starts disabled. In Settings choose Ctrl+Alt+Shift+F8. With notifications off, start an authorized interaction, minimize the dashboard and focus another app. Press the combination once. Verify immediate cancellation and persistent Stop, including offline. Switch to F9 or F10, confirm the prior combination is free and disable it. Check collision feedback and availability after Exit. | ☐ | ☐ |
 | Minimize to tray, then restore by double-click and by Open. Verify that X normally hides and optional close-to-exit terminates. | ☐ | ☐ |
 | Complete steps 1–11 above with the real browser and service. Check automatic execution while hidden, dismissal and real message content. | ☐ | ☐ |
+| Register in the app, then sign in on a second desktop using the same account. Repeat from a web-created account. Confirm distinct editable default names, no permission questions and no enabled types. Change a single desktop's permissions after sign-in. Verify the other computer is unchanged. | ☐ | ☐ |
+| Select a target computer by name. Switch that computer between Online, Away, Do not disturb and Offline in the app and tray. Confirm authorized delivery in the first two states, cancellation and no new starts in the last two. Return to Online and verify no replay. Revoke that desktop remotely during delivery and check the other one remains available. | ☐ | ☐ |
+| Accept a friend invitation and join a group. Check that neither enables delivery. Apply a preset to one friend, selected group members and an Open Link, then edit the preset. Confirm the grants keep their original limits and a later group member has no access. Withdraw one grant during execution and verify independent access is unaffected. | ☐ | ☐ |
 | Launch a second copy while hidden and visible. Verify one receiver, one icon and restoration of the existing window. | ☐ | ☐ |
 | In Edge, Chrome and Firefox open a Friend Link, Group Link and Open Link. Stay in the browser, decline the external protocol prompt, try again with no installed handler and then use the installed app cold, minimized and already open. Verify one window, preserved guest PIN gate, expiry, no implicit acceptance or permission changes, cancellation on either surface and no surviving owned protocol registration after uninstall. | ☐ | ☐ |
 | Exercise tray pause, resume, link suspension and emergency during several requests and a flow delay. Verify cancellation and no replay after enabling access. | ☐ | ☐ |
@@ -305,9 +308,10 @@ Use separate, fully patched x64 machines under a standard account. Include an el
 | At **each** of 100%, 125%, 150%, 175% and 200% display scaling, check login, registration, dashboard, Settings, Permissions, sharing and confirmation panels, a Message, quiz and Overlay. In English and Polish verify sharp text and icons, reachable buttons, scrollable content, compact layout, Tab order, Escape, Narrator and visible Stop. | ☐ | ☐ |
 | Place monitors at 100% and 175% or 200% side by side, with the secondary left of or above the primary. Move the dashboard and active card across them in both directions. Minimize to tray, restore, exit, reopen and check size and position. Repeat maximized, then disconnect the secondary while hidden and while closed. Verify the entire restored window fits the available working area. | ☐ | ☐ |
 | With Follow system selected, switch Windows between dark and light while editing and during an active preview. Verify immediate colors and contrast, preserved fields, focus and countdown. Check manual light and dark overrides, all accent choices and reduced motion. | ☐ | ☐ |
-| Test native notifications enabled, disabled and suppressed by Windows. No private message content in the balloon. Confirm the three clips at a safe volume and cancel playback. | ☐ | ☐ |
+| Enable native notifications, mute one type, disable all ordinary notices, then try Windows notification suppression. Verify allowed work still starts, with no private message content in balloons. The tray icon, safety state and emergency controls remain accessible. Confirm the three clips at a safe volume and cancel playback. | ☐ | ☐ |
 | Install once with defaults, then sign out of Windows and back in. Check tray startup, reconnection, persistent Stop and no replay. Disable startup in Settings, reinstall over the app and check that a fresh Windows sign-in leaves it off. Repeat enabled and with installer opt-out on a clean profile. Test manual start minimized separately. | ☐ | ☐ |
 | Check default DPAPI restore and memory-only opt-out across restart and in-place reinstall. A changed origin, invalid stored credential or revocation must fail safely. | ☐ | ☐ |
+| Only on a disposable test profile, stop and exit with sign-in remembered. Remove the `safety.paused` field from `%LOCALAPPDATA%\InteractionPlatform\preferences.json` without copying or logging the file. Start with `--startup`. Expect a visible warning, local pause, links off and no connection. Remove the old device from web Settings. | ☐ | ☐ |
 | Explicit Exit while receiving stops audio, closes active windows and ends the process. Verify network presence clears and no automatic restart occurs. | ☐ | ☐ |
 | Uninstall and verify the per-user files and startup entry are removed. Check portable removal separately. Revoke a retained device in web Settings. | ☐ | ☐ |
 
