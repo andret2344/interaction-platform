@@ -32,6 +32,8 @@ component('IdReceipt', record({ id }))
 const key = component('RequestId', { ...pattern('^[a-f0-9]{32}$'), description: 'Generate a fresh 128-bit random value for each intentional submission. Reuse is rejected.' })
 const version = component('Revision', pattern('^[a-f0-9]{64}$'))
 const time = component('Timestamp', { ...int(), format: 'int64', description: 'Unix time in seconds, UTC.' })
+const serverTimeMs = component('ServerTimeMs', { ...int(1, 253402300799999), format: 'int64',
+  description: 'Service Unix time in milliseconds at issue. Bound to this one-time exchange. Never derive an offset from a socket frame.' })
 const empty = component('Empty', record({}))
 const problem = component('Problem', record({ error: str(), field: nullable(str()) }))
 const handle = component('Handle', pattern('^[a-zA-Z0-9_]{3,32}$'))
@@ -137,8 +139,8 @@ component('Handoff', record({ code: token('h'), expiresAt: time }))
 component('HandoffCode', record({ code: token('h') }))
 component('HandoffTicket', record({ ticket: token('x') }))
 component('HandoffPreview', one(
-  record({ ...invitation, ticket: token('x'), validUntil: time }),
-  record({ kind: either('guest'), token: token('v'), expiresAt: time }),
+  record({ ...invitation, ticket: token('x'), validUntil: time, serverTimeMs }),
+  record({ kind: either('guest'), token: token('v'), expiresAt: time, serverTimeMs }),
 ))
 component('InvitationJoined', record({ kind: invitation.kind, joined: flag }))
 component('Invitations', record({ invitations: list(issuedInvitation, 300) }))
@@ -280,7 +282,7 @@ component('Rewards', record({ ...totals, ...page, rewards: list(reward, 100) }))
 component('Ledger', record(page))
 component('Totals', record(totals))
 component('TicketRequest', { oneOf: [record({}), record({ protocol: { const: 2 } })], description: 'Device receivers require protocol 2. Members and guests send an empty object.' })
-component('Ticket', record({ ticket: token('t'), expiresIn: { const: 15 }, version: { const: 1 } }))
+component('Ticket', record({ ticket: token('t'), expiresIn: { const: 15 }, version: { const: 1 }, serverTimeMs }))
 component('Health', record({ version: { const: 1 }, status: { const: 'ready' } }))
 component('Deleted', record({ deleted: { const: true } }))
 component('Respond', record({ accept: flag }))

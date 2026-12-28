@@ -7,7 +7,7 @@ The [OpenAPI 3.1 document](../contracts/openapi.v1.json) describes all paths, re
 * Use the application origin and prefix every path below with `/api/v1`. For development the full readiness URL is `http://127.0.0.1:5173/api/v1/health`. Use HTTPS in production. Do not follow redirects with credentials.
 * Use UTF-8 JSON. For every write including DELETE send `Content-Type: application/json`, `X-Yours-Remotely-Client: 1` and a JSON object. Send `{}` for parameterless actions. A supplied `Origin` must exactly equal `APP_ORIGIN`. Cross-origin browser access is unsupported.
 * The request body limit is 65,536 bytes. Send only declared properties, with unique names, proper booleans and integers. A repeated name in one object, even if spelled with Unicode escapes, returns `400 invalid_json` before applying the action. Strings render as plain text. The server trims labels and rejects invisible-only text, control characters and unsafe text direction overrides. It validates relationships across fields and current consent after structural validation.
-* Resource IDs and client-generated `requestId` values have 32 lowercase hexadecimal digits. Use cryptographically random IDs. Timestamps are Unix seconds. Durations and relative expiries are whole seconds. A definition `revision` or reward `version` is an opaque consistency value and confers no authority.
+* Resource IDs and client-generated `requestId` values have 32 lowercase hexadecimal digits. Use cryptographically random IDs. Timestamps are Unix seconds except for the explicitly named `serverTimeMs` (Unix milliseconds). Durations and relative expiries are whole seconds. A definition `revision` or reward `version` is an opaque consistency value and confers no authority.
 * All responses are private and non-cacheable. Do not record bodies, cookies, headers, link URLs or query strings in telemetry. No API accepts credential query parameters. Credentials are scoped to one origin and must stay out of any third-party tool.
 
 | Credential | Obtain | Send |
@@ -17,6 +17,8 @@ The [OpenAPI 3.1 document](../contracts/openapi.v1.json) describes all paths, re
 | Native account | A separate `accountToken` from the same credential exchange | `Authorization: Bearer <native-account-token>` on routes marked `desktop` in OpenAPI. Use the device token for the socket and local controls. |
 | Guest | `POST /guest/access` with the secret fragment value and optional PIN | `Authorization: Bearer <guest-token>` without cookies. Never send the original link secret as this bearer. |
 | WebSocket | `POST /socket/ticket` using one of the above | Send the ticket in the first JSON frame at `/ws` within four seconds of connecting. Redemption is single-use. |
+
+`POST /socket/ticket` and `POST /handoffs/redeem` return an additional `serverTimeMs` observation at issue. A native client can bound its clock from this one exchange. A ticket is still one-use with a relative `expiresIn` of 15 seconds. The observation never changes a ticket, visit, grant or device deadline. See [receiver timing](REALTIME_PROTOCOL.md#receiver-time).
 
 Use the returned computer name. For a duplicate name at sign-in, the service adds the first free suffix from ` (2)` through ` (20)`, truncating the base to fit 60 Unicode characters. An explicit rename to another current computer’s name returns `409 device_name_taken`. Matching ignores case. Device IDs remain the authorization targets, even when a name is reused.
 

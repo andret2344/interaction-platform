@@ -12,6 +12,7 @@ public sealed class DeviceTransportTests
 {
     [Theory]
     [InlineData("invitation_link_used", "Invitation link used", "Użyto linku z zaproszeniem")]
+    [InlineData("interaction_reported", "Abuse report saved", "Zapisano zgłoszenie nadużycia")]
     [InlineData("group_permission_revoked", "Group permission withdrawn", "Cofnięto uprawnienia w grupie")]
     [InlineData("unknown_event", "Account activity", "Aktywność na koncie")]
     public void NotificationsUseLocalLabelsWithoutExposingUnknownEventKeys(string key, string english, string polish)
@@ -148,6 +149,57 @@ public sealed class DeviceTransportTests
         await reply;
         Assert.Equal(307, error.Status);
         Assert.False(other.Pending());
+    }
+
+    [Fact]
+    public async Task LocallyExpiredNewEnrollmentAndUnreliableTicketDiagnoseTimeWithoutConnecting()
+    {
+        using var origin = Listen();
+        using var api = new DeviceApi(Root(origin));
+        using var timer = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var ct = timer.Token;
+        var stale = Device with { Permissions = [], Expires = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 10 };
+        var reply = Reply(origin, JsonSerializer.Serialize(stale, Wire.Json), ct);
+        await Assert.ThrowsAsync<ClockSkewException>(() => api.EnrollAsync("tester", Guid.NewGuid().ToString("N"), Device.Label, ct));
+        await reply;
+        var ticket = new { ticket = "t_" + new string('A', 43), version = 1, expiresIn = 15,
+            serverTimeMs = DateTimeOffset.UtcNow.AddMinutes(-10).ToUnixTimeMilliseconds() };
+        reply = Reply(origin, JsonSerializer.Serialize(ticket), ct);
+        await using var frames = api.ReceiveAsync(Device, ct).GetAsyncEnumerator(ct);
+        await Assert.ThrowsAsync<ClockSkewException>(() => frames.MoveNextAsync().AsTask());
+        await reply;
+        Assert.False(origin.Pending());
+    }
+
+    [Theory]
+    [InlineData(-60)]
+    [InlineData(60)]
+    public async Task HandoffAndGuestPanelUseTheirOwnExchangeTime(int offset)
+    {
+        using var origin = Listen();
+        using var api = new DeviceApi(Root(origin));
+        using var timer = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var ct = timer.Token;
+        var now = DateTimeOffset.UtcNow.AddSeconds(offset);
+        var launch = DesktopLaunch.Parse(["--invite", "yours-remotely://invite/h_" + new string('A', 43)])!;
+        // With raw local time one looks expired and the other exceeds the service lifetime.
+        var expiresAt = now.ToUnixTimeSeconds() + (offset < 0 ? 30 : 1800);
+        var guest = new { kind = "guest", token = "v_" + new string('B', 43), expiresAt, serverTimeMs = now.ToUnixTimeMilliseconds() };
+        var reply = Reply(origin, JsonSerializer.Serialize(guest), ct);
+        var access = Assert.IsType<GuestAccess>(await api.RedeemAsync(launch, ct));
+        await reply;
+        Assert.False(access.Expired);
+        var panel = new GuestPanel(Device.Id, ["message"], true, expiresAt, false, false, null, 5, 1, []);
+        reply = Reply(origin, JsonSerializer.Serialize(panel, Wire.Json), ct);
+        Assert.True((await api.GuestAsync(access, ct)).CanSend);
+        await reply;
+        var social = new { kind = "friend", ticket = "x_" + new string('C', 43), label = "Test", group = (string?)null,
+            handle = "friend", displayName = "Test", expiresAt = (long?)null, serverTimeMs = now.ToUnixTimeMilliseconds(),
+            validUntil = now.ToUnixTimeSeconds() + (offset < 0 ? 30 : 600) };
+        reply = Reply(origin, JsonSerializer.Serialize(social), ct);
+        var preview = Assert.IsType<SocialInvitation>(await api.RedeemAsync(launch, ct));
+        await reply;
+        Assert.False(preview.Expired);
     }
 
     [Fact]

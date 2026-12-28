@@ -57,7 +57,11 @@ public sealed record AvailabilityState(string Availability, long SafetyRevision)
     public static bool Allows(string? value) => value is "online" or "away";
 }
 
-public sealed record StateFrame(int V, string Type, long Seq, long ServerTime, DeviceSnapshot Data);
+public sealed record StateFrame(int V, string Type, long Seq, long ServerTime, DeviceSnapshot Data)
+{
+    // Only the local transport can attach evidence from this connection's ticket exchange.
+    [System.Text.Json.Serialization.JsonIgnore] internal ServiceClock? Timing { get; init; }
+}
 
 public sealed record Decision(string Id, string Status, long Deadline);
 public sealed record SafetyState(bool Paused, bool LinksSuspended, long SafetyRevision);

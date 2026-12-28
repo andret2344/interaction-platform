@@ -93,7 +93,7 @@ final readonly class Api
         $this->route('POST', '/invitations/preview', '', fn ($a, $b, $id, $ip) => $s->invitations->preview($b, $ip));
         $this->route('POST', '/invitations/handoff', '', fn ($a, $b, $id, $ip) => $s->handoffs->invitation($b, $ip), 201);
         $this->route('POST', '/guest/handoff', 'guest', fn ($a, $b, $id, $ip) => $s->handoffs->guest($a, $b, $ip), 201);
-        $this->route('POST', '/handoffs/redeem', '', fn ($a, $b, $id, $ip) => $s->handoffs->redeem($b, $ip));
+        $this->route('POST', '/handoffs/redeem', '', fn ($a, $b, $id, $ip) => self::timed($s->handoffs->redeem($b, $ip)));
         $this->route('POST', '/handoffs/accept', 'desktop', fn ($a, $b, $id, $ip) => $s->handoffs->accept($a, $b, $ip));
         $this->route('POST', '/invitations/accept', 'member desktop', fn ($a, $b, $id, $ip) => $s->invitations->accept($a, $b, $ip));
         $this->route('GET', '/links', 'member desktop', fn ($a, $b, $id, $ip, Request $r) =>
@@ -142,8 +142,14 @@ final readonly class Api
             } else {
                 $body->only();
             }
-            return $s->auth->ticket($a);
+            return self::timed($s->auth->ticket($a));
         });
+    }
+
+    /** A fresh one-time exchange supplies an independent clock sample before any socket frame. */
+    private static function timed(array $receipt): array
+    {
+        return $receipt + ['serverTimeMs'=>(int) floor(microtime(true) * 1000)];
     }
 
     private function session(array $session, int $status = 200): JsonResponse

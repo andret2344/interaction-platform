@@ -7,6 +7,17 @@ use YoursRemotely\Support\{Fault, Secrets};
 
 final class AuthenticationTest extends ApiCase
 {
+    public function testOneTimeTicketCarriesAServiceClockSampleInMilliseconds(): void
+    {
+        $device = $this->enroll($this->member());
+        $before = (int) floor(microtime(true) * 1000);
+        $response = $this->send('POST', '/socket/ticket', ['protocol'=>2], $device['token']);
+        self::assertIsInt($response['serverTimeMs']);
+        self::assertGreaterThanOrEqual($before, $response['serverTimeMs']);
+        self::assertLessThanOrEqual((int) floor(microtime(true) * 1000), $response['serverTimeMs']);
+        self::assertSame(15, $response['expiresIn']);
+    }
+
     public function testSignInLimitsAreSharedByClientsButIsolateTheSourceOfFailures(): void
     {
         $m = $this->member();

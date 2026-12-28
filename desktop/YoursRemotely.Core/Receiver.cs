@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace YoursRemotely.Core;
 
-public enum ConnectionStatus { Offline, Connecting, Online, Retrying, Revoked, InvalidState, RestartRequired, UpdateRequired }
+public enum ConnectionStatus { Offline, Connecting, Online, Retrying, Revoked, InvalidState, ClockSkew, RestartRequired, UpdateRequired }
 
 // Constructor defaults apply only to a new profile. A partial saved policy cannot silently clear a veto.
 public sealed record LocalSafety(
@@ -271,6 +271,7 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
             {
                 // Keep the tray menu stable across repeated offline attempts.
                 Status = Gate.RestartRequired ? ConnectionStatus.RestartRequired :
+                    Status == ConnectionStatus.ClockSkew ? ConnectionStatus.ClockSkew :
                     firstAttempt ? ConnectionStatus.Connecting : ConnectionStatus.Retrying;
                 firstAttempt = false;
                 Changed?.Invoke();
@@ -314,6 +315,7 @@ public sealed class Receiver(IDeviceTransport api, Enrollment device, Catalog ca
                 Status = ConnectionStatus.Revoked;
                 terminal = true;
             }
+            catch (ClockSkewException) { Status = ConnectionStatus.ClockSkew; }
             catch (Exception e) when (e is InvalidDataException or System.Text.Json.JsonException or ArgumentException)
             {
                 Status = ConnectionStatus.InvalidState;

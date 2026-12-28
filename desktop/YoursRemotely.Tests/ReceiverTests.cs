@@ -204,7 +204,7 @@ public sealed class ReceiverTests
             Frame(State with { Grants = [State.Grants[0], State.Grants[0]] }),
             Frame(State with { Grants = [State.Grants[0] with { Id = "" }] }),
             Frame(State with { DeviceId = GrantId }), Frame(State with { Requests = [Request, Request] }),
-            Frame(State, 2), Frame(State) with { V = 2 }, Frame(State) with { ServerTime = Now - 90 },
+            Frame(State, 2), Frame(State) with { V = 2 },
         })
         {
             var fresh = new ConsentGate(Catalog, Device, State.ExpiresAt, ["message"], new ManualClock());
@@ -272,6 +272,145 @@ public sealed class ReceiverTests
     [InlineData("https://receiver.example.invalid:8443/")]
     public void TrustedServerOriginsRetainTheirAuthority(string value) =>
         Assert.Equal(value.TrimEnd('/'), DeviceApi.Origin(value).GetLeftPart(UriPartial.Authority));
+
+    [Theory]
+    [InlineData(-5)]
+    [InlineData(5)]
+    public void UnmeasuredClockKeepsTheOriginalFiveSecondBoundary(int offset)
+    {
+        var clock = new ManualClock();
+        clock.Adjust(0, offset);
+        var gate = new ConsentGate(Catalog, Device, State.ExpiresAt, ["message"], clock);
+        gate.Apply(Frame(State), Now + offset);
+        Assert.True(gate.IsCurrent(RequestId, Generation));
+    }
+
+    [Theory]
+    [InlineData(-90)]
+    [InlineData(-6)]
+    [InlineData(6)]
+    [InlineData(90)]
+    public async Task UnmeasuredSkewHasAnActionableStatusAndCannotStartWork(int offset)
+    {
+        var clock = new ManualClock();
+        var gate = new ConsentGate(Catalog, Device, State.ExpiresAt, ["message"], clock);
+        Assert.Throws<ClockSkewException>(() => gate.Apply(Frame(State) with { ServerTime = Now + offset }, Now));
+        Assert.Empty(gate.Active);
+        Assert.False(gate.Fresh);
+        clock.Adjust(0, -offset);
+        var transport = new DelayedTransport();
+        await using var receiver = new Receiver(transport, new Enrollment(Device, "Mine", "test", State.ExpiresAt,
+            ["message"]), Catalog, new LocalSafety(), clock);
+        receiver.Start();
+        Assert.Equal(ConnectionStatus.ClockSkew, receiver.Status);
+        Assert.Empty(transport.Actions);
+        Assert.False(receiver.CanResume);
+    }
+
+    private static ServiceClock Measure(ManualClock clock, long serverSeconds = Now)
+    {
+        var probe = new ServiceClock.Probe(clock);
+        var sample = JsonSerializer.SerializeToElement(new { serverTimeMs = serverSeconds * 1000 });
+        return Assert.IsType<ServiceClock>(probe.Complete(sample));
+    }
+
+    [Theory]
+    [InlineData(-240)]
+    [InlineData(-6)]
+    [InlineData(6)]
+    [InlineData(240)]
+    public void FreshTicketBoundsStableSkewWithoutMovingDeadlinesOrLearningFromFrames(int offset)
+    {
+        var clock = new ManualClock();
+        clock.Adjust(0, offset);
+        var sample = Measure(clock);
+        var gate = new ConsentGate(Catalog, Device, State.ExpiresAt, ["message"], clock);
+        var expires = State with { Requests = [Request with { Deadline = Now + 3 }] };
+        var first = Frame(expires) with { Timing = sample };
+        gate.Apply(first, Now + offset);
+        Assert.True(gate.IsCurrent(RequestId, Generation));
+        clock.Adjust(2, 2);
+        gate.Apply(first with { Seq = 2, ServerTime = Now + 1 }, Now + offset + 2);
+        Assert.Equal(Now + 2, gate.CurrentTime);
+        clock.Adjust(1, 1);
+        Assert.False(gate.IsCurrent(RequestId, Generation));
+        Assert.Throws<InvalidDataException>(() => gate.Apply(first with
+            { Seq = 3, ServerTime = Now + 3, Timing = Measure(clock, Now + 3) }, Now + offset + 3));
+        Assert.Empty(gate.Active);
+        Assert.False(gate.Fresh);
+        // Even a new connection to the same device cannot revive a previous ID.
+        gate.Apply(Frame(State) with { ServerTime = Now + 3, Timing = Measure(clock, Now + 3) }, Now + offset + 3);
+        Assert.Empty(gate.Active);
+    }
+
+    [Theory]
+    [InlineData(0, 60)]
+    [InlineData(3, -3)]
+    [InlineData(5, 5)]
+    public void MeasuredSkewCannotBridgeSuspendClockRollbackOrMissedHeartbeat(int elapsed, int wall)
+    {
+        var clock = new ManualClock();
+        clock.Adjust(0, -60);
+        var sample = Measure(clock);
+        var gate = new ConsentGate(Catalog, Device, State.ExpiresAt, ["message"], clock);
+        var first = Frame(State) with { Timing = sample };
+        gate.Apply(first, Now - 60);
+        Assert.Single(gate.Active);
+        clock.Adjust(elapsed, wall);
+        Assert.False(gate.IsCurrent(RequestId, Generation));
+        Assert.False(gate.Fresh);
+        var next = first with { Seq = 2, ServerTime = Now + elapsed };
+        if (elapsed == wall)
+            Assert.Throws<InvalidDataException>(() => gate.Apply(next, Now - 60 + wall));
+        else
+            Assert.Throws<ClockSkewException>(() => gate.Apply(next, Now - 60 + wall));
+        Assert.Empty(gate.Active);
+    }
+
+    [Fact]
+    public void ClockEvidenceIsBoundedAndNeverGivesBackElapsedTime()
+    {
+        var clock = new ManualClock();
+        var start = new ServiceClock.Probe(clock);
+        JsonElement Stamp(long offset) => JsonSerializer.SerializeToElement(new { serverTimeMs = (Now + offset) * 1000 });
+        Assert.Null(start.Complete(JsonSerializer.SerializeToElement(new { })));
+        Assert.Throws<InvalidDataException>(() => start.Complete(JsonSerializer.SerializeToElement(new { serverTimeMs = "invalid" })));
+        Assert.Throws<InvalidDataException>(() => start.Complete(JsonSerializer.SerializeToElement(new { serverTimeMs = long.MaxValue })));
+        Assert.Throws<ClockSkewException>(() => start.Complete(Stamp(-301)));
+        Assert.Throws<ClockSkewException>(() => start.Complete(Stamp(301)));
+        clock.Adjust(1, 1);
+        var bound = Assert.IsType<ServiceClock>(start.Complete(Stamp(0)));
+        Assert.Equal(Now + 1, bound.Now);
+        clock.Adjust(0, 1);
+        Assert.Equal(Now + 2, bound.Now);
+        clock.Adjust(0, -1);
+        Assert.Equal(Now + 2, bound.Now);
+        clock.Adjust(1, 1);
+        Assert.Equal(Now + 3, bound.Now);
+        Assert.Null(start.Complete(Stamp(1)));
+        Assert.Throws<ClockSkewException>(() => start.Complete(Stamp(30)));
+        clock.Adjust(0, 10);
+        Assert.Throws<ClockSkewException>(() => start.Complete(Stamp(2)));
+        Assert.Equal(long.MaxValue, bound.Now);
+        clock.Adjust(0, -10);
+        Assert.Equal(long.MaxValue, bound.Now);
+    }
+
+    [Fact]
+    public void StaleOrFutureFirstFrameCannotSetOrOverrideTheTicketClock()
+    {
+        var clock = new ManualClock();
+        clock.Adjust(0, 30);
+        var sample = Measure(clock);
+        var gate = new ConsentGate(Catalog, Device, State.ExpiresAt, ["message"], clock);
+        var frame = Frame(State) with { Timing = sample };
+        Assert.Throws<InvalidDataException>(() => gate.Apply(frame with { ServerTime = Now - 1 }, Now + 30));
+        Assert.Throws<ClockSkewException>(() => gate.Apply(frame with { ServerTime = Now + 30 }, Now + 30));
+        clock.Adjust(6, 6);
+        Assert.Throws<ClockSkewException>(() => gate.Apply(frame, Now + 36));
+        Assert.Empty(gate.Active);
+        Assert.Null(JsonSerializer.Deserialize<StateFrame>(JsonSerializer.Serialize(frame, Wire.Json), Wire.Json)!.Timing);
+    }
 
     [Fact]
     public void ClockRollbackDoesNotRestoreConsentAndStaleHeartbeatsRequireReconnection()

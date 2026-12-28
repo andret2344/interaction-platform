@@ -30,6 +30,8 @@ final class HandoffTest extends ApiCase
         self::assertSame('friend', $preview['kind']);
         self::assertSame($owner['handle'], $preview['handle']);
         self::assertLessThanOrEqual(time()+600, $preview['validUntil']);
+        self::assertIsInt($preview['serverTimeMs']);
+        self::assertLessThan($preview['validUntil'] * 1000, $preview['serverTimeMs']);
         $this->send('POST', '/handoffs/redeem', compact('code'), status: 410);
         self::assertSame(0, $this->s->db->value('SELECT uses_count FROM invitation_links WHERE id = ?', [$id]));
         $recipient = $this->member();

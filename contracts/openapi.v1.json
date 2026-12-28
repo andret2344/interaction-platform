@@ -4466,6 +4466,13 @@
         "format": "int64",
         "description": "Unix time in seconds, UTC."
       },
+      "ServerTimeMs": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 253402300799999,
+        "format": "int64",
+        "description": "Service Unix time in milliseconds at issue. Bound to this one-time exchange. Never derive an offset from a socket frame."
+      },
       "Empty": {
         "type": "object",
         "additionalProperties": false,
@@ -5995,6 +6002,9 @@
               },
               "validUntil": {
                 "$ref": "#/components/schemas/Timestamp"
+              },
+              "serverTimeMs": {
+                "$ref": "#/components/schemas/ServerTimeMs"
               }
             },
             "required": [
@@ -6005,7 +6015,8 @@
               "displayName",
               "expiresAt",
               "ticket",
-              "validUntil"
+              "validUntil",
+              "serverTimeMs"
             ]
           },
           {
@@ -6025,12 +6036,16 @@
               },
               "expiresAt": {
                 "$ref": "#/components/schemas/Timestamp"
+              },
+              "serverTimeMs": {
+                "$ref": "#/components/schemas/ServerTimeMs"
               }
             },
             "required": [
               "kind",
               "token",
-              "expiresAt"
+              "expiresAt",
+              "serverTimeMs"
             ]
           }
         ]
@@ -9159,12 +9174,16 @@
           },
           "version": {
             "const": 1
+          },
+          "serverTimeMs": {
+            "$ref": "#/components/schemas/ServerTimeMs"
           }
         },
         "required": [
           "ticket",
           "expiresIn",
-          "version"
+          "version",
+          "serverTimeMs"
         ]
       },
       "Health": {

@@ -235,6 +235,8 @@ internal sealed partial class ShellWindow : Window
                     "Tylko lokalnie. Oczekiwanie na potwierdzenie serwera. Przed wyjściem sprawdź Bezpieczeństwo w przeglądarce.")
                 : L("The last account change is unconfirmed. Check Safety Center in your browser.",
                     "Ostatnia zmiana na koncie nie jest potwierdzona. Sprawdź Bezpieczeństwo w przeglądarce."), 13), 12, _ui.DangerSoft));
+        if (_host.Client?.Status == ConnectionStatus.ClockSkew)
+            notices.Children.Add(_ui.Card(_ui.Text(_host.ClockAdvice, 13), 12, _ui.DangerSoft));
         if (_host.Client?.Status == ConnectionStatus.RestartRequired)
             notices.Children.Add(_ui.Card(_ui.Text(L(
                 "This session reached its interaction limit. After any pending Stop is confirmed, choose Exit and reopen the app to receive again.",

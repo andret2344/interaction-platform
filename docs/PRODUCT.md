@@ -21,6 +21,10 @@ After signing in, use **Invite a friend** or **New Open Link** for a one-time di
 
 A permanent Open Link has no scheduled expiry. When a computer’s sign-in expires, guest interactions stop. Sign in, review **Permissions**, then use **Links → Use on this computer** on desktop or **Open Links → Choose computer** on the web. Confirming ends old visits and preserves the URL, PIN and limits. Removing a computer deletes its attached links.
 
+### If the app says “Sync system clock”
+
+Incoming interactions stop when the app cannot confirm the time. In Windows open **Settings → Time & language → Date & time**, turn on automatic time and choose **Sync now**. Check your connection. The app retries automatically. If you were opening an invitation, return to its browser page and request a new handoff. A pause or emergency stop stays in effect.
+
 ## Changing a password
 
 If sign-in is temporarily limited, wait before trying again. Browser and desktop sign-ins share limits. Other attempts from a shared network can affect your sign-in.

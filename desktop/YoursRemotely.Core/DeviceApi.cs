@@ -136,9 +136,11 @@ public sealed partial class DeviceApi : IDeviceTransport, IDisposable
     {
         var device = await Send<Enrollment>(HttpMethod.Post, route, body, null, ct)
             .ConfigureAwait(false);
-        if (!device.IsValid(DateTimeOffset.UtcNow.ToUnixTimeSeconds()) || !MatchesLabel(label.Trim(), device.Label) ||
+        if (!device.IsValid(0) || !MatchesLabel(label.Trim(), device.Label) ||
             device.Permissions.Length != 0)
             throw new InvalidDataException("Unexpected enrollment response");
+        // Never restore or enroll a locally expired credential using a transport clock.
+        if (device.Expires <= DateTimeOffset.UtcNow.ToUnixTimeSeconds()) throw new ClockSkewException();
         return device;
     }
 
@@ -184,10 +186,12 @@ public sealed partial class DeviceApi : IDeviceTransport, IDisposable
 
     public async IAsyncEnumerable<StateFrame> ReceiveAsync(Enrollment device, [EnumeratorCancellation] CancellationToken ct)
     {
+        var probe = new ServiceClock.Probe(TimeProvider.System);
         var ticket = await Send<JsonElement>(HttpMethod.Post, "socket/ticket", new { protocol = Wire.DeviceProtocol }, device.Token, ct).ConfigureAwait(false);
         var value = ticket.GetProperty("ticket").GetString();
         if (ticket.GetProperty("version").GetInt32() != 1 || ticket.GetProperty("expiresIn").GetInt32() is <= 0 or > 15 ||
             !Wire.ValidToken(value, 't')) throw new InvalidDataException("Invalid socket ticket");
+        var timing = probe.Complete(ticket);
         using var transport = new HttpMessageInvoker(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
         using var socket = new ClientWebSocket();
         socket.Options.CollectHttpResponseDetails = false;
@@ -219,7 +223,7 @@ public sealed partial class DeviceApi : IDeviceTransport, IDisposable
             if (root.GetProperty("type").GetString() == "error")
                 throw new ServiceException(root.GetProperty("error").GetString() ?? "unavailable", 409);
             var frame = root.Deserialize<StateFrame>(Wire.Json) ?? throw new InvalidDataException("No state");
-            yield return frame;
+            yield return frame with { Timing = timing };
             // Do not acknowledge until the caller has independently validated and applied the frame.
             await SendFrame(socket, new { v = 1, type = "ack", seq = frame.Seq }, timeout.Token).ConfigureAwait(false);
         }

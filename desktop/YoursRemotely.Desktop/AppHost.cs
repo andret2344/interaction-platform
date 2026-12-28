@@ -55,6 +55,9 @@ internal sealed class AppHost
     public string? Notice { get; private set; }
 
     private string L(string en, string pl) => Prefs.L(en, pl);
+    public string ClockAdvice => L("Time mismatch. Synchronize your system clock in Date & time settings, then check your connection.",
+        "Niezgodność czasu. Zsynchronizuj zegar systemowy w ustawieniach daty i godziny, a potem sprawdź połączenie.");
+
     public string Status => Client?.Status switch
     {
         ConnectionStatus.Connecting => L("Connecting", "Łączenie"),
@@ -63,6 +66,7 @@ internal sealed class AppHost
         ConnectionStatus.RestartRequired => L("Restart required", "Uruchom ponownie"),
         ConnectionStatus.UpdateRequired => L("Update the app to reconnect", "Zaktualizuj aplikację, aby się połączyć"),
         ConnectionStatus.InvalidState => L("Invalid connection", "Nieprawidłowe połączenie"),
+        ConnectionStatus.ClockSkew => L("Sync system clock", "Zsynchronizuj zegar"),
         ConnectionStatus.Online when !PendingSafety && (Paused || LinksOff) && !Client.CanResume =>
             L("Updating safety", "Aktualizacja zabezpieczeń"),
         ConnectionStatus.Online => Paused ? L("Paused", "Wstrzymano") :
@@ -100,7 +104,8 @@ internal sealed class AppHost
         catch (Exception)
         {
             Prefs.Remember(null);
-            Alert(L("Please reconnect this computer.", "Połącz ponownie ten komputer."));
+            Alert(L("Saved sign-in is unavailable. Check your system date and time, then sign in again.",
+                "Nie można przywrócić logowania. Sprawdź datę i godzinę systemową, a potem zaloguj się ponownie."));
         }
         _ready = true;
         Main.Render();
@@ -204,6 +209,7 @@ internal sealed class AppHost
 
     public string Describe(Exception error) => error switch
     {
+        ClockSkewException => ClockAdvice,
         InvalidDataException or System.Text.Json.JsonException => L("Unexpected server response. Verify the connection and settings before continuing.",
             "Nieoczekiwana odpowiedź serwera. Sprawdź połączenie i ustawienia przed kontynuowaniem."),
         ServiceException { Code: "device_busy" } => L("A device change is in progress. Try again in a moment.",

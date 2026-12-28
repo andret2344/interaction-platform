@@ -5,7 +5,8 @@ namespace YoursRemotely.Core;
 public abstract record Handoff
 {
     public abstract long Deadline { get; }
-    public bool Expired => Deadline <= DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+    [System.Text.Json.Serialization.JsonIgnore] internal ServiceClock? Timing { get; init; }
+    public bool Expired => Deadline <= (Timing?.Now ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds());
 }
 
 public sealed record SocialInvitation(string Kind, string Handle, string DisplayName, string Label, string? Group,
@@ -29,8 +30,9 @@ public sealed record GuestRequest(string Id, string Kind, string Status, long Cr
 public sealed record GuestPanel(string SessionId, string[] Permissions, bool Online, long ExpiresAt, bool SingleUse,
     bool Used, int? RemainingUses, int MaxRequests, int MaxConcurrent, GuestRequest[] Requests)
 {
+    [System.Text.Json.Serialization.JsonIgnore] internal ServiceClock? Timing { get; init; }
     public bool CanSend => Online && !Used && RemainingUses != 0 && Requests.Count(r => r.Active) < MaxConcurrent &&
-        ExpiresAt > DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        ExpiresAt > (Timing?.Now ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds());
 }
 
 /// <summary>Handoffs are in-memory only. A guest alias can never become an account or receiver credential.</summary>
@@ -61,8 +63,12 @@ public sealed partial class DeviceApi
 
     public async Task<Handoff> RedeemAsync(DesktopLaunch launch, CancellationToken ct = default)
     {
+        var probe = new ServiceClock.Probe(TimeProvider.System);
         var result = await Send<JsonElement>(HttpMethod.Post, "handoffs/redeem", new { code = launch.Code }, null, ct).ConfigureAwait(false);
-        return ParseHandoff(result, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        var timing = probe.Complete(result);
+        var now = timing?.Now ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        if (now == long.MaxValue) throw new ClockSkewException();
+        return ParseHandoff(result, now) with { Timing = timing };
     }
 
     public async Task<bool> AcceptInvitationAsync(Enrollment device, SocialInvitation invitation, CancellationToken ct = default)
@@ -87,7 +93,7 @@ public sealed partial class DeviceApi
                 Catalog.SafeText(x.Kind, 32) && x.CreatedAt is > 0 and <= 253402300799 &&
                 (x.Active || x.Status is "cancelled" or "rejected" or "completed" or "expired")) &&
             panel.Requests.Select(x => x.Id).Distinct().Count() == panel.Requests.Length);
-        return panel;
+        return panel with { Timing = access.Timing };
     }
 
     public async Task<Decision> SubmitGuestAsync(GuestAccess access, InteractionSpec spec, CancellationToken ct = default)

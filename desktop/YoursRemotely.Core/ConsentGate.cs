@@ -16,14 +16,16 @@ public sealed class ConsentGate(Catalog catalog, string deviceId, long enrolledU
     private long _timeFloor;
     private long _observedAt;
     private long _observedUtc;
+    private ServiceClock? _timing;
     private const int WatchdogSeconds = 5;
     private const int MaxRemembered = 65_536;
 
     // A wall-clock correction must not extend consent. A suspended device also has to see a fresh generation.
     private long UtcNow => _clock.GetUtcNow().ToUnixTimeSeconds();
     private double Elapsed => _clock.GetElapsedTime(_observedAt).TotalSeconds;
-    public long CurrentTime => _generation == null ? UtcNow : Math.Max(UtcNow, _timeFloor + (long)Elapsed);
-    public bool Fresh => _generation != null && Elapsed < WatchdogSeconds && UtcNow - _observedUtc < WatchdogSeconds;
+    public long CurrentTime => _generation == null ? UtcNow : Math.Max(_timing?.Now ?? UtcNow, _timeFloor + (long)Elapsed);
+    public bool Fresh => _generation != null && Elapsed < WatchdogSeconds && UtcNow - _observedUtc < WatchdogSeconds &&
+        _timing?.Now != long.MaxValue;
 
     public bool RestartRequired { get; private set; }
     public bool LocalPause { get; private set; }
@@ -66,6 +68,7 @@ public sealed class ConsentGate(Catalog catalog, string deviceId, long enrolledU
         _sequence = 0;
         _generation = null;
         _serverClock = 0;
+        _timing = null;
         _active.Clear();
         // Keep the replay set across network failures. The same delivery may never reopen.
     }
@@ -89,18 +92,17 @@ public sealed class ConsentGate(Catalog catalog, string deviceId, long enrolledU
         }
     }
 
-    private void ApplyVerified(StateFrame frame, long now)
+    private void ApplyVerified(StateFrame frame, long localUtc)
     {
         if (RestartRequired) throw new InvalidDataException("Receiver session limit reached");
         var data = frame.Data;
         if (data.Protocol != DeviceProtocol || frame.V != 1 || frame.Type != "state" || frame.Seq != _sequence + 1 ||
-            frame.ServerTime < now - WatchdogSeconds || frame.ServerTime > now + WatchdogSeconds ||
-            frame.ServerTime < _serverClock || (_generation != null && !Fresh) ||
+            frame.ServerTime < _serverClock || (_generation != null && frame.Timing != _timing) ||
             !AvailabilityState.Valid(data.Availability) ||
             (ServerLabel != null && data.SafetyRevision == SafetyRevision &&
                 (data.Paused != ServerPaused || data.LinksSuspended != ServerLinksOff || data.Availability != ServerAvailability)) ||
             data.Role != "device" || data.DeviceId != deviceId ||
-            data.ExpiresAt <= Math.Max(now, frame.ServerTime) || data.ExpiresAt > enrolledUntil ||
+            data.ExpiresAt > enrolledUntil ||
             data.SafetyRevision < SafetyRevision || !Catalog.SafeText(data.Label, 60) ||
             !Identifier().IsMatch(data.Generation) || (_generation != null && data.Generation != _generation) ||
             data.Grants.Length > 256 || data.Requests.Length > 3 || data.Permissions.Length > 64 ||
@@ -112,12 +114,20 @@ public sealed class ConsentGate(Catalog catalog, string deviceId, long enrolledU
             data.Requests.Select(r => r.Id).Distinct().Count() != data.Requests.Length)
             throw new InvalidDataException("Invalid live policy");
 
+        // Never learn the offset from a frame. A stale snapshot cannot move the clock.
+        var now = frame.Timing?.Now ?? localUtc;
+        if (now == long.MaxValue || frame.ServerTime < now - WatchdogSeconds || frame.ServerTime > now + WatchdogSeconds)
+            throw new ClockSkewException();
+        if ((_generation != null && !Fresh) || (frame.Timing != null && frame.ServerTime < frame.Timing.IssuedAt) ||
+            data.ExpiresAt <= Math.Max(now, frame.ServerTime))
+            throw new InvalidDataException("Expired live policy");
+        _timing = frame.Timing;
         _timeFloor = Math.Max(frame.ServerTime, _generation == null ? now : CurrentTime);
         _sequence = frame.Seq;
         _generation = data.Generation;
         _serverClock = frame.ServerTime;
         _observedAt = _clock.GetTimestamp();
-        _observedUtc = now;
+        _observedUtc = localUtc;
         ServerLabel = data.Label;
         ServerPermissions = data.Permissions;
         SafetyRevision = data.SafetyRevision;
