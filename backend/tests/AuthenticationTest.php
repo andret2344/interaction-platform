@@ -29,6 +29,29 @@ final class AuthenticationTest extends ApiCase
         $this->send('POST', '/socket/ticket', ['protocol'=>2], $second['token']);
     }
 
+    public function testNewComputersHaveDistinctEditableNamesAndEmptyScopes(): void
+    {
+        $member = $this->desktopMember();
+        $login = ['handle'=>$member['handle'], 'password'=>$member['password']];
+        $signIn = fn (string $label) => $this->send('POST', '/devices/enroll', $login + ['label'=>$label], status: 201);
+        $second = $signIn('Laptop');
+        self::assertSame('Laptop (2)', $second['label']);
+        self::assertSame([], $second['permissions']);
+        $third = $signIn('laptop');
+        self::assertSame('laptop (3)', $third['label']);
+        $path = '/devices/'.$third['id'];
+        $conflict = $this->send('PATCH', $path, ['label'=>'LAPTOP (2)', 'permissions'=>[]], $member['token'], 409);
+        self::assertSame('device_name_taken', $conflict['error']);
+        $this->send('PATCH', $path, ['label'=>'Studio', 'permissions'=>[]], $member['token']);
+        self::assertSame('Laptop (3)', $signIn('Laptop')['label']);
+        $long = str_repeat('🖥', 60);
+        self::assertSame($long, $signIn($long)['label']);
+        self::assertSame(str_repeat('🖥', 56).' (2)', $signIn($long)['label']);
+        $profile = $this->send('GET', '/me', [], $member['token']);
+        self::assertContains('Studio', array_column($profile['devices'], 'label'));
+        foreach ($profile['devices'] as $device) self::assertSame([], $device['permissions']);
+    }
+
     public function testStaleTabCannotActOnTheReplacementBrowserSession(): void
     {
         $old = $this->member();

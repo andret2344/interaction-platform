@@ -106,6 +106,29 @@ public sealed class DeviceTransportTests
     }
 
     [Fact]
+    public async Task LoginAllowsOnlyAnExactNameOrItsBoundedServiceSuffix()
+    {
+        using var origin = Listen();
+        using var api = new DeviceApi(Root(origin));
+        using var timer = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var ct = timer.Token;
+        const string label = "Mój komputer";
+        Task<Enrollment> Enroll(string name) => api.EnrollAsync("tester", Guid.NewGuid().ToString("N"), name, ct);
+        foreach (var suffix in new[] { "", " (2)", " (20)", " (1)", " (03)", " (21)", " #2", " x (2)" })
+        {
+            var response = Reply(origin, JsonSerializer.Serialize(Device with { Label = label + suffix, Permissions = [] }, Wire.Json), ct);
+            if (suffix is "" or " (2)" or " (20)") Assert.Equal(label + suffix, (await Enroll(label)).Label);
+            else await Assert.ThrowsAsync<InvalidDataException>(() => Enroll(label));
+            await response;
+        }
+        var full = string.Concat(Enumerable.Repeat("🖥", 60));
+        var numbered = string.Concat(Enumerable.Repeat("🖥", 56)) + " (2)";
+        var reply = Reply(origin, JsonSerializer.Serialize(Device with { Label = numbered, Permissions = [] }, Wire.Json), ct);
+        Assert.Equal(numbered, (await Enroll(full)).Label);
+        await reply;
+    }
+
+    [Fact]
     public async Task EnrollmentRejectsAdditionalScopesAndRedirects()
     {
         using var origin = Listen();

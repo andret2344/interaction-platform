@@ -5179,7 +5179,8 @@
             "$ref": "#/components/schemas/Id"
           },
           "label": {
-            "$ref": "#/components/schemas/Label"
+            "$ref": "#/components/schemas/Label",
+            "description": "The requested name with a numbered suffix when another current computer uses it. At most 60 characters."
           },
           "permissions": {
             "type": "array",

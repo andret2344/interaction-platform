@@ -76,7 +76,8 @@ public sealed class LiveServiceTests
             await api.VerifyEmailAsync(device, await Code("Email verification"), ct);
             Assert.Equal(new EmailState(true, false), await api.EmailAsync(device, ct));
             await api.UpdateAsync(device, ["message"], [], ct);
-            var other = await api.EnrollAsync(handle, password, "Second computer", ct);
+            var other = await api.EnrollAsync(handle, password, "My computer", ct);
+            Assert.Equal("My computer (2)", other.Label);
             Assert.Empty(other.Permissions);
             await api.RecoverAsync(email, ct);
             var code = await Code("Password reset");

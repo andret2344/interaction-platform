@@ -81,7 +81,8 @@ component('DeleteAccount', record({ password }))
 component('Enroll', record({ handle, password, label }))
 component('RegisterDesktop', record({ handle, displayName: label, password: { ...password, minLength: 12 }, locale,
   label, email }, ['locale', 'displayName', 'email']))
-component('Enrollment', record({ id, label, permissions: { type: 'array', maxItems: 0 }, expires: time, token: token('d'), accountToken: token('a') }))
+component('Enrollment', record({ id, label: { ...label, description: 'The requested name with a numbered suffix when another current computer uses it. At most 60 characters.' },
+  permissions: { type: 'array', maxItems: 0 }, expires: time, token: token('d'), accountToken: token('a') }))
 component('DeviceEdit', one(
   { description: 'Member. Rename or reduce only.', ...record({ label, permissions: policy }) },
   { description: 'Enrolled device. Supply the exact last policy in its original order.', ...record({ permissions: policy, previousPermissions: policy }) },

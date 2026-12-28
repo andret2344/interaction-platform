@@ -2,7 +2,8 @@
 import { computed, ref } from 'vue'
 import { ArrowRight, CircleCheckBig, Link2, Monitor, Plus, ShieldCheck, Sparkles } from '@lucide/vue'
 import { count, t } from '../localization'
-import { member, onlineDevices } from '../state'
+import { member } from '../state'
+import { desktopHint, guestReadiness } from '../devices'
 import { isLive, type History, type OpenLink } from '../models'
 import { useResource } from '../resources'
 import { useClock } from '../api'
@@ -17,8 +18,15 @@ const guide = ref(false)
 const invite = ref(false)
 const { data, failure, reload } = useResource<History>('/activity')
 const links = useResource<{ links: OpenLink[] }>('/links?view=current')
-const activeLinks = computed(() => links.data.value?.links.filter(l => l.state === 'active' && (l.expiresAt === null || l.expiresAt > now.value)))
 const devices = computed(() => member.value?.devices.filter(d => d.expiresAt > now.value) ?? [])
+const onlineDevices = computed(() => devices.value.filter(d => d.online))
+const hint = computed(() => member.value && desktopHint(member.value, now.value))
+const activeLinks = computed(() => links.data.value?.links.filter(link => {
+  const account = member.value
+  const target = devices.value.find(d => d.id === link.deviceId)
+  return account && link.state === 'active' && (link.expiresAt === null || link.expiresAt > now.value)
+    && guestReadiness(account, target, now.value) === 'ready'
+}))
 const active = computed(() => data.value?.interactions.filter(isLive) ?? [])
 </script>
 
@@ -28,10 +36,13 @@ const active = computed(() => data.value?.interactions.filter(isLive) ?? [])
       <div>
         <div class="eyebrow"><Sparkles />{{ devices.length ? t('Your space', 'Twoja przestrzeń') : t('Getting started', 'Pierwsze kroki') }}</div>
         <h1>{{ t('Hello, ', 'Cześć, ') }}{{ member.displayName }}!</h1>
-        <p v-if="!devices.length">{{ t('Connect your desktop to receive interactions. You decide who can send them and what they can do.', 'Połącz komputer, aby odbierać interakcje. Wybierasz osoby i zakres ich uprawnień.') }}</p>
-        <p v-else-if="member.paused">{{ t('You’re on pause. Review your permissions before resuming.', 'Interakcje są wstrzymane. Sprawdź uprawnienia przed wznowieniem.') }}</p>
-        <p v-else-if="!onlineDevices.length">{{ t('Your desktop is offline. Open the app and connect to receive new requests.', 'Komputer jest offline. Otwórz aplikację i połącz się, aby odbierać nowe prośby.') }}</p>
-        <p v-else>{{ t('Your desktop is ready. Invite a guest to send a message, play a game or take a break together.', 'Komputer jest gotowy. Zaproś gościa, aby wysłać wiadomość, zagrać lub zrobić sobie wspólną przerwę.') }}</p>
+        <p v-if="hint === 'connect'">{{ t('Connect your desktop to receive interactions. You decide who can send them and what they can do.', 'Połącz komputer, aby odbierać interakcje. Wybierasz osoby i zakres ich uprawnień.') }}</p>
+        <p v-else-if="hint === 'stopped'">{{ t('Interactions are stopped. When you’re ready, resume on the computer that will receive them.', 'Interakcje są wstrzymane. Gdy zechcesz, wznów je na komputerze, który ma je odbierać.') }}</p>
+        <p v-else-if="hint === 'suspended'">{{ t('Guest access is suspended. Review Open Links on your desktop before enabling them.', 'Dostęp gości jest wstrzymany. Przed włączeniem sprawdź otwarte linki na komputerze.') }}</p>
+        <p v-else-if="hint === 'dnd'">{{ t('Do not disturb is on. Change your availability on your desktop to receive interactions.', 'Tryb Nie przeszkadzać jest włączony. Zmień status na komputerze, aby odbierać interakcje.') }}</p>
+        <p v-else-if="hint === 'offline'">{{ t('Open the desktop app and set your status to Online or Away to receive interactions.', 'Otwórz aplikację na komputerze i ustaw status Online lub Zaraz wracam, aby odbierać interakcje.') }}</p>
+        <p v-else-if="hint === 'permissions'">{{ t('Open Permissions on your desktop to choose what it can receive. You’ll decide separately who can send each type.', 'Otwórz Uprawnienia na komputerze i wybierz, co może odbierać. Osobno zdecydujesz, kto może wysyłać poszczególne typy interakcji.') }}</p>
+        <p v-else>{{ t('Your desktop is ready. Invite a guest and choose which interactions they can start.', 'Komputer jest gotowy. Zaproś gościa i wybierz, które interakcje może uruchamiać.') }}</p>
         <div class="actions">
           <button v-if="!devices.length" class="primary" @click="guide = true"><Plus />{{ t('Connect desktop', 'Połącz komputer') }}</button>
           <RouterLink v-else-if="!member.paused" to="/links" class="button primary"><Link2 />{{ t('Open Links', 'Otwarte linki') }}</RouterLink>

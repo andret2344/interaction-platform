@@ -15,6 +15,8 @@ Interaction Platform connects people through short invitations. A member can sen
 
 ## Desktop home
 
+Your computer receives a default name at sign-in. Additional computers have numbered names until you rename them in Settings. Each starts with an empty list in **Permissions**. The web dashboard shows connection and readiness separately. When creating an Open Link on the web with several computers, choose the target first. Switching computers clears the selection of interaction types.
+
 After signing in, use **Invite a friend** or **New Open Link** for a one-time display of the URL. **People** shows invitations, friends and group members. View a person or group to grant access, check effective permissions, choose a receiving computer, send an interaction or cancel a running one. The remote editor offers the available catalog subset. Playground remains a separate local experience. **Links** lists current Open Links on this computer, visits and manageable invitations. **Activity** combines social and security events with request controls. Notification settings can mute any individual interaction type independently of access. **Settings → Devices and sessions** manages computer names, revocation and browser sign-out.
 
 A permanent Open Link has no scheduled expiry. When a computer’s sign-in expires, guest interactions stop. Sign in, review **Permissions**, then use **Links → Use on this computer** on desktop or **Open Links → Choose computer** on the web. Confirming ends old visits and preserves the URL, PIN and limits. Removing a computer deletes its attached links.

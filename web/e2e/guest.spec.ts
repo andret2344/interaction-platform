@@ -130,7 +130,7 @@ test('sign-in, language, accessible responsive controls and session revocation',
   } finally { await other.close(); await user.cleanup(password) }
 })
 
-test('PIN and mobile guest, live device, modified payload, acceptance and revocation', async ({ page, browser }) => {
+test('PIN and mobile guest, live device, modified payload, automatic execution and revocation', async ({ page, browser }) => {
   test.setTimeout(90_000)
   const user = await register(page)
   let socket: WebSocket | undefined
@@ -437,5 +437,26 @@ test('PIN and mobile guest, live device, modified payload, acceptance and revoca
     await button(page,'Save desktop').click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect.poll(async () => (await api(page,'/links')).links.find((l:{label:string}) => l.label === 'Confetti')?.state).toBe('revoked')
+
+    // A second computer with the same default label must never inherit the first one's selection.
+    const anotherDesktop = await api(page, '/devices/enroll', {
+      handle: user.handle, password: user.password, label: 'Workstation',
+    })
+    expect(anotherDesktop.label).toBe('Workstation (2)')
+    expect(anotherDesktop.permissions).toEqual([])
+    await page.goto('/links')
+    await button(page, 'Create link').click()
+    const linkDraft = page.getByRole('dialog')
+    const computer = linkDraft.getByRole('combobox', { name: 'Desktop', exact: true })
+    await expect(computer).toHaveValue('')
+    await computer.selectOption(desktop.id)
+    await linkDraft.locator('label.scope').filter({ hasText: 'Message' }).click()
+    await expect(linkDraft.getByRole('button', { name: 'Create link' })).toBeEnabled()
+    await computer.selectOption(anotherDesktop.id)
+    await expect(linkDraft.getByText(/Open Permissions in the desktop app/)).toBeVisible()
+    await expect(linkDraft.getByRole('button', { name: 'Create link' })).toBeDisabled()
+    await computer.selectOption(desktop.id)
+    await expect(linkDraft.getByRole('button', { name: 'Create link' })).toBeDisabled()
+    await button(page, 'Cancel').click()
   } finally { socket?.close(); await user.cleanup() }
 })

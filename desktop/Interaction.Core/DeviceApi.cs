@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Net.WebSockets;
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -135,10 +136,23 @@ public sealed partial class DeviceApi : IDeviceTransport, IDisposable
     {
         var device = await Send<Enrollment>(HttpMethod.Post, route, body, null, ct)
             .ConfigureAwait(false);
-        if (!device.IsValid(DateTimeOffset.UtcNow.ToUnixTimeSeconds()) || device.Label != label.Trim() ||
+        if (!device.IsValid(DateTimeOffset.UtcNow.ToUnixTimeSeconds()) || !MatchesLabel(label.Trim(), device.Label) ||
             device.Permissions.Length != 0)
             throw new InvalidDataException("Unexpected enrollment response");
         return device;
+    }
+
+    // The service disambiguates duplicate names within the 20 current devices.
+    private static bool MatchesLabel(string requested, string assigned)
+    {
+        if (assigned == requested) return true;
+        for (int index = 2; index <= 20; index++)
+        {
+            var suffix = FormattableString.Invariant($" ({index})");
+            if (!assigned.EndsWith(suffix, StringComparison.Ordinal)) continue;
+            return assigned == string.Concat(requested.EnumerateRunes().Take(60 - suffix.Length)) + suffix;
+        }
+        return false;
     }
 
     public Task UpdateAsync(Enrollment device, string[] permissions, string[] previousPermissions, CancellationToken ct = default) =>

@@ -91,6 +91,7 @@ export function errorText(code: string): string {
   const errors: Record<string, [string, string]> = {
     invalid_input: ['Check the highlighted values and try again.', 'Sprawdź wprowadzone dane i spróbuj ponownie.'],
     desktop_required: ['A desktop permission changed. Reopen this form. Only the desktop can add types.', 'Zmieniono uprawnienia komputera. Otwórz formularz ponownie. Typy możesz dodać tylko na komputerze.'],
+    device_name_taken: ['Another computer already uses that name. Choose a different one.', 'Inny komputer ma już taką nazwę. Wybierz inną.'],
     safety_changed: ['Safety settings changed. Review the current permissions and try again.', 'Ustawienia bezpieczeństwa się zmieniły. Sprawdź aktualne uprawnienia i spróbuj ponownie.'],
     session_changed: ['Another tab switched accounts. Sign in again.', 'Konto zmieniono w innej karcie. Zaloguj się ponownie.'],
     invalid_snapshot: ['This session could not be verified. Reconnect before sending.', 'Nie udało się potwierdzić sesji. Połącz się ponownie przed wysłaniem prośby.'],

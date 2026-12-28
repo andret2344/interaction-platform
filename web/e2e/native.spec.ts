@@ -125,6 +125,8 @@ test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore a
     input(user.password)
     x('key', '--clearmodifiers', 'Return')
     await expect(page.getByText('1 / 1 online')).toBeVisible({ timeout: 15000 })
+    await expect(page.getByText(/Open Permissions on your desktop/)).toBeVisible()
+    await expect(page.getByText(/Your desktop is ready/)).toHaveCount(0)
     expect((await api(page, '/me')).devices[0].permissions).toEqual([])
     focus(dashboard)
     x('key', '--clearmodifiers', 'ctrl+p')
@@ -133,6 +135,7 @@ test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore a
     // Check Message and Reaction using only the local permission panel's keyboard navigation.
     x('key', '--clearmodifiers', '--delay', '130', 'space', 'Tab', 'Tab', 'Tab', 'space', 'ctrl+s')
     await expect.poll(async () => (await api(page, '/me')).devices[0].permissions).toEqual(['message', 'reaction'])
+    await expect(page.getByText(/Your desktop is ready/)).toBeVisible()
     const url = await createLink(page)
     focus(dashboard)
     x('key', '--clearmodifiers', 'alt+F4')

@@ -18,7 +18,7 @@ const value = defineModel<Kind[]>({ required: true })
         <span class="check-mark"><Check v-if="value.includes(kind)" /></span>
       </label>
     </div>
-    <p v-if="!available.length" class="warning">{{ t('No actions allowed. Review the device permissions first.', 'Brak dostępnych akcji. Sprawdź najpierw uprawnienia urządzenia.') }}</p>
+    <p v-if="!available.length" class="warning">{{ t('Open Permissions in the desktop app and choose what this computer can receive.', 'Otwórz Uprawnienia w aplikacji na komputerze i wybierz, co może odbierać.') }}</p>
     <p v-else-if="!validScope(value)" class="warning">{{ t('Surprise needs at least two of Message, Reaction, Sound and Overlay.', 'Niespodzianka wymaga dwóch opcji spośród wiadomości, reakcji, dźwięku i nakładki.') }}</p>
   </fieldset>
 </template>

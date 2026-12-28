@@ -5,6 +5,7 @@ import { api, ApiError, useTask, useClock } from '../api'
 import { availability, count, date, t } from '../localization'
 import { selectable, validScope, type Kind, type OpenLink } from '../models'
 import { member, notify, safety } from '../state'
+import { guestReadiness } from '../devices'
 import { usePages } from '../resources'
 import Modal from '../components/Modal.vue'
 import ApplyPreset from '../components/ApplyPreset.vue'
@@ -59,7 +60,7 @@ function moveLink() {
 const url = ref('')
 const fresh = () => ({
   delivery: 'automatic', safetyRevision: data.value?.safetyRevision,
-  label: '', deviceId: devices.value.find(d => d.online)?.id ?? devices.value[0]?.id ?? '',
+  label: '', deviceId: devices.value.length === 1 ? devices.value[0]!.id : '',
   permissions: [] as Kind[], expiresIn: 3600 as number | null, maxUses: 1 as number | null, pin: '',
   maxRequests: 5, maxGuests: 3, maxConcurrent: 1,
 })
@@ -77,10 +78,20 @@ watch(editing, (next, was) => {
     notify(t('This link is no longer available for changes.', 'Tego linku nie można już zmienić.'))
   }
 })
-const state = (link: OpenLink) => ({
-  active: t('Active', 'Aktywny'), used: t('Used', 'Użyty'), expired: t('Expired', 'Wygasł'),
-  disabled: t('Disabled', 'Wyłączony'), revoked: t('Revoked', 'Cofnięto'),
-})[link.expiresAt !== null && link.expiresAt <= now.value && link.state !== 'revoked' ? 'expired' : link.state]
+const readiness = (id: string) => member.value && guestReadiness(member.value, device(id), now.value)
+function state(link: OpenLink) {
+  if (link.state === 'revoked') return t('Revoked', 'Cofnięto')
+  if (link.state === 'expired' || (link.expiresAt !== null && link.expiresAt <= now.value)) return t('Expired', 'Wygasł')
+  if (link.state === 'used') return t('Used', 'Użyty')
+  if (link.state === 'disabled') return t('Disabled', 'Wyłączony')
+  switch (readiness(link.deviceId)) {
+    case 'expired': return t('Choose a computer', 'Wybierz komputer')
+    case 'offline': return t('Computer offline', 'Komputer offline')
+    case 'dnd': return availability('dnd')
+    case 'ready': return t('Active', 'Aktywny')
+    default: return t('Suspended', 'Wstrzymano')
+  }
+}
 function open() {
   form.value = fresh()
   error.value = ''
@@ -168,8 +179,8 @@ function viewVisits(link: OpenLink) {
       <article v-for="link in links" :key="link.id" class="panel link-card">
         <header class="split">
           <div class="inline"><span class="tile-icon"><Link2 /></span><h2 :id="'link-' + link.id">{{ link.label }}</h2></div>
-          <span class="badge" :class="{ ok: link.state === 'active' && !member.linksSuspended && !member.paused && current(link) }">
-            {{ link.state === 'active' && current(link) && (member.linksSuspended || member.paused) ? t('Suspended', 'Wstrzymano') : state(link) }}
+          <span class="badge" :class="{ ok: link.state === 'active' && current(link) && readiness(link.deviceId) === 'ready' }">
+            {{ state(link) }}
           </span>
         </header>
         <div class="meta-line">
@@ -213,12 +224,19 @@ function viewVisits(link: OpenLink) {
           </label>
           <label class="field">{{ t('Desktop', 'Komputer') }}
             <select v-model="form.deviceId" required>
+              <option v-if="devices.length !== 1 || !form.deviceId" value="" disabled>{{ t('Choose computer', 'Wybierz komputer') }}</option>
               <option v-for="d in devices" :key="d.id" :value="d.id">{{ d.label }} · {{ availability(d.availability) }}</option>
             </select>
           </label>
         </div>
-        <ApplyPreset v-model="form.permissions" :available="allowed" />
-        <PermissionPicker v-model="form.permissions" :available="allowed" />
+        <template v-if="form.deviceId">
+          <ApplyPreset v-model="form.permissions" :available="allowed" />
+          <PermissionPicker v-model="form.permissions" :available="allowed" />
+          <p v-if="allowed.length && readiness(form.deviceId) !== 'ready'" class="notice">
+            {{ t('Guests can start interactions only when this computer is available and guest access is on.',
+              'Goście mogą uruchamiać interakcje tylko wtedy, gdy komputer jest dostępny i dostęp gości jest włączony.') }}
+          </p>
+        </template>
         <LinkLifetime v-model:expires="form.expiresIn" v-model:uses="form.maxUses" />
         <div class="field-row">
           <label class="field">{{ t('PIN (optional)', 'PIN (opcjonalnie)') }}

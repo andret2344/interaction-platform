@@ -1,5 +1,9 @@
 # Decisions
 
+## Identifying computers after sign-in
+
+The desktop supplies a localized default name, so sign-in has no device configuration step and never discloses a host name. Under the owner lock the service assigns the first free numbered suffix, comparing names with Unicode case folding across current computers. Renaming to a duplicate fails. The client accepts only the base label and the defined suffix form. Web link creation requires an explicit target when there are multiple current computers. Changing that target clears the draft permission list.
+
 ## Permanent URLs and expiring computers
 
 An enrollment expires after 90 days. Deleting its row during routine cleanup used to cascade to permanent guest links. Keep the expired reference while an attached link still needs it. Never renew a credential or redirect a guest to a computer with a matching name. The owner can explicitly assign the existing scope to a current computer. End the old visits, check the exact previous target and scope under the owner lock and keep the original URL, limits and enabled state. Explicit removal of a device still removes its attached links.

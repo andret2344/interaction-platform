@@ -121,12 +121,29 @@ final readonly class Accounts
         });
     }
 
+    /** Caller holds the owner lock. Only current computers are selectable. */
+    private function deviceLabels(string $owner, ?string $except = null): array
+    {
+        $rows = $this->db->all('SELECT id, label FROM devices WHERE owner_id = ? AND expires_at > ?', [$owner, time()]);
+        $labels = [];
+        foreach ($rows as $row) {
+            if ($row['id'] !== $except) $labels[] = mb_convert_case($row['label'], MB_CASE_FOLD);
+        }
+        return $labels;
+    }
+
     private function issueDevice(string $owner, string $label): array
     {
         // Authentication never grants even a single interaction type.
         $permissions = [];
-        $count = $this->db->value('SELECT COUNT(*) FROM devices WHERE owner_id = ? AND expires_at > ?', [$owner, time()]);
-        Fault::require($count < 20, 'device_limit', 409);
+        $labels = $this->deviceLabels($owner);
+        Fault::require(count($labels) < 20, 'device_limit', 409);
+        // Distinguish default names without exposing the OS host or asking at login.
+        $base = $label;
+        for ($number = 2; in_array(mb_convert_case($label, MB_CASE_FOLD), $labels, true); $number++) {
+            $suffix = " ($number)";
+            $label = mb_substr($base, 0, 60 - strlen($suffix)).$suffix;
+        }
         $id = Secrets::id();
         $token = Secrets::token('d');
         $expires = time() + 90 * 86400;
@@ -230,6 +247,10 @@ final readonly class Accounts
                     $settings->only('label', 'permissions');
                     $label = $settings->string('label', 1, 60);
                     Fault::require(!array_diff($permissions, $existing), 'desktop_required', 403);
+                    if ($label !== $device['label']) {
+                        Fault::require(!in_array(mb_convert_case($label, MB_CASE_FOLD), $this->deviceLabels($actor->owner, $id), true),
+                            'device_name_taken', 409);
+                    }
                 } else {
                     $settings->only('permissions', 'previousPermissions');
                     $label = $device['label'];

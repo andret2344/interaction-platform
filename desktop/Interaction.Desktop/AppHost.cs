@@ -212,6 +212,8 @@ internal sealed class AppHost
             "Masz już 20 komputerów. Przed połączeniem usuń nieużywany komputer w ustawieniach w przeglądarce."),
         ServiceException { Code: "device_changed" } => L("Desktop permissions changed. Review the current selection before saving.",
             "Zmieniono uprawnienia komputera. Sprawdź bieżący wybór przed zapisem."),
+        ServiceException { Code: "device_name_taken" } => L("Another computer already uses that name. Choose a different one.",
+            "Inny komputer ma już taką nazwę. Wybierz inną."),
         ServiceException { Code: "safety_changed" or "safety_pending" } => L("Wait for the latest safety status, then review your choice.",
             "Poczekaj na aktualny stan zabezpieczeń i sprawdź swój wybór."),
         ServiceException { Code: "invalid_credentials" } => L("Check your handle and password.", "Sprawdź nazwę i hasło."),
