@@ -20,7 +20,7 @@ describe('flow preview', () => {
     expect(JSON.stringify(data)).toBe(before)
   })
 
-  it('tracks a choice through both outputs and stops at the declined invitation', () => {
+  it('tracks a choice through both outputs and stops at the selected interaction', () => {
     const data = template('quiz','pl')
     const action = data.nodes.find(step => step.type === 'action')!
     action.interaction = { kind: 'choice', config: { question: 'Przerwa?', options: ['Tak','Nie'] }, duration: 30 }
@@ -29,15 +29,15 @@ describe('flow preview', () => {
     expect(previewPath(data, new Map())?.path[3].step.id).toBe('hint')
     expect(previewPath(data, new Map([['question',1]]))?.path[3].step.id).toBe('celebrate')
     const stopped = previewPath(data, new Map(), 'question')!
-    expect(stopped.invitations).toBe(1)
+    expect(stopped.interactions).toBe(1)
     expect(stopped.path).toHaveLength(2)
-    expect(stopped.path.at(-1)?.declined).toBe(true)
+    expect(stopped.path.at(-1)?.stopped).toBe(true)
   })
 
-  it('keeps task arming separate from delay ranges and awards nothing on a decline', () => {
+  it('keeps task arming separate from delay ranges and awards nothing after a stop', () => {
     const data = template('reward','en')
-    expect(previewPath(data,new Map())).toMatchObject({ minWait:2, maxWait:6, invitations:1, points:5 })
-    expect(previewPath(data,new Map(),'bonus')).toMatchObject({ minWait:2, maxWait:6, invitations:1, points:0 })
+    expect(previewPath(data,new Map())).toMatchObject({ minWait:2, maxWait:6, interactions:1, points:5 })
+    expect(previewPath(data,new Map(),'bonus')).toMatchObject({ minWait:2, maxWait:6, interactions:1, points:0 })
   })
 
   it('ends a damaged path safely on a cycle, missing target, bad answer or duplicate ID', () => {

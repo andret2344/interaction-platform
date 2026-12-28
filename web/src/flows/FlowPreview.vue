@@ -11,20 +11,20 @@ import type { Validation } from './graph'
 const props = defineProps<{ validated: Validation, label: string }>()
 defineEmits<{ close: [] }>()
 const title = ref<HTMLHeadingElement>()
-const declined = ref('')
+const stopped = ref('')
 const answers = reactive(new Map<string, number>())
-const preview = computed(() => previewPath(props.validated.definition, answers, declined.value))
+const preview = computed(() => previewPath(props.validated.definition, answers, stopped.value))
 const wait = computed(() => {
   const path = preview.value
   return path && path.maxWait !== path.minWait ? path.minWait + '–' + path.maxWait : path?.minWait
 })
 function choose(id: string, index: number) {
   answers.set(id,index)
-  declined.value = ''
+  stopped.value = ''
 }
 function reset() {
   answers.clear()
-  declined.value = ''
+  stopped.value = ''
 }
 function describe({ kind, config }: Interaction) {
   switch (kind) {
@@ -50,7 +50,7 @@ onMounted(() => title.value?.focus())
         <button class="outline icon" :aria-label="t('Back to editor','Wróć do edytora')" @click="$emit('close')"><ArrowLeft /></button>
         <h1 ref="title" tabindex="-1">{{ t('Flow preview','Podgląd scenariusza') }}</h1>
       </div>
-      <button class="outline compact" :disabled="!answers.size && !declined" @click="reset"><RotateCcw />{{ t('Reset preview','Resetuj podgląd') }}</button>
+      <button class="outline compact" :disabled="!answers.size && !stopped" @click="reset"><RotateCcw />{{ t('Reset preview','Resetuj podgląd') }}</button>
     </div>
     <p v-if="!preview" class="error" role="alert">{{ t('Couldn’t trace this path. Go back and check the steps.', 'Nie można prześledzić tej ścieżki. Wróć i sprawdź kroki.') }}</p>
     <div v-else class="preview-layout">
@@ -60,13 +60,13 @@ onMounted(() => title.value?.focus())
         <p>{{ t('Try an answer or stop a step. This preview sends no interactions and awards no points.',
           'Wypróbuj odpowiedź lub zatrzymaj krok. Podgląd nie wysyła interakcji ani nie przyznaje punktów.') }}</p>
         <dl aria-live="polite" aria-atomic="true">
-          <div><dt>{{ t('Invitations','Zaproszenia') }}</dt><dd>{{ preview.invitations }}</dd></div>
+          <div><dt>{{ t('Interactions','Interakcje') }}</dt><dd>{{ preview.interactions }}</dd></div>
           <div><dt>{{ t('Scheduled delays','Zaplanowane opóźnienia') }}</dt><dd>{{ wait }} s</dd></div>
           <div><dt>{{ t('Possible points','Możliwe punkty') }}</dt><dd>{{ preview.points }}</dd></div>
         </dl>
       </section>
       <ol class="preview-steps" :aria-label="t('Preview steps','Kroki podglądu')">
-        <li v-for="row in preview.path" :key="row.step.id" :class="['panel', row.step.type, { stopped:row.declined }]">
+        <li v-for="row in preview.path" :key="row.step.id" :class="['panel', row.step.type, { stopped:row.stopped }]">
           <span class="tile-icon"><component :is="iconFor(row.step)" /></span>
           <div class="stack step-detail">
             <div class="actions">
@@ -76,16 +76,16 @@ onMounted(() => title.value?.focus())
             </div>
             <small v-if="row.step.type === 'trigger' && row.step.event === 'task_completed'">{{ taskNote() }}</small>
             <template v-if="row.step.type === 'action'">
-              <p v-if="!row.declined">{{ describe(row.step.interaction) }}</p>
+              <p v-if="!row.stopped">{{ describe(row.step.interaction) }}</p>
               <div v-if="row.options" role="group" :aria-label="t('Try an answer','Wypróbuj odpowiedź')" class="actions answers">
                 <button v-for="(answer,index) in row.options" :key="index" class="outline compact" :aria-pressed="row.selected === index"
                   @click="choose(row.step.id, index)"><Check v-if="row.selected === index" />{{ answer }}</button>
               </div>
-              <p v-if="row.declined" class="decline-note" role="status">{{ t('The flow stops here.', 'Tutaj scenariusz się kończy.') }}</p>
-              <button class="compact ghost try-decline" :aria-pressed="!!row.declined"
-                @click="declined = row.declined ? '' : row.step.id">
-                <component :is="row.declined ? RotateCcw : CircleStop" />
-                {{ row.declined ? t('Undo stop','Cofnij zatrzymanie') : t('Try stopping','Wypróbuj zatrzymanie') }}
+              <p v-if="row.stopped" class="stop-note" role="status">{{ t('The flow stops here.', 'Tutaj scenariusz się kończy.') }}</p>
+              <button class="compact ghost try-stop" :aria-pressed="!!row.stopped"
+                @click="stopped = row.stopped ? '' : row.step.id">
+                <component :is="row.stopped ? RotateCcw : CircleStop" />
+                {{ row.stopped ? t('Undo stop','Cofnij zatrzymanie') : t('Try stopping','Wypróbuj zatrzymanie') }}
                 <span class="sr">{{ t('at step','w kroku') }} {{ row.index + 1 }}</span>
               </button>
             </template>
@@ -97,7 +97,7 @@ onMounted(() => title.value?.focus())
         <ScopeSummary :permissions="validated.required" />
         <small>{{ t('A single desktop permission must cover every branch and allow flows. Allowed steps start automatically.',
           'Uprawnienie na jednym komputerze musi obejmować wszystkie ścieżki i zezwalać na scenariusze. Dozwolone kroki wykonują się automatycznie.') }}</small>
-        <small>{{ t('Longest planned path with decision time','Najdłuższa ścieżka z czasem na decyzje') }} · <strong>{{ Math.floor(validated.maxSeconds / 60) }} min {{ validated.maxSeconds % 60 }} s</strong></small>
+        <small>{{ t('Longest path including delivery time','Najdłuższa ścieżka z czasem dostarczenia') }} · <strong>{{ Math.floor(validated.maxSeconds / 60) }} min {{ validated.maxSeconds % 60 }} s</strong></small>
       </section>
     </div>
   </div>
@@ -127,10 +127,10 @@ dd { margin:0; font-weight:800; white-space:nowrap; font-variant-numeric:tabular
 .step-detail p { color:var(--ink) }
 .answers button { overflow-wrap:anywhere; text-align:left }
 .answers button[aria-pressed=true] { border-color:var(--accent); color:var(--accent); background:var(--tint) }
-.try-decline { align-self:flex-start; color:var(--muted); margin-left:-8px; padding:6px 8px }
-.try-decline svg { width:16px; height:16px }
+.try-stop { align-self:flex-start; color:var(--muted); margin-left:-8px; padding:6px 8px }
+.try-stop svg { width:16px; height:16px }
 .stopped .tile-icon { background:var(--danger-bg); color:var(--danger) }
-.stopped .decline-note { font-weight:700; color:var(--danger) }
+.stopped .stop-note { font-weight:700; color:var(--danger) }
 @media (max-width:900px) {
   .preview-layout { grid-template-columns:minmax(0,1fr); grid-template-rows:auto; gap:16px }
   .path-summary,.preview-steps,.path-access { grid-column:auto; grid-row:auto }

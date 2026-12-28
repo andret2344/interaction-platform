@@ -6,24 +6,24 @@ export interface PreviewEntry {
   options?: string[]
   selected?: number
   branch?: 'yes' | 'no'
-  declined?: boolean
+  stopped?: boolean
 }
 export interface Projection {
   path: PreviewEntry[]
   minWait: number
   maxWait: number
-  invitations: number
+  interactions: number
   points: number
 }
 
 /** Describe a single path in a validated, immutable draft. No requests, timers or reward mutations. */
-export function previewPath(definition: Definition, answers: ReadonlyMap<string, number>, decline = ''): Projection | undefined {
+export function previewPath(definition: Definition, answers: ReadonlyMap<string, number>, stopAt = ''): Projection | undefined {
   const { nodes } = definition
   if (definition.version !== 1 || nodes.length > 24) return
   const entries = new Map(nodes.map((step, index) => [step.id, { step, index }]))
   const triggers = nodes.filter(step => step.type === 'trigger')
   if (triggers.length !== 1 || entries.size !== nodes.length) return
-  const projection: Projection = { path: [], minWait: 0, maxWait: 0, invitations: 0, points: 0 }
+  const projection: Projection = { path: [], minWait: 0, maxWait: 0, interactions: 0, points: 0 }
   let previous: { index: number, correct?: boolean } | undefined
   let id = triggers[0].id
   // Consume each node at most once, even if a damaged response points back into its own path.
@@ -44,9 +44,9 @@ export function previewPath(definition: Definition, answers: ReadonlyMap<string,
         projection.maxWait += step.max
         break
       case 'action': {
-        projection.invitations++
-        if (decline === step.id) {
-          current.declined = true
+        projection.interactions++
+        if (stopAt === step.id) {
+          current.stopped = true
           return projection
         }
         const { kind, config } = step.interaction

@@ -43,7 +43,7 @@ All timestamps are Unix seconds. IDs except credentials and opaque revisions use
 
 The desktop compares the device ID and expiry against the original enrollment on every snapshot, including after reconnect. A socket cannot extend the enrollment. Requested deadlines cannot exceed 30 seconds from creation. An accepted snapshot has at most six seconds left to start. The workflow permission on an invitation cannot change between presentation and execution.
 
-The desktop retains up to 65,536 distinct delivery IDs for one receiver lifetime, including rejected and dismissed invitations. Reconnects retain this set. A further distinct ID closes the stream, clears current work and displays **Restart required**. The app stops opening new streams, keeps HTTP safety synchronization available and accepts no more invitations in that receiver. See [desktop recovery](WINDOWS.md#when-the-receiver-needs-a-restart).
+The desktop retains up to 65,536 distinct delivery IDs for one receiver lifetime, including rejected and dismissed deliveries. Reconnects retain this set. A further distinct ID closes the stream, clears current work and displays **Restart required**. The app stops opening new streams, keeps HTTP safety synchronization available and accepts no more invitations in that receiver. See [desktop recovery](WINDOWS.md#when-the-receiver-needs-a-restart).
 
 A grant has `id`, `source` (link or member), `sender` (owner's link label or handle), `permissions`, `allowFlows` and `expiresAt`. Link grants never authorize flows. Grants reflect the effective scope at snapshot time. Paused devices have none. Removing the last valid grant stops matching work.
 

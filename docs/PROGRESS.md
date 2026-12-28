@@ -1000,3 +1000,11 @@ Previous checkpoint `6239ac2` passed the six hosted platform jobs in 52253128265
 * A signed-in computer with no allowed types now has clear post-login guidance in both clients. The browser distinguishes connection, account and computer Stop, guest suspension, Do not disturb, expired sign-in and readiness. It asks for a destination when several computers are present and clears the draft scope when switching.
 * New enrollments with colliding automatic labels receive a bounded numeric suffix under the account lock. Renaming to a duplicate fails. The client checks the returned name and still rejects unsolicited permissions, altered text and unexpected suffixes. No host name or choice of permissions enters sign-in.
 * Passed 95 PHP tests with 11,418 assertions, PHPStan, OpenAPI validation, 79 .NET tests including three live cases, both desktop builds, production web build and 61 Vitest tests. Chromium and the real desktop passed the isolated tray scenario with the new readiness assertions. Both guest browser tests passed after switching the new multi-device test to use the accessible combobox name. A separate disposable desktop and Chromium walkthrough exercised automatic delivery, cancellation, revocation and cleanup. The guest, dashboard, Safety Center, editor and English and Polish previews had no horizontal overflow or axe violations in the tested viewports.
+
+## 118 · Update the walkthrough and flow preview for automatic starts
+
+Previous checkpoint `e69f611`.
+
+* Replaced the old server-address and Accept-dialog instructions and screenshots with current desktop and browser captures from a disposable two-client run. Updated the service diagram, credential, withdrawal and retention guidance. The guide now follows empty-scope sign-in, explicit permission setup, link creation, an automatic guest action, cancellation, revocation and cleanup.
+* The English and Polish flow previews count interactions and simulate a stop. The longest path includes delivery time. No graph, reward or execution rules changed.
+* The browser build, 61 Vitest tests, the Chromium visual editor, real execution and reward branch scenario passed. The walkthrough's separate desktop and mobile run passed all six sampled axe and horizontal overflow checks. All 15 documents and 174 local links passed the documentation check.

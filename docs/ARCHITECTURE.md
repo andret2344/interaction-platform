@@ -1,6 +1,6 @@
 # Architecture
 
-One PHP domain serves two clients. The HTTP kernel and a single WebSocket worker share [domain services](../backend/src/Services.php), MySQL, Redis and the same catalog. Client state is a view of current access. Only the authenticated service can commit changes, and only the recipient can approve execution on the desktop.
+One PHP domain serves two clients. The HTTP kernel, account mail worker and a single WebSocket worker share [domain services](../backend/src/Services.php), MySQL, Redis and the same catalog. Client state is a view of current access. The service commits changes after checking authorization. A scoped grant or active Open Link gives consent. The receiver independently enforces the current scope and local safety state.
 
 ## Processes and trust boundaries
 
@@ -22,6 +22,7 @@ flowchart TB
       R[("Redis 7")]
       H --> S
       W --> S
+      A["Account mail worker"] --> S
       S --> Q
       S --> R
     end
@@ -32,9 +33,11 @@ flowchart TB
 * **Browser.** Vue 3 and TypeScript run on the application origin. The [entry point](../web/src/main.ts) chooses a member router or an isolated guest application. The guest exchanges a scrubbed URL fragment and optional PIN for a scoped bearer. Its API requests omit member cookies. The installable PWA caches only public static files. Offline user data and deferred changes are unsupported.
 * **Desktop.** [.NET 10 core](../desktop/Interaction.Core) implements the protocol, independent catalog validation, liveness, local vetoes and the receiver state machine. The [application host](../desktop/Interaction.Desktop/AppHost.cs) owns the explicit process lifetime and approved windows. Closing the dashboard can hide it without stopping the receiver. Platform-specific storage, tray, startup, notification, single-instance and approved audio operations stay under [Platform](../desktop/Interaction.Desktop/Platform). The local Playground uses the same catalog and execution windows without requiring a session.
 * **Service.** PHP 8.4 uses Symfony 7.4 LTS components. [HTTP](../backend/src/Http/Api.php) handles versioned reads and all writes. The [gateway](../backend/src/Realtime/Gateway.php) distributes bounded, authenticated snapshots, checks acknowledgments, expires work and advances bounded flows. Neither socket frames nor user data contain executable code.
-* **Hosting.** Development Compose runs a loopback web entry point, a PHP development server, a migration job, gateway and private data services. Conventional Debian uses nginx, private PHP-FPM, systemd and a retention timer. [Deployment](DEPLOYMENT.md) explains the differences. Production requires TLS. The trusted service can read active content. There is no end-to-end encryption claim.
+* **Hosting.** Development Compose runs a loopback web entry point, a PHP development server, a migration job, mail worker, gateway and private data services. Conventional Debian uses nginx, private PHP-FPM, systemd and a retention timer. [Deployment](DEPLOYMENT.md) explains the differences. Production requires TLS. The trusted service can read active content. There is no end-to-end encryption claim.
 
 ## From invitation to completion
+
+Production uses a [single HTTPS origin](../contracts/service-origin.txt). Both native and web accounts use the same service. A fresh desktop sign-in returns an empty interaction scope. Only the authenticated receiver can add capabilities through the separate Permissions panel. A recipient separately grants a sender or a link the right to start a subset of those interactions.
 
 ```mermaid
 sequenceDiagram
@@ -67,14 +70,14 @@ sequenceDiagram
     Worker-->>Guest: Updated scoped state
 ```
 
-The same path handles individual member requests, private group submissions and flow actions. A group locks all affected accounts and submits atomically. Each receiver then validates independently. A flow needs the separate automation permission on its exact grant and rechecks access during execution. Losing authorization, a deadline or a live device ends work. There is no offline queue.
+The same path handles individual requests, grants to members of shared groups, private group submissions and flow actions. A group locks all affected accounts and submits atomically. Each receiver then validates independently. A flow needs the separate automation permission on its exact grant and rechecks access during execution. Losing authorization, a deadline or a live device ends work. There is no offline queue.
 
 ## Data ownership and consistency
 
 | Module | Durable state and responsibility |
 | --- | --- |
-| [Security](../backend/src/Security) | Users, independent browser sessions, named device credentials, safety revisions and scoped authentication. SQL holds digests for bearer secrets. |
-| [Sharing](../backend/src/Sharing) | Open Links, visits, friendships, blocks, directional grants and private groups. A visit belongs to one link. A member grant belongs to one sender, one owner and one device. |
+| [Security](../backend/src/Security) | Users, browser sessions, device-bound native accounts, receiver credentials, email verification, password recovery, safety revisions and scoped authentication. SQL holds digests for bearer secrets. |
+| [Sharing](../backend/src/Sharing) | Open Links, visits, social invitations, one-time handoffs, friendships, blocks, permission presets, directional grants, shared groups and private address lists. A visit belongs to one link. A member grant belongs to one sender, one owner and one device. |
 | [Delivery](../backend/src/Delivery) | Typed validation, effective scope, requests, transitions and participant history. Every request binds one authorization and device generation. Terminal transitions scrub configuration. |
 | [Flows](../backend/src/Flows) | Versioned definitions, automation permission, launch IDs, active graph copies and event history. Editing a definition cannot modify a running copy. |
 | [Rewards](../backend/src/Rewards) | Voluntary definitions and a private append-only ledger. Completion and its award commit together. Unique sources prevent duplicate credit. |

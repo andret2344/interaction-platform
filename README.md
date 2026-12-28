@@ -2,7 +2,7 @@
 
 # Interaction Platform
 
-Share a message, a quiz or a short break with someone at their desktop. The recipient chooses the device and allowed actions, decides on each invitation and can stop at any time. A guest needs only a browser and an Open Link.
+Share a message, a quiz or a short break with someone at their desktop. You choose which computer can receive each type and who may send it. Allowed interactions start automatically. You can dismiss one or stop everything at any time. A guest needs only a browser and an Open Link.
 
 **Development build for review.** The interface is available in English and Polish. The [verification record](docs/PROGRESS.md) distinguishes automated results from the [remaining Windows checks](docs/TESTING.md#windows-10-and-11-acceptance). Packages are unsigned. The project name and artwork are provisional. The owner has not selected a distribution license. The Windows package and the built web app include separate third-party notices.
 
@@ -10,7 +10,7 @@ Share a message, a quiz or a short break with someone at their desktop. The reci
 
 For review, open a successful GitHub Actions run on the development branch. **Check unsigned Windows package** provides the installer and portable ZIP under `windows-x64-unsigned`. **Check platform** provides the [Debian service archive](docs/DEPLOYMENT.md#1-build-on-a-trusted-linux-machine) under `service-bundle`. Both downloads expire after seven days. The local Compose setup builds the service directly from source.
 
-![Dashboard showing one active invitation from a guest via Coffee break.](docs/screens/home.png)
+![A guest message is running on the connected desktop through the Coffee break link.](docs/screens/home.png)
 
 ## What you can do
 
@@ -18,7 +18,8 @@ For review, open a successful GitHub Actions run on the development branch. **Ch
 | --- | --- |
 | **Playground** | Run all 13 interaction types offline using the desktop's real controls and bundled effects. No account required. |
 | **Open Links** | Pick a desktop, allowed types, lifetime, optional PIN and use limits. Remove individual permissions, end one visit, disable or revoke a link, or suspend them all. |
-| **Connections** | Invite a friend, grant access in either direction, see presence, form a private group or block a member. Friendship alone grants no interaction access. |
+| **People and Connections** | Share a Friend Link or Group Link. Accepting a social invitation gives no interaction access. Choose people, a receiving computer, types and limits separately. |
+| **Permissions** | Set the local list after signing in. Save a preset and copy it to a friend, selected group members or a guest link. Editing a preset leaves grants unchanged. |
 | **Flows** | Connect a manual or task trigger to delays, decisions, requests and rewards. Preview alternate paths and stopping points. Validate, save, import, export, run and stop a graph. Each authorized step starts automatically and can be stopped. |
 | **Rewards** | Opt in to personal points, redemptions and one-time achievements. Review the ledger. Opting out also removes point permissions. |
 | **Safety Center** | Review sessions and activity, pause, stop requests and runs, and withdraw access. Desktop Stop works offline. |
@@ -58,7 +59,9 @@ docker compose ps -a
 curl -fsS http://127.0.0.1:5173/api/v1/health
 ```
 
-Expect `status` to be `ready`. The migration container exits with code zero. MySQL, Redis, HTTP, WebSocket and web services stay up. Go to [http://127.0.0.1:5173/register](http://127.0.0.1:5173/register) and create an account. Use the same origin in the browser and the receiver. A local link works on this computer only. For another person on a different network, use a properly configured [HTTPS host](docs/DEPLOYMENT.md). Keep the development ports private.
+Expect `status` to be `ready`. The migration container exits with code zero. MySQL, Redis, mail, HTTP, WebSocket and web services stay up. Create an account directly in the desktop app or [in the browser](http://127.0.0.1:5173/register). Both use the same service. A local review link works on this computer only. Keep the development ports private.
+
+The [service origin](contracts/service-origin.txt) is a placeholder for one official HTTPS service. The production client derives its API, WebSocket and browser URLs from it. Debug builds and unsigned review packages use loopback. There is no address field in the app. See [configuration](docs/DEPLOYMENT.md) before preparing a production build.
 
 The initializer derives local passwords from secure random bytes and leaves an existing `.env` alone. Keep that file private and preserve it with the MySQL volume. [Configuration template](.env.example). Rebuild after changing source. Stop with `docker compose down` to keep your data.
 
@@ -80,14 +83,14 @@ dotnet restore desktop/Interaction.slnx --locked-mode
 dotnet run --project desktop/Interaction.Desktop --framework net10.0 --no-restore
 ```
 
-Minimize and **X** normally hide the main window in the tray. Requests can still arrive. Double-click the icon to return. Use **Exit application** to terminate the process. Close behavior is configurable. Launch at Windows sign-in, starting minimized and remembering a device are separate opt-ins. If no tray host is available, closing exits.
+Minimize and **X** normally hide the main window in the tray. Requests can still arrive. Double-click the icon to return. Use **Exit application** to terminate the process. Close behavior is configurable. New Windows installations start in the tray at sign-in by default. You can opt out during setup or change this in Settings. The Windows client remembers the session by default using current-user DPAPI. Disable it on a shared computer. If no tray host is available, closing exits.
 
 ## Send the first invitation
 
-1. On the desktop enter the local origin, account handle, password and a device name. Enable **Messages** and choose **Connect desktop**. Check for an online device in the web dashboard.
-2. In web **Open Links**, create a short-lived link for that device and select **Message**. Copy the full URL while it is visible. The service cannot show its secret again.
+1. Choose **Create an account** or **Sign in** on desktop. Every new computer starts with no interaction permissions. Open **Permissions** after signing in, select **Message** and choose **Save permissions**.
+2. Use **New Open Link** on the desktop or sign in to the same account on the web and choose **Open Links**. Select **Message** and review the limits. Creating the link authorizes automatic starts within those limits. Copy the full URL now. The service cannot display its secret again.
 3. Close the desktop window with **X**. Leave the receiver's icon in the tray. Open the URL in a private browser window on the same machine. Send a test message.
-4. The message should appear automatically on the receiving computer in a dismissible window. Revoke the link from the owner browser while it is displayed. The window and guest session should close.
+4. The message should appear automatically on the receiving computer in a dismissible window. Revoke the link in **Links** on desktop or **Open Links** in the owner browser while it is displayed. The window and guest session should close.
 5. For an immediate local stop, use **Emergency stop** in the tray or app. An offline stop must reach the service before it can affect other devices. Check the browser Safety Center. Resuming interactions and enabling links are separate actions.
 6. Double-click the icon to restore the window. Choose **Exit application** when finished. See [the complete acceptance scenario](docs/TESTING.md#live-guest-and-tray-acceptance).
 

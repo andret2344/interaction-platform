@@ -1,6 +1,6 @@
 # Product specification
 
-Interaction Platform connects people through short invitations. A member can send and receive. The app never asks about relationship roles. A casual reaction, a shared focus timer and an audience quiz use the same permission model.
+Interaction Platform lets people share brief interactions within permissions they choose. A member can send and receive. The app never asks about relationship roles. A casual reaction, a shared focus timer and an audience quiz use the same permission model.
 
 ## Where to start
 
@@ -33,8 +33,8 @@ Choose a status in the desktop app or its tray menu. **Online** and **Away** per
 
 ## A first visit
 
-1. Register with a handle and password. Sign in on a desktop. It gets a default name and receives nothing. Later, open **Permissions** and choose the interaction types this computer may receive. Enrollment by itself shares nothing. Review the tray, Stop and Exit instructions.
-2. Select that device on the web. Create a short-lived Open Link and share the full URL with the intended audience. Send the PIN separately. Multiple links can coexist. Only creation reveals the full secret.
+1. Register on desktop or web with a handle and password. You can verify an optional email for recovery. Sign in on the receiving computer. It gets a default name and receives nothing. Later, open **Permissions** and choose the interaction types this computer may receive. Enrollment by itself shares nothing. Review the tray, Stop and Exit instructions.
+2. Choose **New Open Link** on desktop or select the computer on the web. Create a short-lived Open Link and share the full URL with the intended audience. Send the PIN separately. Multiple links can coexist. Only creation reveals the full secret.
 3. A browser visitor opens the URL without installing or registering. The panel shows permitted choices, current availability, limits and request status. The first authorized submission consumes a one-use link. Opening a preview or mistyping the PIN does not spend the use. If repeated visits reach a [rate limit](SECURITY.md), the visitor sees the local time to try again. A new attempt requires a click or key press.
 4. The receiving app automatically shows the authorized interaction and its source. The recipient can complete or dismiss it. The sender can cancel. A hidden dashboard keeps receiving and every request has a visible local control.
 5. In **Open Links**, use **Limit access** to remove individual types permanently. Only requests that depend on the removed permissions stop. Guests keep their visits and must choose again if their draft became unavailable. The owner can also end an individual visit, disable a link, revoke it permanently or suspend all links. Ending a visit still allows a new visit through a valid reusable URL. Blocking a member does not identify an anonymous visitor.
@@ -48,7 +48,7 @@ Select an interaction name in **Activity** or **Safety Center** to see when the 
 
 ## Catalog
 
-The [v1 catalog](../contracts/catalog.v1.json) defines field types, limits, duration ranges, example values, translations and result fields. All modules support local cancellation. A grant allows requesting an interaction. The local user makes the final decision.
+The [v1 catalog](../contracts/catalog.v1.json) defines field types, limits, duration ranges, example values, translations and result fields. All modules support local cancellation. A grant authorizes automatic starts within its limits. The receiving client verifies the current authorization and local safety state before it displays anything.
 
 | Modules | What the recipient can do | What can leave the desktop |
 | --- | --- | --- |
@@ -56,8 +56,8 @@ The [v1 catalog](../contracts/catalog.v1.json) defines field types, limits, dura
 | Typing and click challenges | Type a phrase inside the app or reach a click target. | Completion, and the final count for a click challenge. Typed input stays local. |
 | Countdown and focus session | Start a voluntary timed activity. Other applications remain usable. | Completion or end state. No attention tracking. |
 | Quiz and decision | Choose an answer from a finite list. | The selected option index. The service computes quiz correctness and a flow can use the selection. |
-| Task | Mark an invitation complete. | Completion can start a separately armed run on the same permission. No files or evidence are requested. |
-| Points | Accept a positive entry in the personal ledger. | The service determines the amount from the approved configuration. |
+| Task | Mark the task complete. | Completion can start a separately armed run on the same permission. No files or evidence are requested. |
+| Points | Receive a positive entry in the personal ledger when the authorized action completes. | The service determines the amount from the approved configuration. |
 | Surprise | Receive a concrete example selected from a permitted pool. | The sender sees which module was selected. Surprise and every candidate require permission. |
 
 See the [illustrated walkthrough](WALKTHROUGH.md) for a guest request from enrollment through revocation.
@@ -67,8 +67,8 @@ See the [illustrated walkthrough](WALKTHROUGH.md) for a guest request from enrol
 Use the [example flows](../contracts/examples) to try a manual sequence, decision and task event. The editor fits the graph across or down the available canvas. Switch the reading direction in the toolbar without changing saved positions. Choose a step from the list to center it at a readable scale. **Fit to view** returns to the whole graph. **Arrange nodes** changes the layout and can be undone.
 
 1. In **Flows** open **Quick quiz** and choose **Preview**. The first example follows the correct answer. Try another option and inspect the new branch.
-2. Select **Try stopping**. The preview stops at that invitation. Undo the stop or reset the preview to compare the possible points, number of invitations and delay range. Delays exclude the time spent waiting for a task or an answer.
-3. **Back to editor** returns to the unsaved draft. The service validates the draft once when you open the preview. Trial answers stay in this browser. No visit, invitation, flow run, sound or ledger entry is created. The preview explores the graph without checking a particular recipient.
+2. Select **Try stopping**. The preview stops at that interaction. Undo the stop or reset the preview to compare the possible points, number of interactions and delay range. Delays exclude the time spent waiting for a task or an answer.
+3. **Back to editor** returns to the unsaved draft. The service validates the draft once when you open the preview. Trial answers stay in this browser. The preview creates no visit, interaction, flow run, sound or ledger entry. The preview explores the graph without checking a particular recipient.
 4. Save the flow when ready. A real run requires an online friend who has allowed flows and every required type, including alternate branches, for the same desktop. Anyone can dismiss their current interaction.
 
 Import a UTF-8 JSON definition of up to 65,536 bytes. The browser rejects malformed text and repeated object properties before validation. Only the validated definition reaches the editor.

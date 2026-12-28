@@ -75,6 +75,7 @@ test('visual flow editing, transfer, elapsed delays, delivery, branch, reward an
     page.on('request', inspect)
     await button(page,'Preview').click()
     await expect(page.getByRole('heading', { name:'Flow preview' })).toBeVisible()
+    await expect(page.locator('dt').filter({ hasText: /^Interactions$/ })).toBeVisible()
     await expect(page.getByRole('heading', { name:'4 · Reaction' })).toBeVisible()
     await button(page,'Venus').click()
     await expect(page.getByText('Mercury is closest.', { exact:false })).toBeVisible()
