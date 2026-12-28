@@ -1,10 +1,13 @@
-"""Exercise real Avalonia layouts on a private scaled display. This does not change host DPI."""
+"""Exercise Avalonia on a private display without changing host DPI or system time."""
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import secrets
 import shutil
 import subprocess as sp
-from time import monotonic, sleep
+from threading import Thread
+from time import monotonic, sleep, time
 
 home = Path(os.environ['HOME'])
 if os.environ.get('YR_ISOLATED_TRAY') != '1' or not home.name.startswith('yr-tray-'):
@@ -182,6 +185,89 @@ def run(scale):
     print(f'Passed {px(100)}% sign-in, registration, themes, preview, overlay, safety, tray and restart', flush=True)
 
 
+class ClockFixture(BaseHTTPRequestHandler):
+    """Only simulate enrollment and an unusable ticket. No real account, mail or persistent secrets."""
+    def log_message(self, *args):
+        pass
+
+    def reply(self, status, **body):
+        data = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        if self.path == '/ws':
+            self.server.upgrade = True
+        self.reply(503, error='unavailable')
+
+    def do_POST(self):
+        length = int(self.headers.get('Content-Length', 0))
+        if not 0 < length <= 4096:
+            return self.reply(400, error='invalid_request')
+        body = json.loads(self.rfile.read(length))
+        if self.path == '/api/v1/devices/enroll':
+            self.reply(201, id=secrets.token_hex(16), label=body['label'], expires=int(time()) + 86400,
+                       token='d_' + secrets.token_urlsafe(32), accountToken='a_' + secrets.token_urlsafe(32),
+                       permissions=[])
+        elif self.path == '/api/v1/socket/ticket':
+            self.server.tickets += 1
+            self.reply(200, version=1, ticket='t_' + secrets.token_urlsafe(32), expiresIn=15,
+                       serverTimeMs=int((time() + self.server.offset) * 1000))
+        else:
+            self.reply(503, error='unavailable')
+
+
+def clock_notice(language, offset, guidance, stop):
+    folder = home / 'data' / language
+    folder.mkdir()
+    with ThreadingHTTPServer(('127.0.0.1', 0), ClockFixture) as service:
+        service.offset, service.tickets, service.upgrade = offset, 0, False
+        Thread(target=service.serve_forever, daemon=True).start()
+        origin = f'http://127.0.0.1:{service.server_port}'
+        # A misbuilt client must fail locally, even if it ignores the loopback override.
+        env = dict(os.environ, XDG_DATA_HOME=str(folder), YR_TEST_DESKTOP_ORIGIN=origin,
+                   https_proxy=origin, HTTPS_PROXY=origin, no_proxy='127.0.0.1', NO_PROXY='127.0.0.1',
+                   LANG=language + '.UTF-8', LC_ALL=language + '.UTF-8')
+        with sp.Popen([exe], env=env, stdout=sp.DEVNULL, stderr=sp.DEVNULL) as app:
+            try:
+                window = wait(lambda: visible(main), 'Sign-in not visible')
+                wait(registered, 'Tray unavailable')
+                sleep(.8)
+                x('windowactivate', '--sync', window)
+                for left, top in [(725, 188), (926, 260)]:
+                    x('mousemove', '--window', window, left, top, 'click', '1')
+                    sp.run(['xdotool', 'type', '--delay', '13', '--file', '-'],
+                           input=secrets.token_hex(10).encode(), check=True, timeout=5)
+                x('key', 'Return')
+                wait(lambda: service.tickets >= 2, 'Expected a fresh clock measurement on retry')
+                wait(lambda: guidance in words(window, '860x180+215+62'), 'Missing clock guidance')
+
+                def compact_controls():
+                    text = words(window, f'{size(window)[0] - 75}x225+75+0')
+                    return guidance in text and stop in text
+
+                for width, height in [(850, 555), (616, 364)]:
+                    x('windowsize', '--sync', window, width, height)
+                    wait(lambda: size(window) == (width, height), 'Failed to resize dashboard')
+                    wait(compact_controls, 'Clock guidance or emergency control clipped')
+                assert registered() and not service.upgrade
+                x('windowsize', '--sync', window, 850, 555)
+                sleep(.3)
+                x('mousemove', '--window', window, 36, 524, 'click', '1')
+                assert app.wait(timeout=6) == 0
+            finally:
+                if app.poll() is None:
+                    app.terminate()
+                service.shutdown()
+    wait(lambda: not registered(), 'Tray item remained after Exit')
+    print(f'Passed {language} clock warning, retry, compact safety controls and Exit', flush=True)
+
+
 assert x('getdisplaygeometry') == '2360 1620'
 for factor in (1, 1.25, 1.5, 1.75, 2):
     run(factor)
+clock_notice('en_US', 600, 'synchronize your system clock', 'emergency stop')
+clock_notice('pl_PL', -600, 'zsynchronizuj zegar', 'zatrzymaj')
