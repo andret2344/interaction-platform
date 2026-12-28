@@ -6,6 +6,10 @@ Branch `develop/interaction-platform` from `a6bbb8d`. Use `git log -1 --oneline`
 
 ## Current review status
 
+The current review is Yours Remotely 0.2.1. Use the paired client and service and follow the [walkthrough](WALKTHROUGH.md). Remove any earlier test installation before starting this version. Registration and login ask for no permissions. The desktop starts with no allowed types. Open **Permissions** after sign-in, choose what this computer can receive and share access separately. Within an active grant, interactions start automatically. No service has been deployed.
+
+## 0.2.0 review history
+
 The 0.2.0 review build is `113a218`. The centralized service iteration starts at entry 94. Registration and login ask for no permissions. The desktop starts with no allowed types. Open **Permissions** after sign-in, choose what this computer can receive and share access separately. Within an active grant, interactions start automatically. No service has been deployed.
 
 * [Windows installer and portable ZIP](https://github.com/andret2344/interaction-platform/actions/runs/52300652783/artifacts/18051458362) and [hosted checksums](https://github.com/andret2344/interaction-platform/actions/runs/52300652783). This is an unsigned local review build. [Windows instructions](WINDOWS.md) cover rebuilding it after the seven-day retention window.
@@ -1064,3 +1068,10 @@ Previous checkpoint `cb235ba`.
 * The PSR-4 autoload check surfaced an existing exception class declared in the benchmark script. Moved the class into its matching file. Strict autoload validation then passed, as did the benchmark with 5,000 archived links and the rollback check. Composer's lock hash changed with the root package name. Dependency versions are unchanged.
 * Passed 98 PHP tests with 11,870 assertions, PHPStan, OpenAPI validation, regenerated contracts, both desktop targets, 79 .NET cases including the new mail subject checks, 61 Vitest cases, the live Chromium tray test and all three socket tests. The last of three receivers stopped in 292 ms during the concurrent local check. The desktop sign-in still created an empty receiving scope and the tray accepted only the new one-use invitation scheme.
 * Verified PowerShell syntax, workflow syntax and the local Compose configuration. The packaged service, installed Windows app and browsers still need their new CI runs.
+
+## 125 · Show Yours Remotely in the illustrated walkthrough
+
+Previous checkpoint `f695275`.
+
+* Recaptured the sign-in, dashboard, post-login permissions, Open Link, browser guest, message, activity and safety views and the flow editor using a running Avalonia receiver and Chromium with a synthetic account. All six browser samples passed the automated accessibility and horizontal overflow checks. The mobile Polish view remained identical.
+* Replaced the previous images in the [walkthrough](WALKTHROUGH.md) and moved the 0.2.0 review evidence into its own history section. Native Windows and real mobile checks are separate from these Linux and browser captures.

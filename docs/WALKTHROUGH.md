@@ -1,4 +1,4 @@
-# From first sign-in to a guest message
+# Yours Remotely from first sign-in to a guest message
 
 Harper wants to receive a short note from someone with a browser. These captures use the running desktop on an isolated Linux display and the web app in Chromium. The account and message are synthetic. The test removes the link and account afterwards.
 
