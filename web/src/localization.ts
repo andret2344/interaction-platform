@@ -71,6 +71,7 @@ export function reasonLabel(reason: string | null) {
     case 'connection_ended': return t('The connection between the accounts ended.', 'Zakończono znajomość.')
     case 'device_updated': return t('Desktop permissions changed.', 'Zmieniono uprawnienia komputera.')
     case 'device_revoked': return t('The desktop was removed.', 'Usunięto komputer.')
+    case 'session_revoked': return t('The sender’s session ended.', 'Sesja nadawcy się zakończyła.')
     case 'reconnected': return t('The desktop reconnected. Interrupted requests stay closed.', 'Komputer połączył się ponownie. Przerwane prośby pozostają zamknięte.')
     case 'disconnected':
     case 'device_unavailable': return t('The desktop went offline.', 'Komputer utracił połączenie.')

@@ -28,7 +28,7 @@ Every long-lived credential is stored as a SHA-256 digest on the server. Only a 
 
 ### Changing a password
 
-The current password is required. A successful change ends **every browser session** on the account, including the browser making the change. Outstanding member tickets fail revalidation. Login, enrollment, password changes and deletion recheck that the verified password hash is still current under the account lock. An earlier password check cannot authenticate a later write after a change. Password confirmation for change or deletion is limited to five attempts per account per ten minutes.
+The current password is required. A successful change ends **every browser session** on the account, including the browser making the change. Outstanding member tickets fail revalidation. Losing a browser session also cancels each active interaction and flow started by that session, including delayed and armed runs. Login, enrollment, password changes and deletion recheck that the verified password hash is still current under the account lock. An earlier password check cannot authenticate a later write after a change. Password confirmation for change or deletion is limited to five attempts per account per ten minutes.
 
 Desktop credentials, guest visits, Open Links and permissions have separate lifetimes. Changing a password preserves these. If sharing is at risk, stop interactions and review active devices and grants as described above. Both clients offer recovery through a previously verified email address. A recovery code is single-use, valid for 15 minutes and bound to its purpose. A successful reset signs out all devices and browsers, ends active work and withdraws access. Without a verified address there is no email reset.
 

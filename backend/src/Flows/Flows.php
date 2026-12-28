@@ -102,6 +102,7 @@ final readonly class Flows
 
     public function start(Principal $actor, string $id, Input $input): array
     {
+        $actor->require('member');
         $sender = $actor->owner;
         $this->limits->take('flow-start', $sender, 8);
         $input->only('grantId', 'requestId', 'revision');
@@ -125,7 +126,7 @@ final readonly class Flows
             Fault::require(!$deviceBusy && $active < 3, 'busy', 409);
             $now = time();
             $runId = Secrets::id();
-            $expires = min($scope['expires_at'], $now + min(Graph::MAX_SECONDS, $graph['maxSeconds'] + 90));
+            $expires = min($actor->expires, $scope['expires_at'], $now + min(Graph::MAX_SECONDS, $graph['maxSeconds'] + 90));
             Fault::require($expires > $now + 1, 'permission_expired', 410);
             // Snapshot edits cannot modify active work. A task trigger sees only new manual requests on this grant.
             $snapshot = [
@@ -139,6 +140,7 @@ final readonly class Flows
                  $graph['start'], $now, $expires, $now, $now]
             );
             $this->db->execute('INSERT INTO flow_launches (request_key, run_id) VALUES (?,?)', [$key, $runId]);
+            $this->db->execute('INSERT INTO flow_origins (run_id, session_id) VALUES (?,?)', [$runId, $actor->id]);
             $this->db->execute('INSERT INTO flow_events (run_id, node_id, event, occurred_at) VALUES (?,?,?,?)',
                 [$runId, $graph['start'], $graph['trigger'] === 'manual' ? 'started' : 'armed', $now]);
             foreach ([$owner,$sender] as $user) $this->db->audit($user, 'flow_started', $runId);

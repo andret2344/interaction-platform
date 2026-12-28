@@ -150,6 +150,7 @@ function checkRestored(Services $s, array $data): void
     verify($s->db->value('SELECT COUNT(*) FROM interactions WHERE config IS NOT NULL') === 0);
     verify($s->db->value('SELECT COUNT(*) FROM open_links WHERE pin_hash IS NOT NULL') === 0);
     verify($s->db->value('SELECT COUNT(*) FROM flow_permissions') === 0);
+    verify($s->db->value('SELECT COUNT(*) FROM flow_origins') === 0);
     verify($s->db->value('SELECT COUNT(*) FROM flows') === 1);
 }
 

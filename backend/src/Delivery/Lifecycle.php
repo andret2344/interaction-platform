@@ -68,6 +68,20 @@ final readonly class Lifecycle
     {
         $this->stop('id IN (SELECT interaction_id FROM submission_origins WHERE source_type = ? AND session_id = ?)',
             [$kind, $session], 'session_revoked', false);
+        if ($kind === 'member') {
+            foreach ($this->db->all('SELECT run_id FROM flow_origins WHERE session_id = ?', [$session]) as $origin) {
+                $this->stopRun($origin['run_id'], 'session_revoked');
+            }
+        }
+    }
+
+    /** All flows originate in a browser. Independent native submissions remain valid on password rotation. */
+    public function stopBrowserWork(string $sender): void
+    {
+        $this->stop('sender_id = ? AND (run_id IS NOT NULL OR id IN
+            (SELECT interaction_id FROM submission_origins WHERE source_type = ?))',
+            [$sender, 'member'], 'session_revoked', false);
+        $this->finishRuns('sender_id = ?', [$sender], 'session_revoked', 'cancelled');
     }
 
     public function stopRun(string $id, ?string $reason, string $status = 'cancelled'): void
@@ -79,9 +93,12 @@ final readonly class Lifecycle
     private function finishRuns(string $where, array $params, ?string $reason, string $status): void
     {
         $filter = "status = 'running' AND ($where)";
-        $runs = $this->db->all("SELECT sender_id, owner_id FROM flow_runs WHERE $filter FOR UPDATE", $params);
+        $runs = $this->db->all("SELECT id, sender_id, owner_id FROM flow_runs WHERE $filter FOR UPDATE", $params);
         if (!$runs) return;
-        foreach ($runs as $run) $this->db->changed($run['sender_id'], $run['owner_id']);
+        foreach ($runs as $run) {
+            $this->db->changed($run['sender_id'], $run['owner_id']);
+            $this->db->execute('DELETE FROM flow_origins WHERE run_id = ?', [$run['id']]);
+        }
         $this->db->execute(
             "UPDATE flow_runs SET status = ?, reason = ?, updated_at = ?, ".self::SCRUB_RUN." WHERE $filter",
             [$status, $reason, time(), ...$params]

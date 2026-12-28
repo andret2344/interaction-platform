@@ -1,5 +1,9 @@
 # Decisions
 
+## Binding a flow to its initiating session
+
+A flow can outlast an individual interaction. Direct submission tracking alone left the scheduler free to start a later step after browser sign-out. Keep a session reference for each active run, cap all deadlines by that session's expiry, and check it before every scheduler advance. Revoke a session and stop its active, delayed and armed work under the same account lock. Drop that reference on termination. A second authenticated session can still inspect the history or start a new authorized run.
+
 ## Identifying computers after sign-in
 
 The desktop supplies a localized default name, so sign-in has no device configuration step and never discloses a host name. Under the owner lock the service assigns the first free numbered suffix, comparing names with Unicode case folding across current computers. Renaming to a duplicate fails. The client accepts only the base label and the defined suffix form. Web link creation requires an explicit target when there are multiple current computers. Changing that target clears the draft permission list.

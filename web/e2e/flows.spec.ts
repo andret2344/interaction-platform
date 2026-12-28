@@ -196,6 +196,23 @@ test('visual flow editing, transfer, elapsed delays, delivery, branch, reward an
     await button(page,'Delete Water break').click()
     await button(page,'Delete flow').click()
     await expect(page.locator('.saved-flow')).toHaveCount(2)
+
+    // Revoking a different browser cancels only the work it started, even while armed.
+    const another = await browser.newPage({ baseURL:origin })
+    try {
+      await api(another, '/auth/login', { handle:sender.handle, password:sender.password })
+      const { sessionId } = await api(another, '/me')
+      const bonus = (await api(another, '/flows')).flows.find((flow: { label:string }) => flow.label === 'Task bonus')
+      await api(another, '/flows/' + bonus.id + '/run', { grantId:grant.id, requestId:id(), revision:bonus.revision })
+      await expect(button(peer,'Stop flow')).toBeVisible()
+      await api(page, '/sessions/' + sessionId, {}, 'DELETE')
+      await expect(button(peer,'Stop flow')).toHaveCount(0)
+      const stopped = page.locator('.record').filter({ hasText:'Task bonus' }).filter({ hasText:'Stopped' })
+      await stopped.getByRole('button', { name:'Details' }).click()
+      await expect(page.getByText('The sender’s session ended')).toBeVisible()
+      expect(receiver.requests()).toEqual([])
+      expect((await api(peer,'/rewards')).balance).toBe(5)
+    } finally { await another.close() }
   } finally {
     receiver?.close()
     await recipient?.cleanup()

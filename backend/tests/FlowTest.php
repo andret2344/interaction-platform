@@ -238,6 +238,81 @@ final class FlowTest extends ApiCase
         self::assertSame('flow', $summary['entries'][0]['source']);
     }
 
+    private function anotherSenderSession(): array
+    {
+        $response = $this->call('POST', '/auth/login', [
+            'handle' => $this->sender['handle'], 'password' => $this->sender['password'],
+        ]);
+        self::assertSame(200, $response->getStatusCode());
+        $token = $response->headers->getCookies()[0]->getValue();
+        return [$token, $this->send('GET', '/me', [], $token)['sessionId']];
+    }
+
+    public function testRemoteRevocationStopsTheLaunchingSessionDuringExecutionOnly(): void
+    {
+        $flow = $this->save();
+        [$origin, $session] = $this->anotherSenderSession();
+        [$unrelated] = $this->anotherSenderSession();
+        $id = $this->start($flow, token: $origin)['id'];
+        $this->tick($id);
+        $request = $this->outstanding()[0]['id'];
+        $this->command($request, $this->device, $this->generation, 'claim');
+        $this->command($request, $this->device, $this->generation, 'start');
+        $this->send('POST', '/auth/logout', [], $unrelated);
+        self::assertSame('executing', $this->outstanding()[0]['status']);
+        self::assertSame('running', $this->read($id)['status']);
+
+        $this->send('DELETE', '/sessions/'.$session, [], $this->sender['token']);
+        self::assertSame([], $this->outstanding());
+        self::assertSame('session_revoked', $this->read($id)['reason']);
+        $this->command($request, $this->device, $this->generation, 'complete', [], 409);
+        self::assertSame('cancelled', $this->tick($id)['status']);
+        self::assertNull($this->s->db->value('SELECT config FROM interactions WHERE id = ?', [$request]));
+        self::assertSame(0, $this->s->db->value('SELECT COUNT(*) FROM flow_origins WHERE run_id = ?', [$id]));
+        self::assertSame([], $this->outstanding());
+    }
+
+    public function testLogoutDuringDelayAndPasswordChangeWhileArmedCancelFutureSteps(): void
+    {
+        [$origin] = $this->anotherSenderSession();
+        $id = $this->start($this->save(), token: $origin)['id'];
+        $this->tick($id);
+        $this->complete($this->outstanding()[0]['id']);
+        self::assertContains('delay', array_column($this->tick($id)['events'], 'event'));
+        $this->send('POST', '/auth/logout', [], $origin);
+        self::assertSame('session_revoked', $this->read($id)['reason']);
+        self::assertSame('cancelled', $this->tick($id)['status']);
+        self::assertSame([], $this->outstanding());
+
+        $armed = $this->start($this->save('task-reward'))['id'];
+        self::assertTrue($this->read($armed)['armed']);
+        $this->send('PATCH', '/me/password', [
+            'password'=>$this->sender['password'], 'newPassword'=>Secrets::token('p'),
+        ], $this->sender['token']);
+        $result = $this->read($armed, $this->receiver['token']);
+        self::assertSame('cancelled', $result['status']);
+        self::assertSame('session_revoked', $result['reason']);
+        self::assertFalse($result['armed']);
+        self::assertSame([], $this->outstanding());
+    }
+
+    public function testSessionExpiryCapsTheRunAndAnAbsentSessionCannotLaunchANewStep(): void
+    {
+        [$origin, $session] = $this->anotherSenderSession();
+        $deadline = time() + 40;
+        $this->s->db->execute('UPDATE sessions SET expires_at = ? WHERE id = ?', [$deadline, $session]);
+        $flow = $this->save();
+        $run = $this->start($flow, token: $origin);
+        self::assertSame($deadline, $run['expiresAt']);
+        $this->tick($run['id']);
+        self::assertSame($deadline, $this->outstanding()[0]['authorizedUntil']);
+        $this->send('POST', '/flow-runs/'.$run['id'].'/stop', [], $origin);
+        $id = $this->start($flow, token: $origin)['id'];
+        $this->s->db->execute('DELETE FROM sessions WHERE id = ?', [$session]);
+        self::assertSame('session_revoked', $this->tick($id)['reason']);
+        self::assertSame([], $this->outstanding());
+    }
+
     public function testStopDelayDisconnectRevokeEmergencyAndNoReplay(): void
     {
         $flow = $this->save();

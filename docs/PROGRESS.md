@@ -1008,3 +1008,11 @@ Previous checkpoint `e69f611`.
 * Replaced the old server-address and Accept-dialog instructions and screenshots with current desktop and browser captures from a disposable two-client run. Updated the service diagram, credential, withdrawal and retention guidance. The guide now follows empty-scope sign-in, explicit permission setup, link creation, an automatic guest action, cancellation, revocation and cleanup.
 * The English and Polish flow previews count interactions and simulate a stop. The longest path includes delivery time. No graph, reward or execution rules changed.
 * The browser build, 61 Vitest tests, the Chromium visual editor, real execution and reward branch scenario passed. The walkthrough's separate desktop and mobile run passed all six sampled axe and horizontal overflow checks. All 15 documents and 174 local links passed the documentation check.
+
+## 119 · Stop flows with their originating browser session
+
+Previous checkpoint `a19ae43`. Hosted checks for `e69f611` passed all six platform jobs in 52297350629 and the unsigned Windows job in 52297350618, including 78 transport/core checks, one optional private mailbox skip, installed tray delivery and removal.
+
+* A direct action already ended on session revocation. A delayed or armed flow could still start another action. Migration 017 binds each active run to the browser session that launched it. The scheduler checks that session under the participant locks. All step deadlines are capped by session expiry. Sign-out, remote revocation, session eviction and password rotation stop corresponding steps and waiting runs. Terminal cleanup removes the temporary association.
+* Applied the migration twice in both isolated development databases. Passed 98 PHP tests with 11,870 assertions, PHPStan, the production browser build and 61 Vitest tests. Added coverage for remote revocation during execution, unrelated sign-out, expiring sessions, missing sessions, delayed cancellation and password changes during task arming.
+* Chromium passed the updated live flow scenario. It revokes a second browser remotely, verifies the stopped state and reason and checks there was no extra action or award. The two-instance encrypted restore and interruption drill passed with a new assertion that no flow origin survives quarantine.

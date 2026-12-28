@@ -49,6 +49,12 @@ final readonly class Runner
                 return;
             }
             if ($run['wake_at'] > $now) return;
+            // A saved graph and a grant cannot keep a signed-out browser's run alive.
+            if (!$this->db->value('SELECT 1 FROM flow_origins o JOIN sessions s ON s.id = o.session_id
+                WHERE o.run_id = ? AND s.user_id = ? AND s.expires_at > ?', [$id, $run['sender_id'], $now])) {
+                $this->life->stopRun($id, 'session_revoked');
+                return;
+            }
             try {
                 $snapshot = Json::decode($run['definition']);
                 $scope = $this->access->scope($run['grant_id'], null, $run['sender_id']);

@@ -388,8 +388,7 @@ final readonly class Accounts
             $this->auth->current($actor);
             $this->db->execute('UPDATE users SET password_hash = ? WHERE id = ?', [$hash, $actor->owner]);
             $this->db->execute('DELETE FROM account_codes WHERE owner_id = ?', [$actor->owner]);
-            $this->life->stop('sender_id = ? AND id IN (SELECT interaction_id FROM submission_origins WHERE source_type = ?)',
-                [$actor->owner, 'member'], 'session_revoked', false);
+            $this->life->stopBrowserWork($actor->owner);
             $this->db->execute('DELETE FROM sessions WHERE user_id = ?', [$actor->owner]);
             $this->db->audit($actor->owner, 'password_changed');
             return ['changed' => true];

@@ -70,7 +70,7 @@ sequenceDiagram
     Worker-->>Guest: Updated scoped state
 ```
 
-The same path handles individual requests, grants to members of shared groups, private group submissions and flow actions. A group locks all affected accounts and submits atomically. Each receiver then validates independently. A flow needs the separate automation permission on its exact grant and rechecks access during execution. Losing authorization, a deadline or a live device ends work. There is no offline queue.
+The same path handles individual requests, grants to members of shared groups, private group submissions and flow actions. A group locks all affected accounts and submits atomically. Each receiver then validates independently. A flow needs the separate automation permission on its exact grant. The scheduler checks the originating session, grant and receiver before advancing. Logging out closes the active step as well as a delayed or armed run. Losing authorization, a deadline or a live device ends work. There is no offline queue.
 
 ## Data ownership and consistency
 

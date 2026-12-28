@@ -69,7 +69,7 @@ Use the [example flows](../contracts/examples) to try a manual sequence, decisio
 1. In **Flows** open **Quick quiz** and choose **Preview**. The first example follows the correct answer. Try another option and inspect the new branch.
 2. Select **Try stopping**. The preview stops at that interaction. Undo the stop or reset the preview to compare the possible points, number of interactions and delay range. Delays exclude the time spent waiting for a task or an answer.
 3. **Back to editor** returns to the unsaved draft. The service validates the draft once when you open the preview. Trial answers stay in this browser. The preview creates no visit, interaction, flow run, sound or ledger entry. The preview explores the graph without checking a particular recipient.
-4. Save the flow when ready. A real run requires an online friend who has allowed flows and every required type, including alternate branches, for the same desktop. Anyone can dismiss their current interaction.
+4. Save the flow when ready. A real run requires an online friend who has allowed flows and every required type, including alternate branches, for the same desktop. Anyone can dismiss their current interaction. Revoking the browser session that started a flow stops the run, including any wait for a task or delay.
 
 Import a UTF-8 JSON definition of up to 65,536 bytes. The browser rejects malformed text and repeated object properties before validation. Only the validated definition reaches the editor.
 
