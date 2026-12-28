@@ -11,7 +11,7 @@ The review branch contains the first end-to-end implementation. [Engineering che
 | 3 | Have an independent reviewer assess endpoint authorization, link leakage, policy races, session termination and exposure of stored data. Take a fresh dependency inventory. | Findings, mitigations and repeatable regression tests. No unresolved bypass of consent, revocation or account isolation. |
 | 4 | Choose a small pilot load and rehearse it with synthetic traffic and disposable databases on representative hardware. Include paused receivers, caller bursts, clock changes, cache loss and worker restart. | Report latency percentiles, open connections, memory, queue age and observed cutoff times. Preserve quotas, watchdogs and generation checks. Stop admission before load could compromise timely withdrawal. |
 | 5 | Rehearse [Debian deployment](DEPLOYMENT.md), encrypted backup, restore, deletion and rollback on an owner-approved host. | One gateway, verified TLS and same-origin WebSocket upgrade, isolated data services, active retention timer, no credentials or message contents in logs, successful restoration and a working guest-to-tray check. |
-| 6 | Review provisional branding, third-party notices, privacy and distribution terms. Arrange signing through an owner-approved identity. | Authoritative license and terms, verified signed Windows builds and installer, trusted checksums and a support contact. |
+| 6 | Review the Yours Remotely artwork, third-party notices, privacy and distribution terms. Arrange signing through an owner-approved identity. | Authoritative license and terms, verified signed Windows builds and installer, trusted checksums and a support contact. |
 
 ## Next product iterations
 
