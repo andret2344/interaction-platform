@@ -77,6 +77,8 @@ final class RetentionTest extends ApiCase
         ], status:201);
         $id = $this->send('POST','/requests', $this->message(), $guest['token'], 201)['id'];
         $this->command($id, $device, $generation, 'reject');
+        $this->send('POST', "/requests/$id/report", ['category'=>'unsafe'], $auth);
+        $db->execute('UPDATE interaction_reports SET reported_at = ? WHERE interaction_id = ?', [$old, $id]);
         $this->send('DELETE','/links/'.$link['link']['id'], [], $auth);
         $db->execute('UPDATE interactions SET updated_at = ? WHERE id = ?', [$old, $id]);
 
@@ -115,5 +117,11 @@ final class RetentionTest extends ApiCase
         $counts = $cleanup->run(true);
         self::assertSame(1, $counts['guests']);
         self::assertSame(1, $counts['open_links']);
+        // The entire visit and interaction history has gone. An unhandled case remains actionable.
+        self::assertSame(1, $db->value('SELECT COUNT(*) FROM interaction_reports WHERE interaction_id = ?', [$id]));
+        $db->execute('UPDATE interaction_reports SET reported_at = ? WHERE interaction_id = ?', [time()-90*86400, $id]);
+        self::assertSame(1, $cleanup->run()['interaction_reports']);
+        self::assertSame(1, $cleanup->run(true)['interaction_reports']);
+        self::assertSame(0, $cleanup->run()['interaction_reports']);
     }
 }

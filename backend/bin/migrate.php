@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-use YoursRemotely\Maintenance\ExistingIndex;
+use YoursRemotely\Maintenance\{ExistingIndex, ReportMigration};
 use YoursRemotely\Support\Config;
 use YoursRemotely\Support\Database;
 
@@ -28,7 +28,7 @@ try {
         }
         // DDL implicitly commits in MySQL. Keep each migration restartable.
         foreach (preg_split('/;\s*(?:\r?\n|$)/', $sql, -1, PREG_SPLIT_NO_EMPTY) as $statement) {
-            if (!ExistingIndex::matches($db, $statement)) {
+            if (!ExistingIndex::matches($db, $statement) && !ReportMigration::alreadyAltered($db, $statement)) {
                 $db->execute($statement);
             }
         }

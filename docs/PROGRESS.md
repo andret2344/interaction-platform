@@ -1131,3 +1131,11 @@ Previous checkpoint `2bb04be`. Independent review finding 4a.
 * The browser and native Activity views now offer a prominent, explicit link revocation or sender block beside Report only. Both languages explain that a report on its own cannot prevent another visit or request. Receipts and the shared activity event describe storage without promising a moderation response.
 * The service validates the choice against the original incoming interaction, accepts no caller-supplied target and commits both actions together. Reusing the existing safety logic withdraws direct and shared grants and active work or closes every visit to the reported link. A second submission can add protection without duplicating an existing report or repeating an existing withdrawal.
 * Passed 11 PHP cases (1,853 assertions), web build and type check, 61 Vitest tests, Linux and Windows cross-builds, both targeted Chromium scenarios and the native 13-module live socket scenario. The guest regression confirms HTTP 410 on re-entry. The CLI and independent retention follow in the next checkpoint.
+
+## 132 · Keep a private operator queue independently of history
+
+Previous checkpoint `3248aca`. Independent review finding 4b.
+
+* Two regressions failed under the old history cascade, including immediate loss on removing a device. Migration 018 detaches the queue, backfills the reporting account and the sender account or Open Link reference and adds a handled timestamp. No content, result, visitor identifier, IP, token or free text is copied. Deleting either relevant account still erases associated reports.
+* Added a CLI-only, paged list and an idempotent handle action to the service bundle. Pending records expire after 90 days from filing and handled records after 30 days from filing. Operators must review the queue and run cleanup. Saving or marking a report alone cannot promise moderation.
+* Passed ten focused PHP cases (1,092 assertions), PHPStan and document checks. On a populated synthetic schema 017, interrupted migration 018 after the initial ALTER, reran twice, verified the preserved guest report after device removal and verified account erasure. No live service or external moderation was used.

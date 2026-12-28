@@ -144,8 +144,9 @@ final readonly class Requests
             $guest = $row['guest_id'] !== null;
             Fault::require($protection === 'none' || $protection === ($guest ? 'revoke_link' : 'block_sender'), field: 'protection');
             if (!$this->db->value('SELECT 1 FROM interaction_reports WHERE interaction_id = ?', [$id])) {
-                $this->db->execute('INSERT INTO interaction_reports (interaction_id, category, reported_at) VALUES (?,?,?)',
-                    [$id, $category, time()]);
+                $this->db->execute('INSERT INTO interaction_reports
+                    (interaction_id, category, reported_at, reporter_id, sender_id, link_id) VALUES (?,?,?,?,?,?)',
+                    [$id, $category, time(), $actor->owner, $row['sender_id'], $row['link_id']]);
                 $this->db->audit($actor->owner, 'interaction_reported', $id);
             }
             // A retry can add protection to an earlier report. Never accept a caller-supplied target.

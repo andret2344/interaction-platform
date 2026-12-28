@@ -134,10 +134,16 @@ final class PresetsReportsTest extends ApiCase
         $this->send('GET', '/guest/session', [], $second);
         $record = $this->s->db->one('SELECT r.*, i.status, i.config FROM interaction_reports r JOIN interactions i
             ON i.id = r.interaction_id WHERE i.id = ?', [$id]);
-        self::assertSame(['interaction_id','category','reported_at','status','config'], array_keys($record));
         self::assertSame('cancelled', $record['status']);
         self::assertNull($record['config']);
         $this->send('DELETE', '/devices/'.$device['id'], [], $token);
-        self::assertNull($this->s->db->one('SELECT 1 FROM interaction_reports WHERE interaction_id = ?', [$id]));
+        self::assertFalse($this->s->db->value('SELECT 1 FROM interactions WHERE id = ?', [$id]));
+        self::assertSame(1, $this->s->db->value('SELECT 1 FROM interaction_reports WHERE interaction_id = ?', [$id]));
+        self::assertSame(['interaction_id','category','reported_at','reporter_id','sender_id','link_id','handled_at',
+            'status','config'], array_keys($record));
+        self::assertSame($owner['id'], $record['reporter_id']);
+        self::assertSame($issued['link']['id'], $record['link_id']);
+        self::assertNull($record['sender_id']);
+        self::assertNull($record['handled_at']);
     }
 }

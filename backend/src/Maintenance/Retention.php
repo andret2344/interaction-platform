@@ -12,6 +12,8 @@ final readonly class Retention
     private const BATCH = 500;
     public const HISTORY_DAYS = 30;
     public const AUDIT_DAYS = 90;
+    public const REPORT_DAYS = 90;
+    public const HANDLED_REPORT_DAYS = 30;
 
     public function __construct(private Database $db) {}
 
@@ -29,6 +31,8 @@ final readonly class Retention
             'invitation_links' => ['IF(uses_count >= max_uses, created_at, COALESCE(revoked_at, expires_at)) <= ?', $history],
             'connections' => ['accepted_at IS NULL AND created_at <= ?', $history],
             'interactions' => ['NOT ('.Lifecycle::ACTIVE.') AND updated_at <= ?', $history],
+            'interaction_reports' => ['reported_at <= ? OR (handled_at IS NOT NULL AND reported_at <= ?)',
+                $now - self::REPORT_DAYS * 86400, $now - self::HANDLED_REPORT_DAYS * 86400],
             'flow_runs' => ["status <> 'running' AND updated_at <= ?", $history],
             'guests' => ['LEAST(COALESCE(revoked_at, expires_at), expires_at) <= ?', $history],
             'open_links' => ['COALESCE(revoked_at, used_at, expires_at) <= ?', $history],

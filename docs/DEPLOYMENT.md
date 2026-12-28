@@ -163,6 +163,20 @@ systemd-run --wait --pipe --collect --uid=yours-remotely --gid=yours-remotely \
   /usr/bin/php8.4 /srv/yours-remotely/current/backend/bin/prune.php --dry-run
 ```
 
+### Review abuse reports
+
+Use a restricted operator terminal with the runtime database credentials, in the same environment as the cleanup command. Keep the output private. Disable command tracing and session recording for this output. Do not copy it to logs, public tickets or metrics. There is no browser endpoint. On Debian the one-shot example above can run `reports.php` in place of `prune.php`, using `--pipe` to keep the output in the private terminal.
+
+```sh
+php backend/bin/reports.php list
+php backend/bin/reports.php list "$cursor"
+php backend/bin/reports.php handle "$interactionId"
+```
+
+* Review pending reports regularly. Each page contains up to 50 reports, oldest first. Use the exact `next` cursor for the next page. A null cursor ends this pass. Start over for newly submitted reports. Times are Unix seconds. Each row gives the interaction reference, reason, reporter account reference and either the reported member reference or the Open Link reference. An Open Link does not identify a visitor.
+* Verify the context under your service’s access rules. Reports are allegations. Take any justified action separately before marking the record handled. This command only changes the queue. A successful response includes `changed` so repeating the command does not move the handling time. Exit statuses 1, 2 and 3 indicate service failure, invalid arguments and an absent or expired record respectively.
+* Migration 018 removes the dependency on interaction history and backfills existing report references. Stop older workers before migration and restart only after the checksum is recorded. Re-running after interruption checks the committed table change and resumes the backfill. The daily prune job removes unhandled reports at 90 days and handled ones at 30 days, both measured from filing. Earlier account deletion still applies. Check the [data lifecycle](SECURITY.md#data-lifecycle) and alert on missed cleanup.
+
 ### Maintenance and recovery
 
 * Alert on unavailable health, socket failures, worker restarts, high acknowledgment latency, clock drift, exhausted memory, prolonged DB lock waits, failed cleanup and backup age. Track counts without user IDs or contents. Disable access logs, tracing of bodies and debug errors at every upstream. Keep SQL general logs off. Restrict journals and limit their lifetime. Configure human-reviewed IP admission limits that leave safety and account deletion reachable.

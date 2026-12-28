@@ -51,7 +51,7 @@ with tempfile.TemporaryDirectory(prefix='yr-service-') as name_tmp:
                     or {'node_modules', '.git', '.runtime'}.intersection(path.parts)):
                 raise SystemExit(f'Forbidden service archive entry: {entry.name}')
         for file in ['backend/vendor/autoload.php', 'backend/bin/migrate.php', 'backend/bin/realtime.php',
-                     'backend/bin/prune.php', 'backend/bin/quarantine-restore.php', 'backend/bin/mail.php',
+                     'backend/bin/prune.php', 'backend/bin/reports.php', 'backend/bin/quarantine-restore.php', 'backend/bin/mail.php',
                      'contracts/activity-events.v1.json', 'contracts/service-origin.txt',
                      'backend/public/index.php', 'contracts/catalog.v1.json', 'web/dist/index.html',
                      'web/dist/sw.js', 'web/dist/third-party-notices.txt',

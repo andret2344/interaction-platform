@@ -3,10 +3,20 @@ declare(strict_types=1);
 
 namespace YoursRemotely\Tests;
 
-use YoursRemotely\Maintenance\ExistingIndex;
+use YoursRemotely\Maintenance\{ExistingIndex, ReportMigration};
 
 final class MigrationTest extends ApiCase
 {
+    public function testReportQueueRetrySkipsOnlyTheCommittedStructuralChange(): void
+    {
+        $migration = file_get_contents(dirname(__DIR__).'/migrations/018_report_queue.sql');
+        $statements = preg_split('/;\s*(?:\r?\n|$)/', $migration, -1, PREG_SPLIT_NO_EMPTY);
+        self::assertCount(3, $statements);
+        foreach ($statements as $index => $sql) {
+            self::assertSame($index === 0, ReportMigration::alreadyAltered($this->s->db, $sql));
+        }
+    }
+
     public function testRetryRecognizesOnlyExactIndexDefinitions(): void
     {
         $db = $this->s->db;
