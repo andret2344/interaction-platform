@@ -56,9 +56,9 @@ final readonly class Auth
         $desktopKey = $byDigest ? 'a.digest' : 'd.id';
         $query = match ($kind) {
             'desktop' => "SELECT d.id, d.owner_id, d.expires_at FROM desktop_accounts a
-                          JOIN devices d ON d.id = a.device_id WHERE $desktopKey = ?",
+                          JOIN devices d ON d.id = a.device_id WHERE $desktopKey = ? AND d.digest <> CONCAT('retired-', d.id)",
             'member' => "SELECT id, user_id owner_id, expires_at FROM sessions WHERE $key = ?",
-            'device' => "SELECT id, owner_id, expires_at FROM devices WHERE $key = ?",
+            'device' => "SELECT id, owner_id, expires_at FROM devices WHERE $key = ? AND digest <> CONCAT('retired-', id)",
             'guest' => "SELECT g.id, l.owner_id, g.link_id, LEAST(g.expires_at,COALESCE(l.expires_at,g.expires_at)) expires_at,
                         g.revoked_at, l.revoked_at link_revoked, l.enabled, u.paused, u.links_suspended
                         FROM guests g JOIN open_links l ON g.link_id = l.id JOIN users u ON l.owner_id = u.id

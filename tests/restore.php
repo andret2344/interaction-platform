@@ -54,6 +54,16 @@ function seed(Services $s): array
     $invitation = $s->connections->invite($owner, new Input(['handle' => $users['friend']['handle']]));
     $s->connections->respond($friend, $invitation['id'], new Input(['accept' => true]));
     $s->connections->invite($owner, new Input(['handle' => $users['invited']['handle']]));
+    $s->codes->queue($friend->owner, Secrets::id().'@example.invalid', 'verify');
+    $group = $s->shared->create($owner, new Input(['label'=>'Study']))['id'];
+    $social = $s->invitations->create($owner, new Input(['kind'=>'group', 'groupId'=>$group, 'label'=>'Meet']));
+    $socialToken = parse_url($social['url'], PHP_URL_FRAGMENT);
+    $s->invitations->accept($friend, new Input(['token'=>$socialToken]), IP);
+    $memberId = $s->db->value('SELECT id FROM group_members WHERE group_id = ? AND user_id = ?', [$group, $friend->owner]);
+    $s->shared->grant($owner, $group, new Input([
+        'deviceId'=>$device['id'], 'memberIds'=>[$memberId], 'permissions'=>['message'], 'delivery'=>'automatic',
+        'expiresIn'=>600, 'safetyRevision'=>$s->life->safetyRevision($owner->owner),
+    ]));
     $grant = $s->connections->grant($owner, $invitation['id'], new Input([
         'deviceId' => $device['id'], 'permissions' => $kinds, 'delivery' => 'automatic', 'allowFlows' => true, 'expiresIn' => 600,
         'safetyRevision' => $s->life->safetyRevision($owner->owner),
@@ -63,7 +73,7 @@ function seed(Services $s): array
     $link = $s->links->create($owner, new Input([
         'label' => 'Sample', 'deviceId' => $device['id'], 'permissions' => ['message'],
         'delivery' => 'automatic', 'safetyRevision' => $s->life->safetyRevision($owner->owner),
-        'singleUse' => false, 'expiresIn' => 600, 'pin' => (string) random_int(100000, 999999),
+        'singleUse' => false, 'pin' => (string) random_int(100000, 999999),
     ]));
     $url = parse_url($link['url'], PHP_URL_FRAGMENT);
     $second = $s->links->create($owner, new Input([
@@ -72,6 +82,8 @@ function seed(Services $s): array
         'singleUse' => false, 'expiresIn' => 600,
     ]));
     $visit = $s->links->exchange(new Input(['token' => parse_url($second['url'], PHP_URL_FRAGMENT)]), IP);
+    $handoff = $s->handoffs->guest($s->auth->identify($visit['token']), new Input([]), IP);
+    $alias = $s->handoffs->redeem(new Input(['code'=>$handoff['code']]), IP)['token'];
     $desktop = $s->auth->identify($device['token']);
     $generation = $s->state->connect($desktop);
     $s->state->acknowledge($desktop, $generation);
@@ -84,7 +96,8 @@ function seed(Services $s): array
     foreach (['claim', 'start'] as $action) {
         $s->requests->decision($desktop, $request['id'], new Input(compact('generation', 'action')));
     }
-    return compact('users', 'url') + [
+    return compact('users', 'url', 'socialToken', 'alias') + [
+        'account'=>$device['accountToken'],
         'device' => $device['token'], 'guest' => $visit['token'], 'request' => $request['id'], 'run' => $run['id'],
     ];
 }
@@ -108,9 +121,10 @@ function checkRestored(Services $s, array $data): void
     foreach ($users as $user) {
         rejected(fn () => $s->auth->identify($user['cookie'], true), 'unauthorized');
     }
-    foreach (['guest', 'device'] as $kind) {
+    foreach (['guest', 'device', 'account', 'alias'] as $kind) {
         rejected(fn () => $s->auth->identify($data[$kind]), 'unauthorized');
     }
+    rejected(fn () => $s->invitations->preview(new Input(['token'=>$data['socialToken']]), IP), 'link_revoked');
     rejected(fn () => $s->links->exchange(new Input(['token' => $data['url']]), IP), 'invalid_link');
     $login = fn (string $handle, string $password) => $s->accounts->login(new Input(compact('handle', 'password')), IP);
     foreach (['deleted', 'owner'] as $name) {
@@ -125,6 +139,9 @@ function checkRestored(Services $s, array $data): void
     verify(array_column($directory['blocked'], 'handle') === [$users['blocked']['handle']]);
     verify(array_column($directory['connections'], 'handle') === [$users['friend']['handle']]);
     verify($directory['connections'][0]['grants'] === []);
+    verify($s->shared->list($owner)['groups'][0]['grants'] === []);
+    verify($s->db->value('SELECT COUNT(*) FROM desktop_accounts') === 0);
+    verify($s->db->value('SELECT COUNT(*) FROM account_codes') === 0);
     verify($s->rewards->summary($owner)['balance'] === 5);
     verify($s->flows->details($owner, $data['run'])['status'] === 'cancelled');
     $history = $s->history->detail($owner, $data['request']);

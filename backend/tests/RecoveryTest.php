@@ -58,6 +58,8 @@ final class RecoveryTest extends ApiCase
         $this->send('POST', '/auth/reset', $next);
         $this->send('POST', '/auth/reset', $next, status: 422);
         $this->send('GET', '/me', [], $m['token'], 401);
+        $this->send('GET', '/me', [], $m['device']['accountToken'], 401);
+        self::assertSame(0, $this->s->db->value('SELECT COUNT(*) FROM desktop_accounts WHERE device_id = ?', [$m['device']['id']]));
         $this->send('POST', '/socket/ticket', ['protocol' => 2], $device, 401);
         $this->send('POST', '/auth/login', ['handle'=>$m['handle'], 'password'=>$m['password']], status: 401);
         $this->send('POST', '/auth/login', ['handle'=>$m['handle'], 'password'=>$next['newPassword']]);
@@ -82,13 +84,22 @@ final class RecoveryTest extends ApiCase
         $password = $owner['password'];
         $this->send('POST', '/auth/logout-all', compact('password'), $guest['token'], 403);
         $this->send('POST', '/auth/logout-all', ['password'=>Secrets::id()], $b['token'], 403);
+        $ticket = $this->send('POST', '/socket/ticket', ['protocol'=>2], $a['token'])['ticket'];
         $this->send('POST', '/auth/logout-all', compact('password'), $owner['token']);
+        // A clock correction must never restore a retired session or outstanding ticket.
+        $this->s->db->execute('UPDATE devices SET expires_at = ? WHERE owner_id = ?', [time()+3600, $owner['id']]);
+        foreach ([$a, $b] as $device) {
+            $this->send('GET', '/me', [], $device['accountToken'], 401);
+            self::assertSame(0, $this->s->db->value('SELECT COUNT(*) FROM desktop_accounts WHERE device_id = ?', [$device['id']]));
+        }
         foreach ([$a['token'], $b['token'], $owner['token']] as $credential) {
             $this->send('POST', '/socket/ticket', [], $credential, 401);
         }
         $this->send('GET', '/guest/session', [], $guest['token'], 410);
         self::assertSame('cancelled', $this->s->db->value('SELECT status FROM interactions WHERE id = ?', [$id]));
         self::assertNull($this->s->db->value('SELECT config FROM interactions WHERE id = ?', [$id]));
+        $this->expectException(Fault::class);
+        $this->s->auth->redeem($ticket);
     }
 
     public function testRecoveryAttemptsAreLimitedEvenForUnknownAddresses(): void

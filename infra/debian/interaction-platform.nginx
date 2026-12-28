@@ -15,13 +15,14 @@ upstream interaction_withdrawal {
 map "$request_method:$uri" $interaction_api {
     default unix:/run/interaction-platform-api/api.sock;
     POST:/api/v1/safety interaction_withdrawal;
+    PATCH:/api/v1/availability interaction_withdrawal;
     POST:/api/v1/blocks interaction_withdrawal;
     POST:/api/v1/auth/logout interaction_withdrawal;
     DELETE:/api/v1/guest/session interaction_withdrawal;
-    "~^POST:/api/v1/requests/[a-f0-9]{32}/(cancel|decision)$" interaction_withdrawal;
+    "~^POST:/api/v1/requests/[a-f0-9]{32}/(cancel|decision|report)$" interaction_withdrawal;
     "~^POST:/api/v1/flow-runs/[a-f0-9]{32}/stop$" interaction_withdrawal;
-    "~^PATCH:/api/v1/(devices|links)/[a-f0-9]{32}$" interaction_withdrawal;
-    "~^DELETE:/api/v1/(sessions|connections|permissions|devices|links|guest-sessions)/[a-f0-9]{32}$" interaction_withdrawal;
+    "~^PATCH:/api/v1/(devices|links|shared-groups)/[a-f0-9]{32}$" interaction_withdrawal;
+    "~^DELETE:/api/v1/(sessions|connections|permissions|devices|links|guest-sessions|invitations|shared-groups|group-permissions)/[a-f0-9]{32}$" interaction_withdrawal;
 }
 
 server {

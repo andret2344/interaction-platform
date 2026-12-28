@@ -29,7 +29,7 @@ final readonly class RestoreQuarantine
         $rules = [
             'users' => self::USER, 'sessions' => '1', 'permissions' => '1', 'connections' => 'accepted_at IS NULL',
             'interactions' => Lifecycle::ACTIVE, 'flow_runs' => "status = 'running'",
-            'open_links' => self::LINK, 'account_codes' => '1',
+            'open_links' => self::LINK, 'account_codes' => '1', 'desktop_accounts' => '1',
             'group_grants' => '1', 'invitation_links' => 'revoked_at IS NULL',
         ];
         $counts = [];
@@ -67,6 +67,7 @@ final readonly class RestoreQuarantine
             $changed = $db->execute('UPDATE users SET paused = 1, links_suspended = 1, rewards_enabled = 0
                 WHERE id = ? AND ('.self::USER.')', [$owner]);
             $changed += $db->execute('DELETE FROM sessions WHERE user_id = ?', [$owner]);
+            $changed += $db->execute('DELETE FROM desktop_accounts WHERE device_id IN (SELECT id FROM devices WHERE owner_id = ?)', [$owner]);
             $changed += $db->execute('DELETE FROM account_codes WHERE owner_id = ?', [$owner]);
             $changed += $db->execute('DELETE FROM group_grants WHERE owner_id = ?', [$owner]);
             $changed += $db->execute('UPDATE invitation_links SET revoked_at = ? WHERE owner_id = ? AND revoked_at IS NULL', [$now, $owner]);

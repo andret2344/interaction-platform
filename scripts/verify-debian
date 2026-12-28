@@ -40,7 +40,9 @@ def check_templates(tmp, env):
         target.write_text(path.read_text().replace('/usr/sbin/php-fpm8.4', binaries['php-fpm8.4'])
                           .replace('/usr/bin/php8.4', binaries['php8.4']))
         units.append(target)
-    require(len(units) == 5, 'Expected four service units and a timer')
+    expected = {f'interaction-{s}.service' for s in ('api', 'mail', 'migrate', 'prune', 'realtime')}
+    expected.add('interaction-prune.timer')
+    require({unit.name for unit in units} == expected, 'Unexpected Debian service or timer set')
     sp.run([binaries['systemd-analyze'], '--user', '--generators=no', 'verify', *units],
            check=True, env={**env, 'XDG_RUNTIME_DIR': str(tmp)})
 
@@ -131,7 +133,26 @@ def verify_session(conn, tmp):
         send('GET', '/me', 401, Cookie=cookie, Authorization='Bearer invalid')
         send('POST', '/socket/ticket', 403, {}, Cookie=cookie, Origin='https://other.invalid')
         device, _ = send('POST', '/devices/enroll', 201, {**account, 'label': 'Test'})
-        send('POST', '/socket/ticket', 200, {}, Authorization='Bearer ' + device['token'])
+        require(device['permissions'] == [], 'Enrollment unexpectedly authorized interactions')
+        send('POST', '/socket/ticket', 409, {}, Authorization='Bearer ' + device['token'])
+        send('POST', '/socket/ticket', 200, {'protocol': 2}, Authorization='Bearer ' + device['token'])
+        send('GET', '/me', 200, Authorization='Bearer ' + device['accountToken'])
+        send('POST', '/socket/ticket', 403, {}, Authorization='Bearer ' + device['accountToken'])
+        invitation, _ = send('POST', '/invitations', 201, {'kind': 'friend', 'label': 'Test'}, Cookie=cookie)
+        send('PATCH', '/devices/' + device['id'], 200, {'permissions': ['message'], 'previousPermissions': []},
+             Authorization='Bearer ' + device['token'])
+        current, _ = send('GET', '/me', 200, Cookie=cookie)
+        link, _ = send('POST', '/links', 201, {
+            'deviceId': device['id'], 'permissions': ['message'], 'delivery': 'automatic',
+            'safetyRevision': current['safetyRevision'], 'label': 'Test',
+        }, Cookie=cookie)
+        guest, _ = send('POST', '/guest/access', 201, {'token': urlsplit(link['url']).fragment})
+        handoff, _ = send('POST', '/guest/handoff', 201, {}, Authorization='Bearer ' + guest['token'])
+        alias, _ = send('POST', '/handoffs/redeem', 200, {'code': handoff['code']})
+        # A restricted Redis account must be able to resolve this alias, even after GETDEL.
+        original, _ = send('GET', '/guest/session', 200, Authorization='Bearer ' + guest['token'])
+        desktop, _ = send('GET', '/guest/session', 200, Authorization='Bearer ' + alias['token'])
+        require(original['sessionId'] == desktop['sessionId'], 'Desktop handoff changed the visit')
         # Detach only the disposable regular socket. Confirm ordinary reads cannot reach
         # FPM, then require real authenticated withdrawal through the other queue.
         regular = tmp / 'api.sock'
@@ -141,6 +162,8 @@ def verify_session(conn, tmp):
             unreachable = conn.getresponse()
             unreachable.read()
             require(unreachable.status == 502, 'Regular queue unexpectedly available')
+            send('DELETE', '/invitations/' + invitation['invitation']['id'], 200, {}, Cookie=cookie)
+            send('PATCH', '/availability', 200, {'availability': 'dnd'}, Authorization='Bearer ' + device['token'])
             stop = {'action': 'emergency_stop'}
             send('POST', '/safety', 401, stop)
             state, _ = send('POST', '/safety', 200, stop, Authorization='Bearer ' + device['token'])
@@ -148,6 +171,8 @@ def verify_session(conn, tmp):
             send('DELETE', '/devices/' + device['id'], 200, {}, Cookie=cookie)
         finally:
             held.rename(regular)
+        send('GET', '/guest/session', 401, Authorization='Bearer ' + alias['token'])
+        send('POST', '/invitations/preview', 410, {'token': urlsplit(invitation['url']).fragment})
         profile, _ = send('GET', '/me', 200, Cookie=cookie)
         require(profile['paused'] and profile['linksSuspended'] and not profile['devices'],
                 'Withdrawal was not reflected after restoring the regular socket')
@@ -217,7 +242,7 @@ def verify(nginx, fpm, tmp):
             sleep(.05)
     with closing(conn):
         for path, code in [('/api/v1/health', 200), ('/api/v1/me', 401), ('/api/v1/unknown', 404),
-                           ('/guest', 200), ('/sw.js', 200), ('/third-party-notices.txt', 200),
+                           ('/guest', 200), ('/invite', 200), ('/sw.js', 200), ('/third-party-notices.txt', 200),
                            ('/.env', 404), ('/index.php', 404)]:
             conn.request('GET', path)
             response = conn.getresponse()
@@ -225,8 +250,9 @@ def verify(nginx, fpm, tmp):
             require(response.status == code, f'Unexpected HTTP {response.status} for {path}')
             csp = response.getheader('Content-Security-Policy')
             require(csp, 'CSP missing')
-            if path == '/guest':
+            if path in ('/guest', '/invite'):
                 require(ws_origin in csp, 'WebSocket origin missing from CSP')
+                require(response.getheader('Referrer-Policy') == 'no-referrer', 'Landing page must withhold referrers')
             if tls:
                 require(response.getheader('Strict-Transport-Security') == 'max-age=31536000', 'HSTS missing')
             if path.startswith('/api/'):

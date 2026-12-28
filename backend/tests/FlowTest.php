@@ -103,6 +103,8 @@ final class FlowTest extends ApiCase
         self::assertSame($version + 1, $this->s->life->safetyRevision($owner));
         self::assertSame(1, $db->value("SELECT COUNT(*) FROM audit WHERE owner_id = ? AND event = 'service_restored'", [$owner]));
         foreach ($credentials as $token) $this->send('POST', '/socket/ticket', [], $token, 401);
+        $this->send('GET', '/me', [], $this->device['accountToken'], 401);
+        self::assertSame(0, $db->value('SELECT COUNT(*) FROM desktop_accounts WHERE device_id = ?', [$this->device['id']]));
         foreach ($tickets as $ticket) {
             try {
                 $this->s->auth->redeem($ticket);

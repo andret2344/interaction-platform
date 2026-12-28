@@ -204,8 +204,8 @@ def rehearse(tmp, release):
         dry = json.loads(target.php('app', quarantine, '--dry-run'))
         check(not dry['applied'] and dry['remaining'] == dry['before'], 'Dry run disagreed')
         check(dry['before'] == dict(users=4, sessions=3, permissions=1, connections=1, interactions=1,
-                                    flow_runs=1, devices=1, guests=1, open_links=2, account_codes=0, invitation_links=0,
-                                    group_grants=0), 'Unexpected access before withdrawal')
+                                    flow_runs=1, devices=1, guests=1, open_links=2, account_codes=1, invitation_links=1,
+                                    group_grants=1, desktop_accounts=1), 'Unexpected access before withdrawal')
         # Fail the second owner's final audit write. Their entire transaction must roll back.
         target.sql("""DELIMITER //
             CREATE TRIGGER drill_failure BEFORE INSERT ON audit FOR EACH ROW

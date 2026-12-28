@@ -416,6 +416,7 @@ final readonly class Accounts
         $this->life->stop('owner_id = ? OR sender_id = ?', [$owner, $owner], $reason);
         $this->life->endLinks($owner, $reason);
         $this->db->execute('DELETE FROM sessions WHERE user_id = ?', [$owner]);
+        $this->db->execute('DELETE FROM desktop_accounts WHERE device_id IN (SELECT id FROM devices WHERE owner_id = ?)', [$owner]);
         $this->db->execute('DELETE FROM account_codes WHERE owner_id = ?', [$owner]);
         $this->db->execute('DELETE FROM permissions WHERE owner_id = ?', [$owner]);
         $this->db->execute('DELETE FROM group_grants WHERE owner_id = ?', [$owner]);
