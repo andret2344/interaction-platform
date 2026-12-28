@@ -1108,3 +1108,10 @@ Previous checkpoint `cfa6bcc`. First independent review finding.
 * A bilingual browser option, off by default, explains full account access and lists unexpired computers, including those offline. A list change resets the choice. The server requires exactly the reviewed set of IDs when keeping access, so enrollment during review cannot retain a new computer silently.
 * Moved earlier assumptions about surviving device access into the explicit opt-out case. The recovery drill deliberately keeps a desktop before restoring so it still exercises retirement by the restore tool. The live protocol test now requires receiver disconnection and HTTP 401 on both credentials after the default change.
 * Passed the four focused PHP cases (592 assertions), all three live protocol cases, all 61 Vitest tests, and the Chromium sign-in case including private test mail, a live device-list change, password rotation and revocation. Regenerated the OpenAPI contract. The full regression pass follows the remaining fixes.
+
+## 129 · Isolate sign-in throttles by source
+
+Previous checkpoint `254325a`. Second independent review finding.
+
+* Browser login and native enrollment share 10 attempts per handle and source address in five minutes. Kept the 30 per IP limit and set a separate ceiling of 100 per handle. A rejected request in a lower limit cannot consume the wider handle budget. A sufficiently distributed attack or a shared IP can still delay access.
+* Reproduced the 429 for the correct password on a second IP. The two new PHP tests now pass (96 assertions), including login, enrollment, case folding, untrusted forwarding headers and both wider limits. Updated the OpenAPI contract and security, API, decision and user guides.

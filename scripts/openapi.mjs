@@ -356,11 +356,12 @@ function route(tag, method, path, operationId, summary, roles, input, output, st
 }
 
 const account = 'member desktop', member = 'member', device = 'device', guest = 'guest', owner = 'member device', all = 'member device guest'
+const signInLimits = 'Browser login and enrollment share five-minute limits of 10 attempts per handle and IP pair, 30 per IP and 100 per handle. A 429 includes Retry-After.'
 route('Service', 'GET', '/health', 'health', 'Check SQL and Redis connectivity', '', null, 'Health')
 route('Accounts', 'GET', '/auth/session', 'getSession', 'Read the current browser profile or null', '', null, 'SessionStatus')
 route('Accounts', 'POST', '/auth/register', 'register', 'Create an account and sign in', '', 'Register', 'BrowserSessionIssued', 201)
 route('Accounts', 'POST', '/auth/login', 'login', 'Start a browser session', '', 'Login', 'BrowserSessionIssued', 200,
-  'At most 24 active sessions per account. A new login beyond that limit signs out the oldest browser session.')
+  'At most 24 active sessions per account. A new login beyond that limit signs out the oldest browser session. ' + signInLimits)
 route('Accounts', 'POST', '/auth/logout', 'logout', 'End the current browser session', member, 'Empty', 'IdReceipt')
 route('Accounts', 'POST', '/auth/logout-all', 'logoutAll', 'End every session and revoke desktop access and Open Links', owner, 'DeleteAccount', 'SignedOut')
 route('Accounts', 'POST', '/auth/recover', 'recover', 'Request a password recovery code', '', 'Recover', 'MailRequested')
@@ -376,7 +377,7 @@ route('Accounts', 'PATCH', '/me/password', 'changePassword', 'Change the passwor
 route('Accounts', 'DELETE', '/me', 'deleteAccount', 'Confirm the password and erase the account', member, 'DeleteAccount', 'Deleted')
 route('Accounts', 'DELETE', '/sessions/{id}', 'revokeSession', 'Revoke an owned browser session', account, 'Empty', 'IdReceipt')
 route('Desktop', 'POST', '/devices/register', 'registerDesktop', 'Create an account and its first desktop without a browser session', '', 'RegisterDesktop', 'Enrollment', 201)
-route('Desktop', 'POST', '/devices/enroll', 'enroll', 'Enroll a named desktop with account credentials', '', 'Enroll', 'Enrollment', 201)
+route('Desktop', 'POST', '/devices/enroll', 'enroll', 'Enroll a named desktop with account credentials', '', 'Enroll', 'Enrollment', 201, signInLimits)
 route('Desktop', 'PATCH', '/availability', 'setAvailability', 'Change the availability of this receiver', 'device', 'ChangeAvailability', 'Availability')
 route('Desktop', 'PATCH', '/devices/{id}', 'editDevice', 'Change the local policy or reduce it from a browser', 'member desktop device', 'DeviceEdit', 'IdReceipt')
 route('Desktop', 'DELETE', '/devices/{id}', 'removeDevice', 'Remove an owned device or disconnect this device', 'member desktop device', 'Empty', 'IdReceipt')

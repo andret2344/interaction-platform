@@ -10,6 +10,13 @@ final readonly class Limiter
 {
     public function __construct(private Client $redis) {}
 
+    /** Rejected attempts from one source must not consume the shared target budget. */
+    public function takeForTarget(string $bucket, string $target, string $ip, int $perPair, int $total, int $period): void
+    {
+        $this->take($bucket.'-pair', $target."\0".$ip, $perPair, $period);
+        $this->take($bucket, $target, $total, $period);
+    }
+
     /** Fixed-window counters with atomic expiry. Never put personal data in key names. */
     public function take(string $bucket, string $subject, int $limit, int $period = 60): void
     {

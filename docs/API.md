@@ -59,6 +59,8 @@ Members and devices may call `POST /auth/logout-all` with `{password}`. This act
 
 ## Password and browser session management
 
+`POST /auth/login` and `POST /devices/enroll` share fixed five-minute limits. Each source IP gets 30 attempts across handles. Each normalized handle and source pair gets 10. Only attempts admitted by both count toward the ceiling of 100 per handle across all sources. A limited response is HTTP 429 with `Retry-After` in seconds.
+
 `PATCH /me/password` accepts `password` and a different `newPassword` of 12–128 characters for the signed-in browser member. Success returns `{"changed":true}`, clears the cookie, invalidates outstanding codes and ends all browser sessions and their work. Omit `keepDesktops` or send false to retire all receiver and desktop account credentials, stop active work and revoke the owner's grants, Open Links, visits and invitation links. Old device records can remain in history.
 
 To keep desktops signed in and preserve sharing, explicitly send `keepDesktops: true` and `expectedDeviceIds`, a unique array of all unexpired IDs reviewed from `GET /me` (0–20, including offline computers). A kept desktop retains full native account access. The service compares the complete set under the account lock. A mismatch returns 409 `devices_changed` without changing the password or any session. Refresh the list and require another explicit choice. Never retry automatically.

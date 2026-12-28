@@ -1,5 +1,9 @@
 # Decisions
 
+## Sign-in throttling
+
+A low handle-only quota let any one source repeatedly deny access to both clients. Charge the source first, then the normalized handle and address pair, then the shared handle. This preserves limits on guesses from one source and bounds distributed attempts. The higher shared ceiling can still interrupt legitimate sign-in under distributed abuse.
+
 ## Yours Remotely
 
 Use **Yours Remotely** in both languages and retain the existing symbol and palette. Use `YoursRemotely` for the desktop profile, startup value and .NET project prefix, `yours-remotely` for package and service identifiers and the invitation scheme. Keep the existing repository URL and development branch until the owner renames the repository.

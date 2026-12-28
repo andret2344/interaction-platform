@@ -7,6 +7,39 @@ use YoursRemotely\Support\{Fault, Secrets};
 
 final class AuthenticationTest extends ApiCase
 {
+    public function testSignInLimitsAreSharedByClientsButIsolateTheSourceOfFailures(): void
+    {
+        $m = $this->member();
+        $login = ['handle'=>$m['handle'], 'password'=>$m['password']];
+        $wrong = ['handle'=>strtoupper($m['handle']), 'password'=>Secrets::id()];
+        for ($i = 0; $i < 5; $i++) {
+            $this->send('POST', '/auth/login', $wrong, status: 401);
+            $this->send('POST', '/devices/enroll', $wrong + ['label'=>'Test'], status: 401);
+        }
+        $limited = $this->call('POST', '/auth/login', $login, headers: ['HTTP_X_FORWARDED_FOR'=>'192.0.2.2']);
+        self::assertSame(429, $limited->getStatusCode());
+        self::assertGreaterThan(0, (int) $limited->headers->get('Retry-After'));
+        $this->send('POST', '/devices/enroll', $login + ['label'=>'Test'], status: 429);
+
+        $this->ip .= ':1';
+        $this->send('POST', '/auth/login', $login);
+        $this->enroll($m);
+    }
+
+    public function testSignInRetainsBothTheIpAndHigherAccountWideCeilings(): void
+    {
+        $m = $this->member();
+        $login = ['handle'=>$m['handle'], 'password'=>$m['password']];
+        // Fill the independent counters without rerunning password hashing for each attempt.
+        for ($i = 0; $i < 30; $i++) $this->s->limits->take('login-ip', $this->ip, 30, 300);
+        $this->send('POST', '/auth/login', $login, status: 429);
+        $this->ip .= ':2';
+        for ($i = 0; $i < 99; $i++) $this->s->limits->take('login-handle', $m['handle'], 100, 300);
+        $this->send('POST', '/auth/login', $login);
+        $this->ip .= ':3';
+        $this->send('POST', '/devices/enroll', $login + ['label'=>'Test'], status: 429);
+    }
+
     public function testNativeSignupAndBrowserUseOneAccountWithoutCredentialConfusion(): void
     {
         $member = $this->desktopMember();

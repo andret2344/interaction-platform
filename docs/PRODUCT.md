@@ -23,6 +23,8 @@ A permanent Open Link has no scheduled expiry. When a computer’s sign-in expir
 
 ## Changing a password
 
+If sign-in is temporarily limited, wait before trying again. Browser and desktop sign-ins share limits. Other attempts from a shared network can affect your sign-in.
+
 Use **Settings → Change password** in the browser. All browsers sign out. By default all computers also sign out, interactions stop and you must grant access and share new links again. Leave the keep option off if someone else could have used the password. For a routine change you can review each listed computer, including those offline, and explicitly keep them signed in with full account access and existing sharing.
 
 ## Permission presets

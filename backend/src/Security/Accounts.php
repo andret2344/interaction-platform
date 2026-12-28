@@ -55,7 +55,7 @@ final readonly class Accounts
         $handle = $this->handle($input);
         $password = $input->string('password', 1, 128, false);
         $this->limiter->take('login-ip', $ip, 30, 300);
-        $this->limiter->take('login-handle', $handle, 10, 300);
+        $this->limiter->takeForTarget('login-handle', $handle, $ip, 10, 100, 300);
         $user = $this->db->one('SELECT id, password_hash FROM users WHERE handle = ?', [$handle]);
         // Do equivalent password work on a miss to avoid a fast username oracle.
         $valid = $user ? password_verify($password, $user['password_hash']) : (bool) Secrets::password($password);

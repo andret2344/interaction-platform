@@ -126,7 +126,7 @@
         ],
         "operationId": "login",
         "summary": "Start a browser session",
-        "description": "At most 24 active sessions per account. A new login beyond that limit signs out the oldest browser session.",
+        "description": "At most 24 active sessions per account. A new login beyond that limit signs out the oldest browser session. Browser login and enrollment share five-minute limits of 10 attempts per handle and IP pair, 30 per IP and 100 per handle. A 429 includes Retry-After.",
         "security": [],
         "parameters": [
           {
@@ -824,6 +824,7 @@
         ],
         "operationId": "enroll",
         "summary": "Enroll a named desktop with account credentials",
+        "description": "Browser login and enrollment share five-minute limits of 10 attempts per handle and IP pair, 30 per IP and 100 per handle. A 429 includes Retry-After.",
         "security": [],
         "parameters": [
           {
