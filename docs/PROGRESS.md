@@ -1016,3 +1016,11 @@ Previous checkpoint `a19ae43`. Hosted checks for `e69f611` passed all six platfo
 * A direct action already ended on session revocation. A delayed or armed flow could still start another action. Migration 017 binds each active run to the browser session that launched it. The scheduler checks that session under the participant locks. All step deadlines are capped by session expiry. Sign-out, remote revocation, session eviction and password rotation stop corresponding steps and waiting runs. Terminal cleanup removes the temporary association.
 * Applied the migration twice in both isolated development databases. Passed 98 PHP tests with 11,870 assertions, PHPStan, the production browser build and 61 Vitest tests. Added coverage for remote revocation during execution, unrelated sign-out, expiring sessions, missing sessions, delayed cancellation and password changes during task arming.
 * Chromium passed the updated live flow scenario. It revokes a second browser remotely, verifies the stopped state and reason and checks there was no extra action or award. The two-instance encrypted restore and interruption drill passed with a new assertion that no flow origin survives quarantine.
+
+## 120 · Check portable Windows build repeatability
+
+Previous checkpoint `ecf40fa`.
+
+* Normalized ZIP entry names, order, times and attributes. Used the same UTC timestamp on the private installer staging files, leaving caches and build inputs alone. Added a second portable build and SHA-256 comparison to the Windows workflow plus a summary linking to the unsigned review artifact and listing both inner file digests.
+* Two local x64 publishes from the same revision using UTC and America/Chicago produced the same ZIP SHA-256. All 303 uncompressed entry digests matched. Verified timestamp overrides and invalid ranges, parsed the workflow with actionlint and exercised the PowerShell summary with local data.
+* Repeated ZIP builds do not prove bit-identical Inno Setup executables. The updated Windows workflow still needs a hosted run.

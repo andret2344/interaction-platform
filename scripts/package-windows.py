@@ -10,6 +10,7 @@ import shutil
 import struct
 import subprocess
 import tempfile
+import time
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -95,6 +96,36 @@ def checksum(file):
     print(f'{file.name} ({file.stat().st_size:,} bytes)  SHA-256 {digest.hexdigest()}')
 
 
+def source_time():
+    """Use UTC source time instead of the host time zone and timestamps in a local NuGet cache."""
+    stamp = os.getenv('SOURCE_DATE_EPOCH')
+    if stamp is None:
+        if (ROOT / '.git').exists() and shutil.which('git'):
+            stamp = subprocess.check_output(['git', 'show', '-s', '--format=%ct', 'HEAD'], cwd=ROOT, text=True).strip()
+        else:
+            # git archive sets the tracked files' timestamps to the commit time.
+            stamp = str(int((PACKAGING / 'setup.iss').stat().st_mtime))
+    require(stamp.isascii() and stamp.isdigit() and len(stamp) <= 10
+            and 315532800 <= int(stamp) < 4354819200, 'Invalid SOURCE_DATE_EPOCH for a ZIP archive')
+    return int(stamp)
+
+
+def portable(stage, archive):
+    stamp = source_time()
+    files = sorted((p for p in stage.rglob('*') if p.is_file()), key=lambda p: p.relative_to(stage).as_posix())
+    with zipfile.ZipFile(archive, 'w') as package_file:
+        for file in files:
+            # Inno Setup reads this private staging copy too. Never touch the build output or cache.
+            os.utime(file, (stamp, stamp))
+            entry = zipfile.ZipInfo(file.relative_to(stage).as_posix(), time.gmtime(stamp)[:6])
+            entry.create_system = 0
+            entry.external_attr = 0x20  # Windows archive bit, independent of the builder's umask.
+            package_file.writestr(entry, file.read_bytes(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=7)
+    with zipfile.ZipFile(archive) as check:
+        require(check.testzip() is None, 'Corrupt ZIP entry')
+        require(len(check.namelist()) == len(set(n.casefold() for n in check.namelist())), 'Duplicate Windows paths')
+
+
 def package(compiler=None):
     version = ET.parse(PROJECT / f'{APP}.csproj').findtext('.//Version')
     require(version and re.fullmatch(r'\d+\.\d+\.\d+', version), 'Expected a three-part development build version')
@@ -115,13 +146,7 @@ def package(compiler=None):
         shutil.copyfile(PACKAGING / 'START-HERE.txt', stage / 'START-HERE.txt')
         (stage / 'THIRD-PARTY-NOTICES.txt').write_text(notices(libraries), encoding='utf-8')
         archive = work / f'{base}.zip'
-        with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=7) as package_file:
-            for file in sorted(stage.rglob('*')):
-                if file.is_file():
-                    package_file.write(file, file.relative_to(stage).as_posix())
-        with zipfile.ZipFile(archive) as check:
-            require(check.testzip() is None, 'Corrupt ZIP entry')
-            require(len(check.namelist()) == len(set(n.casefold() for n in check.namelist())), 'Duplicate Windows paths')
+        portable(stage, archive)
         outputs = [archive]
         if compiler:
             subprocess.run([compiler, '/Qp', f'/DStage={stage}', f'/DBuildVersion={version}',

@@ -284,6 +284,8 @@ The [Windows package workflow](WINDOWS.md#hosted-windows-service-check) uses an 
 
 ## Windows 10 and 11 acceptance
 
+Before installing, expand the Actions download and run `Get-FileHash .\*-setup.exe -Algorithm SHA256` in the extraction folder. Compare with the **Windows x64 review build** table on the matching run. The inner portable ZIP has its own row and is rebuilt on CI to check repeatability.
+
 Use separate, fully patched x64 machines under a standard account. Include an eligible supported Windows 10 installation. Use [the Windows build guide](WINDOWS.md) to create and check the package. Record the OS build, display scale, locale, app commit, package hash, test device type, observed result and any failures. Use no production data. Each empty box is a remaining manual verification, even when CI covers part of it.
 
 | Acceptance criterion | Windows 10 | Windows 11 |

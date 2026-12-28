@@ -89,6 +89,17 @@ jobs:
           }
       - run: python scripts/check-assets
       - run: python scripts/package-windows.py --installer
+      - name: Rebuild the portable package and compare its digest
+        shell: pwsh
+        run: |
+          $archives = @(Get-ChildItem -Path artifacts -File -Filter '*-win-x64-unsigned.zip')
+          if ($archives.Count -ne 1) { throw 'Expected one portable archive' }
+          $archive = $archives[0].FullName
+          $first = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+          python scripts/package-windows.py
+          if ($LASTEXITCODE -ne 0) { throw 'Second portable build failed' }
+          $second = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+          if ($second -ne $first) { throw 'Repeated Windows ZIP builds differ' }
       - name: Check installed UI, offline safety, startup, tray lifetime and removal
         shell: powershell
         run: ./packaging/windows/verify-install.ps1
@@ -110,7 +121,8 @@ jobs:
           IP_QA_SHA256: ${{ needs.test-service.outputs.digest }}
         shell: pwsh
         run: ./packaging/windows/qa/verify-service.ps1
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - id: windows
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-x64-unsigned
           if-no-files-found: error
@@ -119,3 +131,23 @@ jobs:
             artifacts/*.zip
             artifacts/*-setup.exe
             artifacts/*.sha256
+      - name: Publish review instructions and checksums in this run
+        shell: pwsh
+        env:
+          REVIEW_URL: ${{ steps.windows.outputs.artifact-url }}
+        run: |
+          @(
+            '## Windows x64 review build'
+            "[Download installer and portable ZIP]($env:REVIEW_URL) · retained for 7 days"
+            ''
+            '**Unsigned development build.** Uses the local review service. Setup starts the app in the system tray at Windows sign-in unless you opt out.'
+            ''
+            "Source commit $env:GITHUB_SHA"
+            ''
+            '| File | SHA-256 |'
+            '| --- | --- |'
+            Get-ChildItem -Path artifacts -File | Where-Object Extension -In '.zip', '.exe' | ForEach-Object {
+              $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+              "| $($_.Name) | $hash |"
+            }
+          ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append

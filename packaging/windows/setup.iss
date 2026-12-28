@@ -29,6 +29,7 @@ OutputDir={#Output}
 OutputBaseFilename={#BaseName}-setup
 Compression=lzma2
 SolidCompression=yes
+TimeStampsInUTC=yes
 WizardStyle=modern
 CloseApplications=yes
 RestartApplications=no
