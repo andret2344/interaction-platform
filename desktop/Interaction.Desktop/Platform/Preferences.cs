@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Interaction.Core;
 #if WINDOWS
 using Microsoft.Win32;
@@ -22,7 +23,7 @@ internal sealed class Preferences
     public bool CloseToTray { get; set; } = true;
     public bool StartMinimized { get; set; }
     public string StopShortcut { get; set; } = "off";
-    public bool RememberSignIn { get; set; } = true;
+    [JsonRequired] public bool RememberSignIn { get; set; } = true;
     public bool Notifications { get; set; } = true;
     public HashSet<string> MutedKinds { get; set; } = [];
     public bool NotifyFor(string kind) => Notifications && !MutedKinds.Contains(kind);
@@ -30,8 +31,8 @@ internal sealed class Preferences
     public WindowPlacement? MainWindow { get; set; }
     public bool Onboarded { get; set; }
     public string? EncryptedDevice { get; set; }
-    public LocalSafety Safety { get; set; } = new();
-    public string[] Permissions { get; set; } = [];
+    [JsonRequired] public LocalSafety Safety { get; set; } = new();
+    [JsonRequired] public string[] Permissions { get; set; } = [];
     public string L(string english, string polish) => Locale == "pl" ? polish : english;
 
     private static string DirectoryPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Brand.Key);
@@ -49,6 +50,7 @@ internal sealed class Preferences
             var prefs = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(path), Wire.Json)
                 ?? throw new JsonException();
             if (prefs.MainWindow is { Valid: false }) prefs.MainWindow = null;
+            if (!prefs.RememberSignIn) prefs.EncryptedDevice = null;
             var safety = prefs.Safety;
             if (prefs.Appearance is not ("system" or "light" or "dark") ||
                 prefs.StopShortcut is not ("off" or "F8" or "F9" or "F10") ||
@@ -117,7 +119,7 @@ internal sealed class Preferences
     public Enrollment? Restore()
     {
 #if WINDOWS
-        if (EncryptedDevice == null) return null;
+        if (!RememberSignIn || EncryptedDevice == null) return null;
         var raw = ProtectedData.Unprotect(Convert.FromBase64String(EncryptedDevice), null, DataProtectionScope.CurrentUser);
         try
         {

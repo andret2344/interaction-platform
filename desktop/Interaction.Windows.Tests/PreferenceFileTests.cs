@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Interaction.Core;
 using Interaction.Desktop.Platform;
 using Xunit;
@@ -106,12 +107,67 @@ public sealed class PreferenceFileTests : IDisposable
     [InlineData("""{"permissions":["message","message"]}""")]
     public void MalformedPreferenceCannotReduceLocalSafety(string invalid)
     {
-        File.WriteAllText(PathName, invalid);
+        // Use a complete profile so a missing field cannot mask a broken validation rule.
+        Assert.True(new Preferences().SaveTo(_profile.FullName));
+        var stored = JsonNode.Parse(File.ReadAllText(PathName))!.AsObject();
+        foreach (var (key, value) in JsonNode.Parse(invalid)!.AsObject())
+        {
+            if (key == "safety" && value is JsonObject fields)
+            {
+                foreach (var field in fields) stored["safety"]![field.Key] = field.Value?.DeepClone();
+            }
+            else stored[key] = value?.DeepClone();
+        }
+        File.WriteAllText(PathName, stored.ToJsonString());
         var recovered = Preferences.LoadFrom(_profile.FullName, out var failed);
         Assert.True(failed);
         Assert.True(recovered.Safety.Paused && recovered.Safety.LinksOff);
         Assert.Empty(recovered.Permissions);
         Assert.Null(recovered.EncryptedDevice);
+    }
+
+    [Theory]
+    [InlineData("safety")]
+    [InlineData("safety.paused")]
+    [InlineData("safety.linksOff")]
+    [InlineData("safety.pendingStop")]
+    [InlineData("safety.pendingPause")]
+    [InlineData("safety.pendingSuspend")]
+    [InlineData("safety.availability")]
+    [InlineData("safety.pendingAvailability")]
+    [InlineData("permissions")]
+    [InlineData("rememberSignIn")]
+    public void IncompletePolicyCannotRestoreAnUnattendedReceiver(string field)
+    {
+        var prefs = new Preferences
+        {
+            EncryptedDevice = "synthetic", Permissions = ["message"], StartMinimized = true,
+            Safety = new LocalSafety(true, true, PendingStop: true, Availability: "dnd"),
+        };
+        Assert.True(prefs.SaveTo(_profile.FullName));
+        var stored = JsonNode.Parse(File.ReadAllText(PathName))!.AsObject();
+        var path = field.Split('.');
+        var section = path.Length == 1 ? stored : stored[path[0]]!.AsObject();
+        Assert.True(section.Remove(path[^1]));
+        File.WriteAllText(PathName, stored.ToJsonString());
+        var recovered = Preferences.LoadFrom(_profile.FullName, out var failed);
+        Assert.True(failed && recovered.Safety.Paused && recovered.Safety.LinksOff);
+        Assert.Empty(recovered.Permissions);
+        Assert.Null(recovered.EncryptedDevice);
+        Assert.False(recovered.StartMinimized);
+    }
+
+    [Fact]
+    public void RememberOptOutWinsOverAnyResidualCredential()
+    {
+        var prefs = new Preferences { EncryptedDevice = "synthetic", RememberSignIn = false, Safety = new(true, true) };
+        Assert.Null(prefs.Restore());
+        Assert.True(prefs.SaveTo(_profile.FullName));
+        var loaded = Preferences.LoadFrom(_profile.FullName, out var failed);
+        Assert.False(failed);
+        Assert.False(loaded.RememberSignIn);
+        Assert.Null(loaded.EncryptedDevice);
+        Assert.Equal(prefs.Safety, loaded.Safety);
     }
 
     [WindowsFact]

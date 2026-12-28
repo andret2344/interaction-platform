@@ -1,11 +1,20 @@
+using System.Text.Json.Serialization;
+
 namespace Interaction.Core;
 
 public enum ConnectionStatus { Offline, Connecting, Online, Retrying, Revoked, InvalidState, RestartRequired, UpdateRequired }
 
-public sealed record LocalSafety(bool Paused = false, bool LinksOff = false, bool PendingStop = false,
-    bool PendingPause = false, bool PendingSuspend = false, string Availability = "online", bool PendingAvailability = false)
+// Constructor defaults apply only to a new profile. A partial saved policy cannot silently clear a veto.
+public sealed record LocalSafety(
+    [property: JsonRequired] bool Paused = false,
+    [property: JsonRequired] bool LinksOff = false,
+    [property: JsonRequired] bool PendingStop = false,
+    [property: JsonRequired] bool PendingPause = false,
+    [property: JsonRequired] bool PendingSuspend = false,
+    [property: JsonRequired] string Availability = "online",
+    [property: JsonRequired] bool PendingAvailability = false)
 {
-    [System.Text.Json.Serialization.JsonIgnore]
+    [JsonIgnore]
     public bool Pending => PendingStop || PendingPause || PendingSuspend || PendingAvailability;
 
     // A local veto can survive a new enrollment. Commands addressed to an old account cannot.

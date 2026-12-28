@@ -157,6 +157,28 @@ def run(scale):
         finally:
             if app.poll() is None:
                 app.terminate()
+    if scale == 1.5:
+        # A partial but well-formed file must not start an unattended receiver.
+        wait(lambda: not registered(), 'Previous tray item remained before recovery test')
+        damaged = json.loads(prefs.read_text(encoding='utf-8'))
+        del damaged['safety']['paused']
+        prefs.write_text(json.dumps(damaged), encoding='utf-8')
+        with sp.Popen([exe, '--startup'], env=env) as app:
+            try:
+                window = wait(lambda: visible(main), 'Incomplete safety state was hidden in the tray')
+                x('windowactivate', '--sync', window)
+                label('paused here', 242, 82, 660, 44)
+                label('emergency stop', 884, 16, 186, 55)
+                label('exit', 6, 664, 187, 56)
+                click(98, 691)
+                assert app.wait(timeout=5) == 0
+                recovered = json.loads(prefs.read_text(encoding='utf-8'))
+                assert recovered['safety']['paused'] and recovered['safety']['linksOff']
+                assert not recovered['permissions'] and not recovered['encryptedDevice']
+            finally:
+                if app.poll() is None:
+                    app.terminate()
+        print('Passed visible, paused sign-in startup with incomplete safety state', flush=True)
     print(f'Passed {px(100)}% sign-in, registration, themes, preview, overlay, safety, tray and restart', flush=True)
 
 

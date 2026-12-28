@@ -1024,3 +1024,12 @@ Previous checkpoint `ecf40fa`.
 * Normalized ZIP entry names, order, times and attributes. Used the same UTC timestamp on the private installer staging files, leaving caches and build inputs alone. Added a second portable build and SHA-256 comparison to the Windows workflow plus a summary linking to the unsigned review artifact and listing both inner file digests.
 * Two local x64 publishes from the same revision using UTC and America/Chicago produced the same ZIP SHA-256. All 303 uncompressed entry digests matched. Verified timestamp overrides and invalid ranges, parsed the workflow with actionlint and exercised the PowerShell summary with local data.
 * Repeated ZIP builds do not prove bit-identical Inno Setup executables. The updated Windows workflow still needs a hosted run.
+
+## 121 · Keep incomplete safety settings from restarting a receiver
+
+Previous checkpoint `46b4fd9`. All six hosted platform jobs for `ecf40fa` passed in run 52298789123.
+
+* Require the saved sign-in choice, permissions list and all local safety fields before automatic startup. An incomplete profile now opens visibly with local pause and links off, no credentials and no permissions. A saved opt-out also suppresses restoration of a leftover encrypted value.
+* Added file tests for individually missing settings. Malformed field tests now retain all other valid fields to check each validation rule independently. Passed 29 portable preference cases on Linux, with four Windows-only cases pending hosted verification. Both desktop targets built. All 79 core and live .NET cases passed with the local test service and private mailbox.
+* The isolated Avalonia run passed at 100%, 125%, 150%, 175% and 200%. The extra 150% startup test damaged a disposable profile, checked the visible pause warning and Stop control and checked the saved restrictions after Exit. The first OCR check missed the text on the colored Resume button. The test now reads the explicit warning instead. Physical Windows display transitions remain on the manual checklist.
+* Documentation, audio checks, contract regeneration, OpenAPI validation, actionlint, Composer validation and npm audit passed. Composer notes the intentional absence of a license.

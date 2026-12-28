@@ -94,7 +94,9 @@ The installed protocol checks exercise Explorer dispatch into a hidden receiver,
 
 A blocked save does not undo a local pause or Stop. The receiver warns you and shows the dashboard. It retries the current settings up to three times at four-second checks, then tries again at Exit if still needed. If the warning persists, check the account in web Safety Center and confirm that the service received Stop. Check disk space and access to the profile folder before restarting.
 
-An interrupted replacement may leave `preferences.json.new` alongside an older file. On startup the receiver disregards both files, stays visible, pauses locally, suspends links here and skips automatic connection. This also applies to an unreadable or inconsistent profile. Review your account, retire any old enrollment in web Settings and reconnect manually. An offline account change still needs service confirmation.
+An interrupted replacement may leave `preferences.json.new` alongside an older file. On startup the receiver disregards both files, stays visible, pauses locally, suspends links here and skips automatic connection. This also applies to an unreadable or inconsistent profile, including a file missing any safety field, the permissions list or the choice to remember sign-in. Turning off Remember on this PC prevents restoration even if an old encrypted credential remains in the file.
+
+After a profile error, review your account, retire any old enrollment in web Settings and reconnect manually. An offline account change still needs service confirmation.
 
 ## Before distribution
 
