@@ -1,7 +1,7 @@
 import catalog from '../../contracts/catalog.v1.json'
 import type { Component } from 'vue'
 import {
-  AlarmClock, BadgeQuestionMark, CircleCheckBig, ClipboardList, Dices, Focus, HandHeart,
+  AlarmClock, BadgeQuestionMark, CircleCheckBig, ClipboardList, Focus,
   Keyboard, MessageCircle, MousePointerClick, PanelsTopLeft, PartyPopper, Volume2,
 } from '@lucide/vue'
 
@@ -14,6 +14,7 @@ export type Field = {
   label: Label
   min?: number
   max?: number
+  optional?: boolean
   options?: string[]
   maxLength?: number
 }
@@ -33,29 +34,27 @@ export interface Module {
 }
 export const modules: Record<Kind, Module> = catalog.interactions
 export const kinds = Object.keys(modules) as Kind[]
-export const poolOptions = catalog.interactions.random.fields.pool.options as Kind[]
 export const icons: Record<Kind, Component> = {
   message: MessageCircle, overlay: PanelsTopLeft, sound: Volume2, reaction: PartyPopper,
   typing: Keyboard, countdown: AlarmClock, quiz: BadgeQuestionMark, click: MousePointerClick,
-  choice: CircleCheckBig, task: ClipboardList, points: HandHeart, random: Dices, focus: Focus,
+  choice: CircleCheckBig, task: ClipboardList, focus: Focus,
 }
-export function example(kind: Kind, locale: Locale, allowed = kinds): Interaction {
+export function example(kind: Kind, locale: Locale): Interaction {
   const definition = modules[kind]
-  const config = structuredClone(definition.examples[locale])
-  if (kind === 'random') config.pool = poolOptions.filter(k => allowed.includes(k))
-  return { kind, config, duration: definition.duration.default }
+  return { kind, config: structuredClone(definition.examples[locale]), duration: definition.duration.default }
+}
+export function showsDuration({ kind, duration }: Pick<Interaction, 'kind' | 'duration'>) {
+  const limits = modules[kind].duration
+  return limits.min !== limits.max && (kind !== 'typing' || duration !== limits.default)
 }
 export function validScope(permissions: Kind[]) {
-  return !permissions.includes('random') || poolOptions.filter(k => permissions.includes(k)).length >= 2
+  return new Set(permissions).size === permissions.length && permissions.every(k => kinds.includes(k))
 }
 export function permitsDraft(draft: Interaction, allowed: Kind[]) {
-  if (!allowed.includes(draft.kind)) return false
-  const pool = draft.config.pool
-  return draft.kind !== 'random' || (Array.isArray(pool) && pool.every(option => allowed.some(k => k === option)))
+  return kinds.includes(draft.kind) && allowed.includes(draft.kind)
 }
-export function selectable(permissions: Kind[], rewards: boolean) {
-  const result = kinds.filter(k => permissions.includes(k) && (k !== 'points' || rewards))
-  return validScope(result) ? result : result.filter(k => k !== 'random')
+export function selectable(permissions: Kind[]) {
+  return kinds.filter(k => permissions.includes(k))
 }
 export type Availability = 'online' | 'away' | 'dnd' | 'offline'
 export interface Device {
@@ -83,7 +82,6 @@ export interface Profile {
   paused: boolean
   linksSuspended: boolean
   safetyRevision: number
-  rewardsEnabled: boolean
   locale: Locale
   devices: Device[]
   sessions: Session[]
@@ -113,7 +111,7 @@ export interface RequestSummary {
   randomized: boolean
   status: 'requested' | 'accepted' | 'executing' | 'completed' | 'cancelled' | 'rejected' | 'expired'
   reason: string | null
-  result: { index?: number, correct?: boolean, count?: number, awarded?: number, selected?: Kind } | null
+  result: { index?: number, correct?: boolean, count?: number } | null
   deadline: number
   createdAt: number
   updatedAt: number

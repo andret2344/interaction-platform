@@ -66,7 +66,7 @@ final readonly class State
             $this->db->lockUsers($actor->owner);
             $device = $this->db->one(
                 'SELECT d.*, c.availability, u.paused OR c.stopped AS paused, u.links_suspended OR c.links_blocked AS links_suspended,
-                    u.rewards_enabled, COALESCE(v.revision, 0) safety_revision
+                    COALESCE(v.revision, 0) safety_revision
                  FROM devices d JOIN device_controls c ON c.device_id = d.id
                  JOIN users u ON u.id = d.owner_id LEFT JOIN safety_versions v ON v.owner_id = u.id
                  WHERE d.id = ? AND d.generation = ? AND d.expires_at > ?',
@@ -107,7 +107,7 @@ final readonly class State
         // Time alone can change the lists shown in Safety Center. Include only private
         // counts in the digest so a quiet account refreshes once at the expiry boundary.
         $user = $this->db->one(
-            'SELECT paused, links_suspended, rewards_enabled, v.revision AS safety_revision, a.revision AS activity_revision,
+            'SELECT paused, links_suspended, v.revision AS safety_revision, a.revision AS activity_revision,
                 (SELECT COUNT(*) FROM sessions WHERE user_id = users.id AND expires_at > ?) AS active_sessions,
                 (SELECT COUNT(*) FROM open_links l JOIN guests g ON g.link_id = l.id
                  WHERE l.owner_id = users.id AND l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > ?)
@@ -122,7 +122,7 @@ final readonly class State
         );
         // Only accepted friends affect this opaque change signal. No device metadata leaves the service.
         $friends = $this->db->all(
-            'SELECT c.id, u.display_name, u.paused, u.rewards_enabled, d.id device, d.live_until > ? online,
+            'SELECT c.id, u.display_name, u.paused, d.id device, d.live_until > ? online,
                 p.id permission_id, IF(p.id IS NULL, NULL, d.permissions) allowed,
                 IF(p.id IS NULL, NULL, d.label) label, dc.availability, dc.stopped
              FROM connections c JOIN users u ON u.id = IF(c.low_id = ?, c.high_id, c.low_id)
@@ -134,7 +134,7 @@ final readonly class State
         );
         $groups = $this->db->all(
             'SELECT m.id, m.role, u.display_name, u.paused, g.id permission_id, g.permissions,
-                d.label, d.live_until > ? online, u.rewards_enabled, dc.availability, dc.stopped
+                d.label, d.live_until > ? online, dc.availability, dc.stopped
              FROM group_members me JOIN group_members m ON m.group_id = me.group_id JOIN users u ON u.id = m.user_id
              LEFT JOIN group_grants g ON g.group_id = m.group_id AND g.owner_id = m.user_id AND g.sender_id = me.user_id
                 AND g.expires_at > ?

@@ -87,7 +87,7 @@ Create the database with `utf8mb4`. Provision two distinct MySQL users restricte
 ```sql
 CREATE DATABASE yoursremotely CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 GRANT SELECT, INSERT, UPDATE, DELETE ON yoursremotely.* TO 'yr_app'@'127.0.0.1';
-GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES, DROP
     ON yoursremotely.* TO 'yr_migrate'@'127.0.0.1';
 ```
 

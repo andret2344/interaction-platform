@@ -24,7 +24,7 @@ final readonly class Access
     public function scope(string $id, ?string $guestId, ?string $senderId): array
     {
         $device = 'd.id device_id, d.owner_id, d.generation, d.live_until, d.permissions device_permissions,
-                   d.expires_at device_expires, dc.availability, dc.stopped, dc.links_blocked, u.paused, u.links_suspended, u.rewards_enabled, u.locale';
+                   d.expires_at device_expires, dc.availability, dc.stopped, dc.links_blocked, u.paused, u.links_suspended';
         if ($guestId !== null) {
             $row = $this->db->one(
                 "SELECT $device, l.permissions, LEAST(g.expires_at, COALESCE(l.expires_at, g.expires_at)) expires_at,
@@ -72,7 +72,7 @@ final readonly class Access
             in_array($row['availability'], ['online', 'away'], true) &&
             $row['generation'] !== null && $row['live_until'] > $now && $row['device_expires'] > $now;
         $row['allowed'] = $this->catalog->effective(
-            Json::decode($row['device_permissions']), Json::decode($row['permissions']), (bool) $row['rewards_enabled']
+            Json::decode($row['device_permissions']), Json::decode($row['permissions'])
         );
         return $row;
     }
@@ -83,8 +83,7 @@ final readonly class Access
         Fault::require(!$row['run_id'] || ($scope['allow_flows'] ?? false), 'permission_denied', 403);
         Fault::require($scope['online'] && $scope['device_id'] === $row['device_id'] &&
             $scope['generation'] === $row['generation'], 'device_unavailable', 409);
-        Fault::require(in_array($row['kind'], $scope['allowed'], true)
-            && (!$row['randomized'] || in_array('random', $scope['allowed'], true)), 'permission_denied', 403);
+        Fault::require(!$row['randomized'] && in_array($row['kind'], $scope['allowed'], true), 'permission_denied', 403);
         Fault::require($row['authorized_until'] > time() && $row['deadline'] > time(), 'expired', 410);
         return $scope;
     }
@@ -128,7 +127,7 @@ final readonly class Access
             'allowFlows' => (bool) ($row['allow_flows'] ?? false),
             'expiresAt' => min($row['expires_at'] ?? PHP_INT_MAX, $device['expires_at']),
             'permissions' => $this->catalog->effective(
-                Json::decode($device['permissions']), Json::decode($row['permissions']), (bool) $device['rewards_enabled']
+                Json::decode($device['permissions']), Json::decode($row['permissions'])
             ),
         ], $rules);
     }

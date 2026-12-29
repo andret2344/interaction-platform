@@ -14,7 +14,6 @@ const routes = [
   { path: '/interactions', component: () => import('./views/InteractionsView.vue') },
   { path: '/links', component: () => import('./views/LinksView.vue') },
   { path: '/flows', component: () => import('./views/FlowsView.vue') },
-  { path: '/rewards', component: () => import('./views/RewardsView.vue') },
   { path: '/activity', component: () => import('./views/ActivityView.vue') },
   { path: '/safety', component: () => import('./views/SafetyView.vue') },
   { path: '/settings', component: () => import('./views/SettingsView.vue') },

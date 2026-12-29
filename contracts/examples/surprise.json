@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "start",
+      "type": "trigger",
+      "x": 10,
+      "y": 148,
+      "event": "manual",
+      "next": "pick"
+    },
+    {
+      "id": "pick",
+      "type": "condition",
+      "x": 245,
+      "y": 148,
+      "test": "coin_flip",
+      "yes": "celebrate",
+      "no": "hint"
+    },
+    {
+      "id": "celebrate",
+      "type": "action",
+      "x": 480,
+      "y": 38,
+      "interaction": {
+        "kind": "reaction",
+        "duration": 6,
+        "config": {
+          "symbol": "heart",
+          "motion": "avalanche"
+        }
+      },
+      "next": "finish"
+    },
+    {
+      "id": "hint",
+      "type": "action",
+      "x": 480,
+      "y": 250,
+      "interaction": {
+        "kind": "overlay",
+        "duration": 8,
+        "config": {
+          "text": "You’ve got this!",
+          "tone": "mint",
+          "position": "top"
+        }
+      },
+      "next": "finish"
+    },
+    {
+      "id": "finish",
+      "type": "end",
+      "x": 720,
+      "y": 148
+    }
+  ]
+}

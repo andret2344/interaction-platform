@@ -13,7 +13,7 @@ public sealed record Localized(string En, string Pl)
 public sealed record DurationRange(int Min, int Max, int Default);
 
 public sealed record Field(string Type, Localized Label, int Min = 0, int Max = 0,
-    int MaxLength = 0, string[]? Options = null);
+    int MaxLength = 0, string[]? Options = null, bool Optional = false);
 
 public sealed record Module(Localized Title, Localized Description, string Category,
     DurationRange Duration, Dictionary<string, Field> Fields, Dictionary<string, JsonElement> Examples);
@@ -54,16 +54,6 @@ public sealed record Catalog(int Version, Dictionary<string, Module> Interaction
         return visible && length >= min;
     }
 
-    public bool IsApprovedSurprise(InteractionSpec resolved, IReadOnlySet<string> allowed, string[] grant)
-    {
-        var surprise = Interactions["random"];
-        var pool = surprise.Fields["pool"];
-        return resolved.Duration >= surprise.Duration.Min && resolved.Duration <= surprise.Duration.Max &&
-            pool.Options!.Contains(resolved.Kind) &&
-            pool.Options!.Count(kind => allowed.Contains(kind) && grant.Contains(kind)) >= pool.Min &&
-            Interactions[resolved.Kind].Examples.Values.Any(sample => JsonElement.DeepEquals(sample, resolved.Config));
-    }
-
     public bool Validate(InteractionSpec spec)
     {
         if (spec.Kind is null || !Interactions.TryGetValue(spec.Kind, out var module) ||
@@ -77,7 +67,9 @@ public sealed record Catalog(int Version, Dictionary<string, Module> Interaction
             if (!seen.Add(item.Name) || !module.Fields.TryGetValue(item.Name, out var field) || !ValidField(item.Value, field))
                 return false;
         }
-        if (seen.Count != module.Fields.Count) return false;
+        if (module.Fields.Any(field => !field.Value.Optional && !seen.Contains(field.Key))) return false;
+        if (spec.Kind == "reaction" && seen.Contains("position") && seen.Contains("motion") &&
+            spec.Config.GetProperty("motion").GetString() != "solo") return false;
         return spec.Kind != "quiz" || spec.Config.GetProperty("answer").GetInt32() < spec.Config.GetProperty("options").GetArrayLength();
     }
 
@@ -87,7 +79,7 @@ public sealed record Catalog(int Version, Dictionary<string, Module> Interaction
         "number" => value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var n)
             && n >= field.Min && n <= field.Max,
         "select" => value.ValueKind == JsonValueKind.String && field.Options!.Contains(value.GetString()),
-        "list" or "pool" => ValidList(value, field),
+        "list" => ValidList(value, field),
         _ => false
     };
 
@@ -100,18 +92,9 @@ public sealed record Catalog(int Version, Dictionary<string, Module> Interaction
         {
             if (item.ValueKind != JsonValueKind.String) return false;
             var text = item.GetString()!;
-            if (!seen.Add(text.Trim()) || !(field.Type == "pool" ? field.Options!.Contains(text) : SafeText(text, field.MaxLength)))
+            if (!seen.Add(text.Trim()) || !SafeText(text, field.MaxLength))
                 return false;
         }
         return true;
-    }
-
-    public InteractionSpec ResolveLocal(InteractionSpec spec, string locale)
-    {
-        if (!Validate(spec)) throw new ArgumentException("Invalid configuration");
-        if (spec.Kind != "random") return spec;
-        var candidates = spec.Config.GetProperty("pool");
-        var selected = candidates[Random.Shared.Next(candidates.GetArrayLength())].GetString()!;
-        return new InteractionSpec(selected, Interactions[selected].Examples[locale], spec.Duration);
     }
 }

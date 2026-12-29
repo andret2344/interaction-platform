@@ -28,7 +28,7 @@ final class GraphTest extends TestCase
     public function testExamplesAreVersionedNormalizedAndBounded(): void
     {
         $service = new Graph(new Catalog());
-        foreach (['quiz-break','water-break','task-reward'] as $name) {
+        foreach (['quiz-break','water-break','surprise','task-cheer'] as $name) {
             $input = $this->example($name);
             $result = $service->validate(new Input($input));
             self::assertEquals($input, $result['definition']);
@@ -36,7 +36,7 @@ final class GraphTest extends TestCase
             self::assertGreaterThan(0, $result['maxSeconds']);
             self::assertLessThanOrEqual(7200, $result['maxSeconds']);
         }
-        self::assertSame(['task','points'], $result['required']);
+        self::assertSame(['task','reaction'], $result['required']);
         self::assertSame('task_completed', $result['trigger']);
     }
 
@@ -74,7 +74,7 @@ final class GraphTest extends TestCase
             $large['nodes'][$idx]['interaction'] = ['kind' => 'focus', 'duration' => 3600, 'config' => ['label' => 'Study']];
         }
         $this->rejected($large, 'flow_too_long');
-        $random = $this->example('task-reward');
+        $random = $this->example('task-cheer');
         $random['nodes'][1]['min'] = 7;
         $this->rejected($random);
     }

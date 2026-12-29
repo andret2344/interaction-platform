@@ -16,19 +16,19 @@
       "y": 100,
       "min": 2,
       "max": 6,
-      "next": "bonus"
+      "next": "cheer"
     },
     {
-      "id": "bonus",
+      "id": "cheer",
       "type": "action",
       "x": 490,
       "y": 100,
       "interaction": {
-        "kind": "points",
-        "duration": 30,
+        "kind": "reaction",
+        "duration": 6,
         "config": {
-          "label": "Nice work!",
-          "amount": 5
+          "symbol": "clap",
+          "motion": "scatter"
         }
       },
       "next": "finish"

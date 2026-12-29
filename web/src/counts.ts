@@ -9,7 +9,6 @@ const nouns = {
   request: ['request', 'requests', 'prośba', 'prośby', 'próśb'],
   node: ['node', 'nodes', 'węzeł', 'węzły', 'węzłów'],
   step: ['step', 'steps', 'krok', 'kroki', 'kroków'],
-  point: ['point', 'points', 'punkt', 'punkty', 'punktów'],
 } as const satisfies Record<string, readonly [string,string,string,string,string]>
 export type CountUnit = keyof typeof nouns
 

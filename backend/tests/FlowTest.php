@@ -14,14 +14,13 @@ final class FlowTest extends ApiCase
     private string $generation;
     private string $connection;
     private string $grantId;
-    private array $all = ['points','message','task','reaction','quiz','random','choice'];
+    private array $all = ['overlay','message','task','reaction','quiz','choice'];
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->sender = $this->member();
         $this->receiver = $this->member();
-        $this->send('PATCH', '/me', ['displayName' => 'Alex', 'locale' => 'en', 'rewardsEnabled' => true, 'safetyRevision' => 0], $this->receiver['token']);
         $this->device = $this->enroll($this->receiver, $this->all);
         $this->connection = $this->friends($this->sender, $this->receiver);
         $this->generation = $this->online($this->device);
@@ -75,11 +74,10 @@ final class FlowTest extends ApiCase
         }
     }
 
-    public function testRecoveryRetiresOldAccessAndScrubsWaitingWorkWithoutLosingTheLedger(): void
+    public function testRecoveryRetiresOldAccessAndScrubsWaitingWork(): void
     {
         $owner = $this->receiver['id'];
         $session = $this->receiver['token'];
-        $this->send('POST', '/rewards/points', ['requestId' => Secrets::id(), 'amount' => 3, 'label' => 'Walk'], $session, 201);
         $flow = $this->save();
         $run = $this->start($flow)['id'];
         self::assertTrue($this->tick($run)['waiting']);
@@ -134,8 +132,6 @@ final class FlowTest extends ApiCase
         $fresh = $this->send('GET', '/me', [], $login['token']);
         self::assertTrue($fresh['paused']);
         self::assertTrue($fresh['linksSuspended']);
-        self::assertFalse($fresh['rewardsEnabled']);
-        self::assertSame(3, $this->send('GET', '/rewards', [], $login['token'])['balance']);
         self::assertSame('revoked', $this->send('GET', '/links', [], $login['token'])['links'][0]['state']);
         self::assertSame('cancelled', $this->send('GET', "/activity/$request", [], $login['token'])['interaction']['status']);
     }
@@ -203,13 +199,13 @@ final class FlowTest extends ApiCase
         }
     }
 
-    public function testArmedTaskOnlySeesFutureManualCompletionAndCreditsOnce(): void
+    public function testArmedTaskOnlySeesFutureManualCompletionAndRunsOnce(): void
     {
         $task = fn () => $this->send('POST', '/requests', $this->message([
             'grantId' => $this->grantId, 'kind' => 'task', 'config' => ['text' => 'Stretch'],
         ]), $this->sender['token'], 201);
         $before = $task();
-        $id = $this->start($this->save('task-reward'))['id'];
+        $id = $this->start($this->save('task-cheer'))['id'];
         // An armed trigger is a durable state, even before the first tick or after a polling deadline.
         self::assertTrue($this->read($id)['armed']);
         $this->s->db->execute('UPDATE flow_runs SET wake_at = ? WHERE id = ?', [time()-4, $id]);
@@ -228,14 +224,41 @@ final class FlowTest extends ApiCase
         self::assertLessThanOrEqual(6, $events[2]['seconds']);
         self::assertSame([], $this->outstanding());
         $this->tick($id);
-        $award = $this->outstanding()[0];
-        self::assertSame('points', $award['kind']);
-        $this->complete($award['id']);
+        $cheer = $this->outstanding()[0];
+        self::assertSame('reaction', $cheer['kind']);
+        self::assertSame('scatter', $cheer['config']['motion']);
+        $this->complete($cheer['id']);
         self::assertSame('completed', $this->tick($id)['status']);
         $this->tick($id);
-        $summary = $this->send('GET', '/rewards', [], $this->receiver['token']);
-        self::assertSame(5, $summary['balance']);
-        self::assertSame('flow', $summary['entries'][0]['source']);
+        self::assertSame([], $this->outstanding());
+        self::assertSame(1, $this->s->db->value('SELECT COUNT(*) FROM interactions WHERE run_id = ?', [$id]));
+    }
+
+    public function testSurpriseRequiresBothConfiguredPathsAndRunsExactlyOneSavedAction(): void
+    {
+        $flow = $this->save('surprise');
+        self::assertSame(['reaction', 'overlay'], $flow['required']);
+        $this->permit(true, ['reaction']);
+        $this->start($flow, 403);
+        $this->permit(false, $flow['required']);
+        $this->start($flow, 403);
+        $this->permit(true, $flow['required']);
+        $id = $this->start($flow)['id'];
+        $tick = $this->tick($id);
+        $events = array_column($tick['events'], 'event');
+        self::assertContains($events[1], ['yes','no']);
+        self::assertCount(1, $this->outstanding());
+        $action = $this->outstanding()[0];
+        $chosen = $flow['definition']['nodes'][$events[1] === 'yes' ? 2 : 3]['interaction'];
+        self::assertSame($chosen['kind'], $action['kind']);
+        self::assertEquals($chosen['config'], $action['config']);
+        self::assertSame($chosen['duration'], $action['duration']);
+        self::assertFalse($action['randomized']);
+        self::assertSame($id, $action['runId']);
+        $this->complete($action['id']);
+        self::assertSame('completed', $this->tick($id)['status']);
+        self::assertSame([], $this->outstanding());
+        self::assertSame(1, $this->s->db->value('SELECT COUNT(*) FROM interactions WHERE run_id = ?', [$id]));
     }
 
     private function anotherSenderSession(): array
@@ -284,7 +307,7 @@ final class FlowTest extends ApiCase
         self::assertSame('cancelled', $this->tick($id)['status']);
         self::assertSame([], $this->outstanding());
 
-        $armed = $this->start($this->save('task-reward'))['id'];
+        $armed = $this->start($this->save('task-cheer'))['id'];
         self::assertTrue($this->read($armed)['armed']);
         $this->send('PATCH', '/me/password', [
             'password'=>$this->sender['password'], 'newPassword'=>Secrets::token('p'),
@@ -347,17 +370,17 @@ final class FlowTest extends ApiCase
         self::assertSame([], $this->outstanding());
     }
 
-    public function testExpiryAndRewardWithdrawalBeforeTaskEvent(): void
+    public function testExpiryAndPermissionWithdrawalBeforeTaskEvent(): void
     {
-        $flow = $this->save('task-reward');
+        $flow = $this->save('task-cheer');
         $id = $this->start($flow)['id'];
         $this->s->db->execute('UPDATE flow_runs SET created_at = ? WHERE id = ?', [time()-601, $id]);
         $ended = $this->tick($id);
         self::assertSame('expired', $ended['status']);
         self::assertFalse($ended['armed']);
         $second = $this->start($flow)['id'];
-        $this->send('PATCH', '/me', ['displayName' => 'Alex', 'locale' => 'en', 'rewardsEnabled' => false], $this->receiver['token']);
-        self::assertSame('rewards_disabled', $this->tick($second)['reason']);
+        $this->send('DELETE', '/permissions/'.$this->grantId, [], $this->receiver['token']);
+        self::assertSame('permission_revoked', $this->tick($second)['reason']);
         self::assertSame([], $this->outstanding());
     }
 }

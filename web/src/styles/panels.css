@@ -36,7 +36,7 @@ a.overview:hover { border-color:var(--accent); text-decoration:none }
   width:44px; height:44px; border-radius:14px }
 .tile-icon svg { width:22px; height:22px }
 .mint,.mi-focus,.mi-task,.mi-countdown { background:var(--green-bg); color:var(--good) }
-.peach,.mi-points,.mi-reaction,.mi-random { background:var(--warn-bg); color:var(--warn) }
+.peach,.mi-reaction { background:var(--warn-bg); color:var(--warn) }
 .mi-click,.mi-quiz,.mi-typing,.mi-choice { background:#e2f1ff; color:#215d93 }
 html[data-theme=dark] :is(.mi-click,.mi-quiz,.mi-typing,.mi-choice) { background:#1b3c58; color:#8accff }
 .module-icon { width:36px; height:36px; border-radius:12px }

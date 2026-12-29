@@ -81,7 +81,7 @@ final class HttpContractTest extends ApiCase
         $second = $login->headers->getCookies()[0]->getValue();
         $session = $this->send('GET', '/me', [], $second)['sessionId'];
         $this->send('DELETE', "/sessions/$session", [], $a);
-        $this->send('PATCH', '/me', ['displayName'=>'Alex', 'locale'=>'en', 'rewardsEnabled'=>true, 'safetyRevision'=>0], $a);
+        $this->send('PATCH', '/me', ['displayName'=>'Alex', 'locale'=>'en'], $a);
         $permissions = ['message', 'task'];
         $device = $this->enroll($alex, $permissions);
         $deviceId = $device['id'];
@@ -159,16 +159,6 @@ final class HttpContractTest extends ApiCase
         $this->send('GET', '/flow-runs/'.$run['id'], [], $s);
         $this->send('POST', '/flow-runs/'.$run['id'].'/stop', [], $a);
         $this->send('DELETE', $path, [], $s);
-
-        $body = ['label'=>'Choose a movie', 'cost'=>4, 'achievement'=>false];
-        $reward = $this->send('POST', '/rewards', $body, $a, 201);
-        $path = '/rewards/'.$reward['id'];
-        $price = $this->send('PUT', $path, ['cost'=>3, 'version'=>$reward['version']] + $body, $a);
-        $this->send('POST', '/rewards/points', ['amount'=>5, 'requestId'=>Secrets::id(), 'label'=>'A walk'], $a, 201);
-        $this->send('POST', "$path/claim", ['version'=>$price['version'], 'requestId'=>Secrets::id()], $a);
-        $this->send('GET', '/rewards', [], $a);
-        $this->send('GET', '/rewards/transactions', [], $a);
-        $this->send('DELETE', $path, [], $a);
 
         $this->send('GET', '/activity', [], $s);
         $this->send('GET', '/activity/requests', [], $s);

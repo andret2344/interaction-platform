@@ -161,7 +161,7 @@ final readonly class Accounts
     public function profile(Principal $actor): array
     {
         $user = $this->db->one(
-            'SELECT id, handle, display_name displayName, locale, paused, links_suspended, rewards_enabled,
+            'SELECT id, handle, display_name displayName, locale, paused, links_suspended,
                 COALESCE(v.revision, 0) safety_revision
                 FROM users LEFT JOIN safety_versions v ON v.owner_id = users.id WHERE users.id = ?',
             [$actor->owner]
@@ -187,31 +187,20 @@ final readonly class Accounts
         return [
             'id' => $user['id'], 'handle' => $user['handle'], 'displayName' => $user['displayName'],
             'locale' => $user['locale'], 'paused' => (bool) $user['paused'], 'linksSuspended' => (bool) $user['links_suspended'],
-            'safetyRevision' => (int) $user['safety_revision'], 'rewardsEnabled' => (bool) $user['rewards_enabled'],
+            'safetyRevision' => (int) $user['safety_revision'],
             'devices' => $devices, 'sessions' => $sessions, 'sessionId' => $actor->id,
         ];
     }
 
     public function update(Principal $actor, Input $input): array
     {
-        $rewards = array_key_exists('rewardsEnabled', $input->data) ? $input->flag('rewardsEnabled') : null;
-        $input->only('displayName', 'locale', 'rewardsEnabled', ...($rewards ? ['safetyRevision'] : []));
+        $input->only('displayName', 'locale');
         $name = $input->string('displayName', 1, 60);
         $locale = $input->enum('locale', ['en', 'pl']);
-        $expected = $rewards ? $input->integer('safetyRevision', 0, PHP_INT_MAX) : null;
-        return $this->db->transaction(function () use ($actor, $name, $locale, $rewards, $expected) {
+        return $this->db->transaction(function () use ($actor, $name, $locale) {
             $this->db->lockUsers($actor->owner);
             $this->auth->current($actor);
             $this->db->execute('UPDATE users SET display_name = ?, locale = ? WHERE id = ?', [$name, $locale, $actor->owner]);
-            if ($rewards !== null) {
-                $this->life->advanceSafety($actor->owner, $expected);
-                $changed = $this->db->execute('UPDATE users SET rewards_enabled = ? WHERE id = ?', [$rewards, $actor->owner]);
-                if ($changed && !$rewards) {
-                    $this->life->disableRewards($actor->owner);
-                    $this->narrowGrants($actor->owner, ['points']);
-                }
-                $this->db->audit($actor->owner, $rewards ? 'rewards_enabled' : 'rewards_disabled');
-            }
             $this->db->audit($actor->owner, 'profile_updated');
             return $this->profile($actor);
         });
@@ -289,7 +278,7 @@ final readonly class Accounts
             foreach ($rows as $row) {
                 $scope = Json::decode($row['permissions']);
                 if (!array_intersect($scope, $removed)) continue;
-                $remaining = $this->catalog->effective(array_diff($scope, $removed), $scope, true);
+                $remaining = $this->catalog->effective(array_diff($scope, $removed), $scope);
                 $id = $row['id'];
                 if ($links) {
                     $this->life->narrowLink($owner, $id, $remaining);

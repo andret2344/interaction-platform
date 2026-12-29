@@ -6,7 +6,6 @@ namespace YoursRemotely;
 use YoursRemotely\Delivery\{Access, Catalog, History, Lifecycle, Requests};
 use YoursRemotely\Sharing\{Connections, Groups, Handoffs, Invitations, OpenLinks, Presets, SharedGroups};
 use YoursRemotely\Realtime\{State, Wakeups};
-use YoursRemotely\Rewards\Rewards;
 use YoursRemotely\Flows\{Flows, Graph, Runner};
 use YoursRemotely\Security\{AccountCodes, Accounts, Auth, Limiter};
 use YoursRemotely\Support\{Config, Database};
@@ -33,7 +32,6 @@ final readonly class Services
     public Handoffs $handoffs;
     public Access $access;
     public Requests $requests;
-    public Rewards $rewards;
     public Flows $flows;
     public Runner $runner;
     public History $history;
@@ -54,10 +52,9 @@ final readonly class Services
         $this->presets = new Presets($this->db, $this->auth, $this->catalog, $this->limits);
         $this->links = new OpenLinks($this->db, $this->auth, $this->catalog, $this->life, $this->limits, $config->origin);
         $this->access = new Access($this->db, $this->catalog);
-        $this->rewards = new Rewards($this->db, $this->auth, $this->limits);
         $this->connections = new Connections($this->db, $this->auth, $this->catalog, $this->life, $this->limits);
         $this->requests = new Requests($this->db, $this->auth, $this->catalog, $this->life, $this->access,
-            $this->limits, $this->rewards, $this->connections);
+            $this->limits, $this->connections);
         $this->groups = new Groups($this->db, $this->auth, $this->catalog, $this->requests, $this->limits);
         $this->shared = new SharedGroups($this->db, $this->auth, $this->catalog, $this->life, $this->limits);
         $this->invitations = new Invitations($this->db, $this->auth, $this->limits, $this->connections, $this->shared, $config->origin);

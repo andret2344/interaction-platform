@@ -33,16 +33,9 @@ internal sealed partial class ShellWindow
             checks[kind] = checkbox;
         }
         section.Children.Add(ResponsiveGrid("*,*", 18, 4, 412, checks.Values.ToArray()));
-        section.Children.Add(_ui.Note(L("Surprise needs at least two of Message, Overlay, Reaction and Sound. Points also require opt-in in the web app.",
-            "Niespodzianka wymaga dwóch opcji spośród wiadomości, nakładki, reakcji i dźwięku. Punkty wymagają też zgody w aplikacji internetowej.")));
         var save = _ui.Button(L("Save permissions", "Zapisz uprawnienia"), () => _host.Run(async () =>
         {
             var selected = checks.Where(c => c.Value.IsChecked == true).Select(c => c.Key).ToArray();
-            if (selected.Contains("random") && selected.Intersect(["message", "overlay", "reaction", "sound"]).Count() < 2)
-            {
-                _host.Alert(L("Choose at least two options for Surprise.", "Wybierz przynajmniej dwie opcje dla niespodzianki."));
-                return;
-            }
             await _host.ApplyPermissions(selected);
         }), "primary", "check");
         var none = _ui.Button(L("Clear selection", "Odznacz wszystko"), () =>

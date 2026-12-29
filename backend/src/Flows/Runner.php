@@ -166,6 +166,7 @@ final readonly class Runner
                 case 'condition':
                     $result = Json::decode($run['last_result'] ?? '{}');
                     $yes = match ($node['test']) {
+                        'coin_flip' => random_int(0, 1) === 1,
                         'quiz_correct' => ($result['correct'] ?? throw new Fault('invalid_branch')) === true,
                         'option' => ($result['index'] ?? throw new Fault('invalid_branch')) === $node['index'],
                         default => throw new Fault('invalid_branch'),

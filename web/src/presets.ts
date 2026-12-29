@@ -1,4 +1,4 @@
-import { validScope, type Kind } from './models'
+import { kinds, type Kind } from './models'
 
 export interface Preset {
   id: string
@@ -7,8 +7,7 @@ export interface Preset {
   revision: number
 }
 
-/** Copy only available capabilities. An unavailable pool member can also invalidate Surprise. */
+/** Applying a template never adds capabilities outside this device. */
 export function presetScope(template: Preset, available: Kind[]): Kind[] {
-  const result = template.permissions.filter(kind => available.includes(kind))
-  return validScope(result) ? result : result.filter(kind => kind !== 'random')
+  return template.permissions.filter(kind => kinds.includes(kind) && available.includes(kind))
 }

@@ -3,7 +3,7 @@ namespace YoursRemotely.Core;
 public sealed record AccountDevice(string Id, string Label, bool Online, string Availability, string[] Permissions,
     long ExpiresAt, bool Stopped, bool LinksBlocked);
 public sealed record BrowserSession(string Id, string Label, long ExpiresAt, long CreatedAt);
-public sealed record Profile(string Handle, string DisplayName, string SessionId, long SafetyRevision, bool RewardsEnabled,
+public sealed record Profile(string Handle, string DisplayName, string SessionId, long SafetyRevision,
     AccountDevice[] Devices, BrowserSession[] Sessions);
 
 public sealed record AccessGrant(string Id, string DeviceId, string Label, string Direction, string[] Allowed,

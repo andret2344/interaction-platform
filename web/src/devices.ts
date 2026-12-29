@@ -1,6 +1,6 @@
 import { selectable, type Device, type Profile } from './models'
 
-type Safety = Pick<Profile, 'paused' | 'linksSuspended' | 'rewardsEnabled'>
+type Safety = Pick<Profile, 'paused' | 'linksSuspended'>
 
 // Presentation only. The server and receiver independently check the live grant.
 export function guestReadiness(profile: Safety, device: Device | undefined, now: number) {
@@ -9,7 +9,7 @@ export function guestReadiness(profile: Safety, device: Device | undefined, now:
   if (profile.linksSuspended || device.linksBlocked) return 'suspended'
   if (!device.online || device.availability === 'offline') return 'offline'
   if (device.availability === 'dnd') return 'dnd'
-  if (!selectable(device.permissions, profile.rewardsEnabled).length) return 'permissions'
+  if (!selectable(device.permissions).length) return 'permissions'
   return 'ready'
 }
 

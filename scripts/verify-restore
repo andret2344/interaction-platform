@@ -76,7 +76,7 @@ class Instance:
         # All SQL literals below are generated in this process, never supplied by a caller.
         commands = [f'CREATE DATABASE {DATABASE} CHARACTER SET utf8mb4;']
         for role, privileges in [('root', ''), ('backup', 'SELECT'), ('app', 'SELECT,INSERT,UPDATE,DELETE'),
-                                 ('schema_user', 'SELECT,INSERT,UPDATE,DELETE,CREATE,ALTER,INDEX,REFERENCES')]:
+                                 ('schema_user', 'SELECT,INSERT,UPDATE,DELETE,CREATE,ALTER,INDEX,REFERENCES,DROP')]:
             folder = self.dir / role
             folder.mkdir()
             self.roles[role] = folder

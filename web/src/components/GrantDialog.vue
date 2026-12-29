@@ -23,7 +23,7 @@ const revision = props.safetyRevision
 const permissions = ref<Kind[]>([])
 const allowFlows = ref(false)
 const expiresIn = ref(3600)
-const allowed = computed(() => selectable(devices.value.find(d => d.id === deviceId.value)?.permissions ?? [], !!member.value?.rewardsEnabled))
+const allowed = computed(() => selectable(devices.value.find(d => d.id === deviceId.value)?.permissions ?? []))
 const existing = computed(() => (props.contact ?? props.group)?.grants.find(g => g.direction === 'receive' && g.deviceId === deviceId.value && g.expiresAt > now.value))
 const eligible = props.group?.members.filter(m => m.eligible) ?? []
 const memberIds = ref<string[]>([])

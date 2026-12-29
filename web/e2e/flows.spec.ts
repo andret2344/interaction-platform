@@ -3,14 +3,14 @@ import { test, expect, type Request } from '@playwright/test'
 import { accessible, api, button, id, liveDevice, origin, register } from './support'
 import type { Definition } from '../src/flows/graph'
 
-test('visual flow editing, transfer, elapsed delays, delivery, branch, reward and withdrawal', async ({ browser, page }) => {
+test('visual flow editing, transfer, elapsed delays, delivery, branch, surprise and withdrawal', async ({ browser, page }) => {
   test.setTimeout(95_000)
   const context = await browser.newContext({ baseURL:origin, viewport:{ width:390, height:844 } })
   const peer = await context.newPage()
   const sender = await register(page)
   let recipient: Awaited<ReturnType<typeof register>> | undefined
   let receiver: Awaited<ReturnType<typeof liveDevice>> | undefined
-  const allowed = ['message','task','reaction','points','quiz']
+  const allowed = ['message','task','reaction','overlay','quiz']
   const openExample = async (label: string) => {
     await page.locator('.template').filter({ hasText:label }).click()
     await expect(page.getByRole('heading', { name:'Flow editor' })).toBeVisible()
@@ -35,7 +35,6 @@ test('visual flow editing, transfer, elapsed delays, delivery, branch, reward an
   }
   try {
     recipient = await register(peer)
-    await api(peer,'/me',{ displayName:'Alex', locale:'en', rewardsEnabled:true, safetyRevision:0 },'PATCH')
     receiver = await liveDevice(peer,recipient,allowed)
     const invitation = await api(page,'/connections',{ handle:recipient.handle })
     await api(peer,'/connections/' + invitation.id,{ accept:true },'PATCH')
@@ -170,18 +169,25 @@ test('visual flow editing, transfer, elapsed delays, delivery, branch, reward an
     await button(page,'Details').click()
     await expect(page.getByText('Yes branch')).toBeVisible()
     await button(page,'Close').click()
-    await openExample('Task bonus')
+    await openExample('Task cheer')
     await save()
-    await launch('Task bonus', false)
+    await launch('Task cheer', false)
     await expect(page.getByText('Waiting for a new task',{ exact:true })).toBeVisible()
     await expect(peer.getByText('Waiting for a new task',{ exact:true })).toBeVisible()
     await api(page,'/requests',{ requestId:id(), grantId:grant.id, kind:'task', config:{ text:'Stretch' }, duration:60 })
     await finish('task')
-    await finish('points')
+    await finish('reaction')
     await expect(page.getByText('Completed',{ exact:true })).toHaveCount(2)
-    const rewards = await api(peer,'/rewards')
-    expect(rewards.entries[0].source).toBe('flow')
-    expect(rewards.balance).toBe(5)
+    await openExample('Surprise')
+    await button(page, 'Preview').click()
+    await expect(button(page, 'Preview path A')).toHaveAttribute('aria-pressed','true')
+    await expect(page.getByRole('heading', { name:'3 · Reaction' })).toBeVisible()
+    await button(page,'Preview path B').click()
+    await expect(page.getByText('You’ve got this!', { exact:false })).toBeVisible()
+    await expect(page.getByRole('heading', { name:'3 · Reaction' })).toHaveCount(0)
+    await button(page,'Back to editor').click()
+    await button(page,'Back to flows').click()
+    if (await leave.isVisible()) await button(page, 'Discard changes').click()
     await openExample('Water break')
     await save()
     await launch('Water break')
@@ -202,16 +208,15 @@ test('visual flow editing, transfer, elapsed delays, delivery, branch, reward an
     try {
       await api(another, '/auth/login', { handle:sender.handle, password:sender.password })
       const { sessionId } = await api(another, '/me')
-      const bonus = (await api(another, '/flows')).flows.find((flow: { label:string }) => flow.label === 'Task bonus')
-      await api(another, '/flows/' + bonus.id + '/run', { grantId:grant.id, requestId:id(), revision:bonus.revision })
+      const cheer = (await api(another, '/flows')).flows.find((flow: { label:string }) => flow.label === 'Task cheer')
+      await api(another, '/flows/' + cheer.id + '/run', { grantId:grant.id, requestId:id(), revision:cheer.revision })
       await expect(button(peer,'Stop flow')).toBeVisible()
       await api(page, '/sessions/' + sessionId, {}, 'DELETE')
       await expect(button(peer,'Stop flow')).toHaveCount(0)
-      const stopped = page.locator('.record').filter({ hasText:'Task bonus' }).filter({ hasText:'Stopped' })
+      const stopped = page.locator('.record').filter({ hasText:'Task cheer' }).filter({ hasText:'Stopped' })
       await stopped.getByRole('button', { name:'Details' }).click()
       await expect(page.getByText('The sender’s session ended')).toBeVisible()
       expect(receiver.requests()).toEqual([])
-      expect((await api(peer,'/rewards')).balance).toBe(5)
     } finally { await another.close() }
   } finally {
     receiver?.close()

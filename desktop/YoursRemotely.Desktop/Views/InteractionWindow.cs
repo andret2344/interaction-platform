@@ -47,7 +47,7 @@ internal sealed class InteractionWindow : Window
     private double DisplayHeight => _spec.Kind switch
     {
         "quiz" or "choice" => 540,
-        "typing" or "task" or "points" or "message" => 395,
+        "typing" or "task" or "message" => 395,
         "overlay" => 276,
         _ => 365
     };
@@ -238,12 +238,6 @@ internal sealed class InteractionWindow : Window
                     section.Children.Add(_ui.Note(L("Finishing may start an authorized flow.", "Ukończenie może uruchomić dozwolony scenariusz.")));
                 section.Children.Add(_ui.Button(L("Mark as done", "Oznacz jako wykonane"), () => Finish(new { }), "primary", "check"));
                 break;
-            case "points":
-                section.Children.Add(_ui.Title("+" + _spec.Config.GetProperty("amount").GetInt32(), 32));
-                section.Children.Add(_ui.Text(Field("label"), 16));
-                section.Children.Add(_ui.Button(_invitation == null ? L("Finish preview", "Zakończ podgląd") : L("Done", "Gotowe"),
-                    () => Finish(new { }), "primary", "check"));
-                break;
             default:
                 Cancel();
                 return;
@@ -310,7 +304,7 @@ internal sealed class InteractionWindow : Window
         _time.Text = TimeSpan.FromSeconds(Math.Max(0, Math.Ceiling(remaining))).ToString(remaining > 3599 ? @"h\:mm\:ss" : @"mm\:ss");
         if (_counter != null) _counter.Text = _time.Text;
         if (remaining > 0) return;
-        if (_answered || _audioPlayed || _spec.Kind is "message" or "overlay" or "reaction" or "countdown" or "focus" or "points")
+        if (_answered || _audioPlayed || _spec.Kind is "message" or "overlay" or "reaction" or "countdown" or "focus")
             Finish(_result);
         else Cancel();
     }

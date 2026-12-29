@@ -30,7 +30,7 @@ const dialog = ref<'new' | 'copy' | 'guide' | 'revoke' | 'visits' | 'permissions
 const target = ref<OpenLink>()
 const replacement = ref('')
 const replacements = computed(() => devices.value.filter(d => {
-  const allowed = selectable(d.permissions, !!member.value?.rewardsEnabled)
+  const allowed = selectable(d.permissions)
   return target.value?.permissions.every(kind => allowed.includes(kind))
 }))
 let moveRevision = 0
@@ -65,7 +65,7 @@ const fresh = () => ({
   maxRequests: 5, maxGuests: 3, maxConcurrent: 1,
 })
 const form = ref(fresh())
-const allowed = computed(() => selectable(device(form.value.deviceId)?.permissions ?? [], !!member.value?.rewardsEnabled))
+const allowed = computed(() => selectable(device(form.value.deviceId)?.permissions ?? []))
 watch(() => form.value.deviceId, () => { form.value.permissions = [] })
 watch(allowed, kinds => { form.value.permissions = form.value.permissions.filter(k => kinds.includes(k)) })
 const current = (link: OpenLink) => (link.expiresAt === null || link.expiresAt > now.value) && !['revoked', 'expired'].includes(link.state) && (link.state !== 'used' || link.activeGuests)

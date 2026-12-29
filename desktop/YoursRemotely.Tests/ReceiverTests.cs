@@ -36,41 +36,66 @@ public sealed class ReceiverTests
     [Fact]
     public void EveryCatalogExampleIsValidAndBounded()
     {
-        Assert.Equal(13, Catalog.Interactions.Count);
+        Assert.Equal(11, Catalog.Interactions.Count);
         foreach (var (kind, module) in Catalog.Interactions)
         foreach (var locale in new[] { "en", "pl" })
         {
             var spec = new InteractionSpec(kind, module.Examples[locale], module.Duration.Default);
             Assert.True(Catalog.Validate(spec), kind);
-            Assert.True(Catalog.Validate(Catalog.ResolveLocal(spec, locale)));
             Assert.False(Catalog.Validate(spec with { Duration = module.Duration.Max + 1 }));
             Assert.False(Catalog.Validate(spec with { Duration = module.Duration.Min - 1 }));
         }
     }
 
     [Fact]
-    public void SurpriseOnlyAllowsBundledExamplesAndAnEffectivePool()
+    public void RejectRetiredSurprisesAndUnsafePlacementEvenWithAnAuthorizedKind()
     {
-        string[] permission = ["message", "reaction", "random"];
-        var grant = State.Grants[0] with { Permissions = permission };
-        var surprise = Request with { Randomized = true, Duration = 5, Config = Catalog.Interactions["message"].Examples["pl"] };
-        var authorized = State with { Permissions = permission, Grants = [grant], Requests = [surprise] };
-        foreach (var denied in new[]
+        foreach (var request in new[]
         {
-            authorized with { Requests = [surprise with { Config = Request.Config }] },
-            authorized with { Requests = [surprise with { Duration = 6 }] },
-            authorized with { Grants = [grant with { Permissions = ["message", "random"] }] },
+            Request with { Randomized = true, Duration = 5, Config = Catalog.Interactions["message"].Examples["pl"] },
+            Request with { Kind = "points" },
+            Request with { Kind = "random" },
+            Request with { Config = JsonSerializer.SerializeToElement(new { text = "Hi", position = "cursor" }) },
+            Request with { Config = JsonSerializer.SerializeToElement(new { text = "Hi", position = new[] { 70, 30 } }) },
+            Request with { Config = JsonSerializer.SerializeToElement(new { position = "top" }) },
         })
         {
-            var gate = new ConsentGate(Catalog, Device, State.ExpiresAt, permission, new ManualClock());
-            gate.Apply(Frame(denied), Now);
+            string[] types = [request.Kind];
+            var gate = new ConsentGate(Catalog, Device, State.ExpiresAt, types, new ManualClock());
+            var state = State with { Permissions = types, Grants = [State.Grants[0] with { Permissions = types }], Requests = [request] };
+            if (request.Kind is "points" or "random")
+            {
+                Assert.Throws<InvalidDataException>(() => gate.Apply(Frame(state), Now));
+                Assert.False(gate.Fresh);
+            }
+            else gate.Apply(Frame(state), Now);
             Assert.Empty(gate.Active);
         }
-        var allowed = new ConsentGate(Catalog, Device, State.ExpiresAt, permission, new ManualClock());
-        allowed.Apply(Frame(authorized), Now);
-        Assert.Single(allowed.Active);
-        allowed.SetPermissions(["message", "random"]);
-        Assert.Empty(allowed.Active);
+    }
+
+    [Fact]
+    public void PositionsAndEmojiEffectsAreStrictlyEnumerated()
+    {
+        bool Accept(string kind, object config, int duration = 5) =>
+            Catalog.Validate(new InteractionSpec(kind, JsonSerializer.SerializeToElement(config), duration));
+        foreach (var position in Catalog.Interactions["message"].Fields["position"].Options!)
+        {
+            Assert.True(Accept("reaction", new { symbol = "star", position }));
+            Assert.True(Accept("message", new { text = "OK", position }));
+            Assert.True(Accept("click", new { target = 3, position }));
+            Assert.False(Accept("sound", new { clip = "pop", position }));
+        }
+        foreach (var motion in new[] { "scatter", "avalanche" })
+        {
+            Assert.True(Accept("reaction", new { symbol = "heart", motion }));
+            Assert.False(Accept("reaction", new { symbol = "heart", motion, position = "top" }));
+        }
+        Assert.False(Accept("reaction", new { symbol = "clap", motion = "other" }));
+        Assert.False(Accept("reaction", new { symbol = "clap", position = (string?)null }));
+        Assert.False(Accept("sound", new { clip = "bell" }, 10));
+        Assert.False(Accept("sound", new { clip = "https://example.invalid/" }));
+        Assert.True(Accept("typing", new { phrase = "A" }, 600));
+        Assert.False(Accept("typing", new { phrase = "A" }, 601));
     }
 
     [Fact]

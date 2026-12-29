@@ -8,14 +8,14 @@ import InteractionFields from './InteractionFields.vue'
 
 const props = defineProps<{ allowed: Kind[], disabled?: boolean, busy: boolean, error: string }>()
 const emit = defineEmits<{ submit: [interaction: Interaction] }>()
-const data = ref<Interaction | undefined>(props.allowed.length ? example(props.allowed[0], language.value, props.allowed) : undefined)
+const data = ref<Interaction | undefined>(props.allowed.length ? example(props.allowed[0], language.value) : undefined)
 watch(() => props.allowed.join(), () => {
-  // Never substitute a different interaction or a new random pool under a pending click.
+  // Never substitute a different interaction under a pending click.
   if (data.value && !permitsDraft(data.value, props.allowed)) data.value = undefined
 })
 const current = computed(() => data.value ? modules[data.value.kind] : null)
 function pick(kind: Kind) {
-  if (data.value?.kind !== kind && props.allowed.includes(kind)) data.value = example(kind, language.value, props.allowed)
+  if (data.value?.kind !== kind && props.allowed.includes(kind)) data.value = example(kind, language.value)
 }
 function submit() {
   if (!data.value || props.disabled || props.busy || !permitsDraft(data.value, props.allowed)) return
@@ -43,9 +43,9 @@ function submit() {
         <InteractionIcon :kind="data.kind" />
         <div><h2>{{ current.title[language] }}</h2><p class="small">{{ current.description[language] }}</p></div>
       </div>
-      <InteractionFields :key="data.kind" v-model="data" :allowed="allowed" />
+      <InteractionFields :key="data.kind" v-model="data" />
       <p v-if="error" role="alert" class="error">{{ error }}</p>
-      <button type="submit" class="primary large" :disabled="disabled || busy || (data.kind === 'random' && (data.config.pool as string[]).length < 2)">
+      <button type="submit" class="primary large" :disabled="disabled || busy">
         <span v-if="busy" class="spinner"></span><Send v-else />{{ t('Send request', 'Wyślij prośbę') }}
       </button>
       <small>{{ t('Allowed interactions start automatically. You can cancel at any time.', 'Dozwolone interakcje uruchamiają się automatycznie. Możesz je anulować w każdej chwili.') }}</small>

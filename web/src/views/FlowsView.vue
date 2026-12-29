@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { defineAsyncComponent, ref, shallowRef } from 'vue'
-import { ArrowRight, BadgeQuestionMark, CircleCheckBig, Download, Droplets, Gift, Pencil, Play, Plus, Trash2, Upload, Workflow } from '@lucide/vue'
+import { ArrowRight, BadgeQuestionMark, CircleCheckBig, Download, Droplets, Dices, PartyPopper, Pencil, Play, Plus, Trash2, Upload, Workflow } from '@lucide/vue'
 import { api, useTask } from '../api'
 import { count, date, language, t } from '../localization'
 import { useResource } from '../resources'
@@ -21,11 +21,12 @@ const draft = shallowRef<Draft>()
 const deleting = ref<Flow>()
 const launch = ref<Flow>()
 const picker = ref<HTMLInputElement>()
-const templates = ['water','quiz','reward'] as const
+const templates = ['water','quiz','cheer','surprise'] as const
 const descriptions = (name: typeof templates[number]) => ({
   water: t('Complete a task, wait, then receive a note.', 'Zadanie, krótka przerwa, potem wiadomość.'),
   quiz: t('Take a quiz with two possible endings.', 'Quiz z dwoma możliwymi zakończeniami.'),
-  reward: t('Offer points after a new task is done.', 'Zaproponuj punkty po wykonaniu zadania.'),
+  cheer: t('Applause after a completed task.', 'Brawa po wykonaniu zadania.'),
+  surprise: t('Set up two paths. Each run picks one.', 'Ustaw dwie ścieżki. Każde uruchomienie losuje jedną.'),
 })[name]
 function start(name: TemplateName) {
   error.value = ''
@@ -71,7 +72,7 @@ function started() {
     <div class="split toolbar">
       <div class="stack">
         <h1>{{ t('Your flows', 'Twoje scenariusze') }}</h1>
-        <p>{{ t('Connect interactions with delays, decisions and rewards.', 'Łącz interakcje z opóźnieniami, decyzjami i nagrodami.') }}</p>
+        <p>{{ t('Combine interactions, add delays and choose what happens next.', 'Łącz interakcje, dodawaj przerwy i wybieraj kolejne kroki.') }}</p>
       </div>
       <div class="actions">
         <input ref="picker" type="file" accept=".json,application/json" hidden :aria-label="t('Import JSON', 'Importuj JSON')" @change="importFile" />
@@ -86,8 +87,8 @@ function started() {
         <button v-for="name in templates" :key="name" class="template panel" :disabled="busy" @click="start(name)">
           <div class="split">
             <div class="inline">
-              <span class="tile-icon" :class="{ mint:name === 'water', peach:name === 'reward' }">
-                <Droplets v-if="name === 'water'" /><BadgeQuestionMark v-else-if="name === 'quiz'" /><Gift v-else />
+              <span class="tile-icon" :class="{ mint:name === 'water', peach:name === 'cheer' }">
+                <Droplets v-if="name === 'water'" /><BadgeQuestionMark v-else-if="name === 'quiz'" /><PartyPopper v-else-if="name === 'cheer'" /><Dices v-else />
               </span>
               <strong>{{ templateName(name) }}</strong>
             </div>
@@ -132,7 +133,7 @@ function started() {
 </template>
 <style scoped>
 .template-title { font-size:17px; margin-bottom:14px }
-.template-grid { display:grid; gap:16px; grid-template-columns:repeat(3,minmax(0,1fr)) }
+.template-grid { display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(min(224px,100%),1fr)) }
 .template { display:flex; flex-direction:column; text-align:left; justify-content:start; align-items:stretch; gap:14px; padding:20px; font-size:16px; line-height:1.35 }
 .template:hover { border-color:var(--accent); background:var(--surface) }
 .template .split { gap:8px }

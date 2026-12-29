@@ -8,12 +8,6 @@ internal sealed partial class ShellWindow
 {
     private sealed record ScopeForm(Control View, Func<string[]> Read);
 
-    private bool ValidPool(IReadOnlyCollection<string> types)
-    {
-        var pool = _host.Catalog.Interactions["random"].Fields["pool"];
-        return !types.Contains("random") || pool.Options!.Count(types.Contains) >= pool.Min;
-    }
-
     private ScopeForm ScopeEditor(IEnumerable<string> allowed, string[] previous, Preset[] templates)
     {
         var options = _host.Catalog.Interactions.Where(pair => allowed.Contains(pair.Key)).ToDictionary(
@@ -28,7 +22,6 @@ internal sealed partial class ShellWindow
             foreach (var template in templates)
             {
                 var kinds = template.Permissions.Intersect(options.Keys).ToList();
-                if (!ValidPool(kinds)) kinds.Remove("random");
                 var button = _ui.Button(template.Label, () =>
                 {
                     foreach (var (kind, check) in options) check.IsChecked = kinds.Contains(kind);
@@ -47,13 +40,12 @@ internal sealed partial class ShellWindow
         {
             var types = Selected();
             if (types.Length == 0) throw new ServiceException("empty_scope", 422);
-            if (!ValidPool(types)) throw new ServiceException("invalid_pool", 422);
             return types;
         });
     }
 
-    private string[] AvailableTypes(Profile profile) => _host.EffectivePermissions
-        .Where(k => _host.Catalog.Interactions.ContainsKey(k) && (k != "points" || profile.RewardsEnabled)).ToArray();
+    private string[] AvailableTypes() => _host.EffectivePermissions
+        .Where(_host.Catalog.Interactions.ContainsKey).ToArray();
 
     private Control NoTypes() => _ui.Card(Stack(14, _ui.Title(L("Choose what this computer can receive", "Wybierz, co może odbierać ten komputer"), 18),
         _ui.Note(L("Allow at least one type first. You can then share access with the people you choose.",
@@ -62,8 +54,7 @@ internal sealed partial class ShellWindow
 
     private void GrantEditor(string id, bool group) => Panel(L("Set access", "Ustaw dostęp"), async (device, api, ct) =>
     {
-        var profile = await api.ProfileAsync(device, ct);
-        var available = AvailableTypes(profile);
+        var available = AvailableTypes();
         if (available.Length == 0) return NoTypes();
         var templates = (await api.PresetsAsync(device, ct)).Presets;
         var section = Stack(14);

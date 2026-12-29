@@ -8,7 +8,7 @@ const request: RequestSummary = {
 }
 const visit: GuestPanel = {
   sessionId: '2'.repeat(32), online: true, expiresAt: 300, singleUse: false, used: false, remainingUses: null,
-  permissions: ['message', 'reaction', 'random'], maxRequests: 6, maxConcurrent: 2, requests: [request],
+  permissions: ['message', 'reaction', 'overlay'], maxRequests: 6, maxConcurrent: 2, requests: [request],
 }
 
 describe('guest HTTP and WebSocket snapshots', () => {
@@ -53,14 +53,14 @@ describe('guest HTTP and WebSocket snapshots', () => {
     for (const [kind, result, invalid] of [
       ['quiz', { index: 0, correct: true }, { index: 0 }],
       ['choice', { index: 4 }, { index: 5 }],
-      ['points', { awarded: 1 }, { awarded: -1 }],
       ['click', { count: 10 }, { count: 1 }],
       ['typing', {}, { text: '' }],
     ]) {
       expect(valid({ ...done, kind, result })).toBe(true)
       expect(valid({ ...done, kind, result: invalid })).toBe(false)
     }
-    expect(valid({ ...done, randomized: true, result: { selected: 'message' } })).toBe(true)
+    expect(valid({ ...done, randomized: true, result: { selected: 'message' } })).toBe(false)
+    expect(valid({ ...done, kind: 'points', result: { awarded: 1 } })).toBe(false)
     expect(valid({ ...done, randomized: true, result: { selected: 'sound' } })).toBe(false)
   })
 })

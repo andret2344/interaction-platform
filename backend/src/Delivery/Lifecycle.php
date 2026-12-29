@@ -105,16 +105,6 @@ final readonly class Lifecycle
         );
     }
 
-    public function disableRewards(string $owner): void
-    {
-        $this->stop("owner_id = ? AND kind = 'points'", [$owner], 'rewards_disabled', false);
-        $runs = $this->db->all(
-            "SELECT id FROM flow_runs WHERE owner_id = ? AND status = 'running'
-                AND JSON_CONTAINS(definition, JSON_QUOTE('points'), '$.required')", [$owner]
-        );
-        foreach ($runs as $run) $this->stopRun($run['id'], 'rewards_disabled');
-    }
-
     /** Caller holds the owner lock and supplies a subset of the live scope. Empty means revoke. */
     public function narrowLink(string $owner, string $id, array $remaining): void
     {
@@ -125,10 +115,9 @@ final readonly class Lifecycle
             return;
         }
         $this->db->execute('UPDATE open_links SET permissions = ? WHERE id = ? AND owner_id = ?', [Json::encode($remaining), $id, $owner]);
-        // A surprise needs both its concrete type and the separate random permission.
         $marks = implode(',', array_fill(0, count($remaining), '?'));
-        $this->stop("link_id = ? AND (kind NOT IN ($marks) OR (randomized = 1 AND ? = 0))",
-            [$id, ...$remaining, in_array('random', $remaining, true)], 'link_narrowed', false);
+        $this->stop("link_id = ? AND kind NOT IN ($marks)",
+            [$id, ...$remaining], 'link_narrowed', false);
         $this->db->audit($owner, 'link_narrowed', $id);
     }
 

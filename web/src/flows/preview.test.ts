@@ -34,10 +34,20 @@ describe('flow preview', () => {
     expect(stopped.path.at(-1)?.stopped).toBe(true)
   })
 
-  it('keeps task arming separate from delay ranges and awards nothing after a stop', () => {
-    const data = template('reward','en')
-    expect(previewPath(data,new Map())).toMatchObject({ minWait:2, maxWait:6, interactions:1, points:5 })
-    expect(previewPath(data,new Map(),'bonus')).toMatchObject({ minWait:2, maxWait:6, interactions:1, points:0 })
+  it('keeps task arming separate from delay ranges and stops before the last effect', () => {
+    const data = template('cheer','en')
+    expect(previewPath(data,new Map())).toMatchObject({ minWait:2, maxWait:6, interactions:1 })
+    expect(previewPath(data,new Map(),'cheer')?.path.at(-1)?.stopped).toBe(true)
+  })
+
+  it('previews either configured branch without randomizing the draft', () => {
+    const data = template('surprise','pl')
+    expect(previewPath(data,new Map())?.path[2].step.id).toBe('celebrate')
+    expect(previewPath(data,new Map([['pick',1]]))?.path[2].step).toMatchObject({
+      interaction: { kind:'overlay', config: { text:'Dasz radę!', position:'top' } },
+    })
+    expect(previewPath(data,new Map([['pick',2]]))).toBeUndefined()
+    expect(previewPath(data,new Map())?.path[2].step.id).toBe('celebrate')
   })
 
   it('ends a damaged path safely on a cycle, missing target, bad answer or duplicate ID', () => {

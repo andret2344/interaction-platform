@@ -13,17 +13,16 @@ export interface Projection {
   minWait: number
   maxWait: number
   interactions: number
-  points: number
 }
 
-/** Describe a single path in a validated, immutable draft. No requests, timers or reward mutations. */
+/** Describe a single path in a validated, immutable draft. No requests or timers. */
 export function previewPath(definition: Definition, answers: ReadonlyMap<string, number>, stopAt = ''): Projection | undefined {
   const { nodes } = definition
   if (definition.version !== 1 || nodes.length > 24) return
   const entries = new Map(nodes.map((step, index) => [step.id, { step, index }]))
   const triggers = nodes.filter(step => step.type === 'trigger')
   if (triggers.length !== 1 || entries.size !== nodes.length) return
-  const projection: Projection = { path: [], minWait: 0, maxWait: 0, interactions: 0, points: 0 }
+  const projection: Projection = { path: [], minWait: 0, maxWait: 0, interactions: 0 }
   let previous: { index: number, correct?: boolean } | undefined
   let id = triggers[0].id
   // Consume each node at most once, even if a damaged response points back into its own path.
@@ -51,7 +50,6 @@ export function previewPath(definition: Definition, answers: ReadonlyMap<string,
         }
         const { kind, config } = step.interaction
         previous = undefined
-        if (kind === 'points') projection.points += Number(config.amount)
         if (kind !== 'quiz' && kind !== 'choice') break
         if (!Array.isArray(config.options)) return
         const selected = answers.get(step.id) ?? (kind === 'quiz' ? Number(config.answer) : 0)
@@ -62,6 +60,14 @@ export function previewPath(definition: Definition, answers: ReadonlyMap<string,
         break
       }
       case 'condition': {
+        if (step.test === 'coin_flip') {
+          // A preview is reproducible. Only a live run draws a random branch.
+          const pick = answers.get(step.id) ?? 0
+          if (pick !== 0 && pick !== 1) return
+          current.branch = pick === 0 ? 'yes' : 'no'
+          id = step[current.branch]
+          continue
+        }
         if (!previous) return
         const match = step.test === 'quiz_correct' ? previous.correct : previous.index === step.index
         if (match === undefined) return

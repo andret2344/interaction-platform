@@ -71,7 +71,7 @@ final readonly class Connections
         $scopes = $this->db->all(
             'SELECT p.*, EXISTS(SELECT 1 FROM flow_permissions WHERE grant_id = p.id) allow_flows,
                 d.permissions available, d.label, d.live_until, d.expires_at device_expires,
-                u.paused, dc.availability, dc.stopped, u.rewards_enabled
+                u.paused, dc.availability, dc.stopped
              FROM permissions p JOIN devices d ON p.device_id = d.id AND p.owner_id = d.owner_id
              JOIN device_controls dc ON dc.device_id = d.id
              JOIN users u ON p.owner_id = u.id WHERE (p.owner_id = ? OR p.sender_id = ?) AND p.expires_at > ?
@@ -81,8 +81,7 @@ final readonly class Connections
         foreach ($scopes as $scope) {
             $expires = min($scope['expires_at'], $scope['device_expires']);
             if ($expires <= $now) continue;
-            $allowed = $this->catalog->effective(Json::decode($scope['available']), Json::decode($scope['permissions']),
-                (bool) $scope['rewards_enabled']);
+            $allowed = $this->catalog->effective(Json::decode($scope['available']), Json::decode($scope['permissions']));
             $grants[$scope['connection_id']][] = [
                 'id' => $scope['id'], 'deviceId' => $scope['device_id'], 'label' => $scope['label'],
                 'direction' => $scope['owner_id'] === $me ? 'receive' : 'send',
@@ -256,10 +255,10 @@ final readonly class Connections
             Fault::require($this->connection($connectionId, $owner)['accepted_at'] && !$this->blockExists($owner, $peer),
                 'permission_denied', 403);
             $device = $this->db->one(
-                'SELECT d.permissions, d.expires_at, u.rewards_enabled FROM devices d JOIN users u ON d.owner_id = u.id
+                'SELECT d.permissions, d.expires_at FROM devices d
                  WHERE d.id = ? AND d.owner_id = ? AND d.expires_at > ?', [$deviceId, $owner, time()]
             ) ?? throw new Fault('not_found', 404);
-            $available = $this->catalog->effective(Json::decode($device['permissions']), $permissions, (bool) $device['rewards_enabled']);
+            $available = $this->catalog->effective(Json::decode($device['permissions']), $permissions);
             Fault::require(!array_diff($permissions, $available), 'permission_denied', 403);
             $this->life->advanceSafety($owner, $expected);
             $old = $this->db->value('SELECT id FROM permissions WHERE connection_id = ? AND device_id = ?', [$connectionId, $deviceId]);

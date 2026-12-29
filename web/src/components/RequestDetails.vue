@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { CircleX, Clock, Monitor, UserMinus } from '@lucide/vue'
 import { api, useClock, useTask } from '../api'
 import { date, duration, language, reasonLabel, statusLabel, t } from '../localization'
-import { modules, isLive, type RequestHistory } from '../models'
+import { modules, isLive, showsDuration, type RequestHistory } from '../models'
 import { useResource } from '../resources'
 import InteractionIcon from './InteractionIcon.vue'
 import LoadState from './LoadState.vue'
@@ -62,14 +62,14 @@ function withdraw(visit: boolean) {
       <div class="inline request-summary">
         <InteractionIcon :kind="item.kind" />
         <div class="stack">
-          <h3><template v-if="item.randomized">{{ modules.random.title[language] }} · </template>{{ modules[item.kind].title[language] }}</h3>
+          <h3>{{ modules[item.kind].title[language] }}</h3>
           <RequestParty :item="item" />
           <RequestResult :result="item.result" />
         </div>
       </div>
       <div class="meta-line">
         <span v-if="data.deviceLabel"><Monitor /><bdi>{{ data.deviceLabel }}</bdi></span>
-        <span><Clock />{{ t('Requested duration', 'Planowany czas') }} · {{ duration(data.duration) }}</span>
+        <span v-if="showsDuration({ kind: data.interaction.kind, duration: data.duration })"><Clock />{{ t('Requested duration', 'Planowany czas') }} · {{ duration(data.duration) }}</span>
         <span v-if="item.runId">{{ t('Flow step', 'Krok scenariusza') }} #{{ item.runId.slice(-6) }}</span>
       </div>
       <div class="stack">

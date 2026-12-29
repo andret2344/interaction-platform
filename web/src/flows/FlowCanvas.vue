@@ -59,7 +59,7 @@ watch(() => props.nodes.flatMap(node => outputs(node).flatMap(port => {
   return [{
     id: node.id + ':' + port, source: node.id, sourceHandle: port, target: end, type: 'default',
     style: { stroke: color, strokeWidth: 2.2 }, markerEnd: { type: MarkerType.ArrowClosed, color, width: 15, height: 15 },
-    ariaLabel: stepTitle(node) + ' · ' + portTitle(port) + ' → ' + end, selectable: false,
+    ariaLabel: stepTitle(node) + ' · ' + portTitle(port, node) + ' → ' + end, selectable: false,
   }]
 })), next => { edges.value = next }, { immediate: true })
 function wire(event: Connection) {
@@ -105,8 +105,8 @@ defineExpose({ fit, focusSelected })
             </div>
           </div>
           <template v-if="data.step.type === 'condition'">
-            <span class="fork fork-yes">{{ portTitle('yes') }}</span>
-            <span class="fork fork-no">{{ portTitle('no') }}</span>
+            <span class="fork fork-yes">{{ portTitle('yes', data.step) }}</span>
+            <span class="fork fork-no">{{ portTitle('no', data.step) }}</span>
             <Handle role="img" aria-hidden="true" id="yes" type="source" :position="portrait ? Position.Bottom : Position.Right" :style="{ [portrait ? 'left' : 'top']: '24%', background: 'var(--good)' }" />
             <Handle role="img" aria-hidden="true" id="no" type="source" :position="portrait ? Position.Bottom : Position.Right" :style="{ [portrait ? 'left' : 'top']: '76%', background: 'var(--warn)' }" />
           </template>

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ArrowLeft, Check, CircleStop, ListChecks, RotateCcw, ShieldCheck } from '@lucide/vue'
-import { language, optionLabel, t } from '../localization'
-import { modules, type Interaction, type Kind } from '../models'
+import { optionLabel, t } from '../localization'
+import { showsDuration, type Interaction } from '../models'
 import ScopeSummary from '../components/ScopeSummary.vue'
 import { iconFor, portTitle, stepTitle, taskNote } from './labels'
 import { previewPath } from './preview'
@@ -34,9 +34,6 @@ function describe({ kind, config }: Interaction) {
     case 'overlay': return config.text + ' · ' + optionLabel(String(config.tone))
     case 'typing': return config.phrase
     case 'click': return t('Click target', 'Liczba kliknięć') + ' · ' + config.target
-    case 'points': return '+' + config.amount + ' · ' + config.label
-    case 'random': return t('One of ', 'Jedna z opcji ') +
-      (config.pool as Kind[]).map(k => modules[k].title[language.value]).join(', ')
     default: return config.text ?? config.label
   }
 }
@@ -57,12 +54,11 @@ onMounted(() => title.value?.focus())
       <section class="panel path-summary stack">
         <span class="eyebrow"><ListChecks />{{ t('This path','Ta ścieżka') }}</span>
         <h2>{{ label.trim() || t('Untitled flow','Scenariusz bez nazwy') }}</h2>
-        <p>{{ t('Try an answer or stop a step. This preview sends no interactions and awards no points.',
-          'Wypróbuj odpowiedź lub zatrzymaj krok. Podgląd nie wysyła interakcji ani nie przyznaje punktów.') }}</p>
+        <p>{{ t('Try an answer, preview either branch or stop a step. Nothing is sent.',
+          'Wypróbuj odpowiedź, sprawdź obie ścieżki lub zatrzymaj krok. Podgląd niczego nie wysyła.') }}</p>
         <dl aria-live="polite" aria-atomic="true">
           <div><dt>{{ t('Interactions','Interakcje') }}</dt><dd>{{ preview.interactions }}</dd></div>
           <div><dt>{{ t('Scheduled delays','Zaplanowane opóźnienia') }}</dt><dd>{{ wait }} s</dd></div>
-          <div><dt>{{ t('Possible points','Możliwe punkty') }}</dt><dd>{{ preview.points }}</dd></div>
         </dl>
       </section>
       <ol class="preview-steps" :aria-label="t('Preview steps','Kroki podglądu')">
@@ -71,10 +67,14 @@ onMounted(() => title.value?.focus())
           <div class="stack step-detail">
             <div class="actions">
               <h2>{{ row.index + 1 }} · {{ stepTitle(row.step) }}</h2>
-              <span v-if="row.branch" class="badge" :class="row.branch === 'yes' ? 'ok' : 'active'">{{ portTitle(row.branch) }}</span>
-              <small v-if="row.step.type === 'action'">· {{ row.step.interaction.duration }} s</small>
+              <span v-if="row.branch" class="badge" :class="row.branch === 'yes' ? 'ok' : 'active'">{{ portTitle(row.branch, row.step) }}</span>
+              <small v-if="row.step.type === 'action' && showsDuration(row.step.interaction)">· {{ row.step.interaction.duration }} s</small>
             </div>
             <small v-if="row.step.type === 'trigger' && row.step.event === 'task_completed'">{{ taskNote() }}</small>
+            <div v-if="row.step.type === 'condition' && row.step.test === 'coin_flip'" class="actions answers">
+              <button v-for="(label, index) in ['A','B']" :key="label" class="outline compact" :aria-pressed="row.branch === (index === 0 ? 'yes' : 'no')"
+                @click="choose(row.step.id, index)">{{ t('Preview path', 'Pokaż ścieżkę') }} {{ label }}</button>
+            </div>
             <template v-if="row.step.type === 'action'">
               <p v-if="!row.stopped">{{ describe(row.step.interaction) }}</p>
               <div v-if="row.options" role="group" :aria-label="t('Try an answer','Wypróbuj odpowiedź')" class="actions answers">

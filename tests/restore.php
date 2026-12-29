@@ -41,9 +41,8 @@ function seed(Services $s): array
     $owner = $s->auth->identify($users['owner']['cookie'], true);
     $friend = $s->auth->identify($users['friend']['cookie'], true);
     $s->accounts->update($owner, new Input([
-        'displayName' => 'Sample', 'locale' => 'en', 'rewardsEnabled' => true, 'safetyRevision' => 0,
+        'displayName' => 'Sample', 'locale' => 'en',
     ]));
-    $s->rewards->manual($owner, new Input(['amount' => 3, 'label' => 'Sample', 'requestId' => Secrets::id()]));
     $kinds = ['message', 'task'];
     $device = $s->accounts->enroll(new Input([
         'handle' => $users['owner']['handle'], 'password' => $users['owner']['password'],
@@ -109,7 +108,6 @@ function change(Services $s, array $data): array
     $s->accounts->delete($s->auth->identify($users['deleted']['cookie'], true),
         new Input(['password' => $users['deleted']['password']]));
     $s->connections->block($owner, new Input(['handle' => $users['blocked']['handle']]));
-    $s->rewards->manual($owner, new Input(['amount' => 2, 'label' => 'Later', 'requestId' => Secrets::id()]));
     $next = Secrets::token('p');
     // Keep an active receiver and guest for the separate restore quarantine to retire.
     $s->accounts->changePassword($owner, new Input([
@@ -137,7 +135,7 @@ function checkRestored(Services $s, array $data): void
     $token = $login($users['owner']['handle'], $data['next'])['token'];
     $owner = $s->auth->identify($token, true);
     $profile = $s->accounts->profile($owner);
-    verify($profile['paused'] && $profile['linksSuspended'] && !$profile['rewardsEnabled']);
+    verify($profile['paused'] && $profile['linksSuspended']);
     verify($profile['devices'][0]['permissions'] === [] && !$profile['devices'][0]['online']);
     $directory = $s->connections->list($owner);
     verify(array_column($directory['blocked'], 'handle') === [$users['blocked']['handle']]);
@@ -146,7 +144,6 @@ function checkRestored(Services $s, array $data): void
     verify($s->shared->list($owner)['groups'][0]['grants'] === []);
     verify($s->db->value('SELECT COUNT(*) FROM desktop_accounts') === 0);
     verify($s->db->value('SELECT COUNT(*) FROM account_codes') === 0);
-    verify($s->rewards->summary($owner)['balance'] === 5);
     verify($s->flows->details($owner, $data['run'])['status'] === 'cancelled');
     $history = $s->history->detail($owner, $data['request']);
     verify(array_column($history['timeline'], 'status') === ['requested', 'accepted', 'executing', 'cancelled']);

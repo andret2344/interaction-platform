@@ -70,7 +70,7 @@ final readonly class SharedGroups
         $now = time();
         $grants = $this->db->all(
             'SELECT p.*, m.id member_id, d.label, d.permissions device_scope, d.live_until, d.expires_at device_expiry,
-                u.paused, dc.availability, dc.stopped, u.rewards_enabled
+                u.paused, dc.availability, dc.stopped
              FROM group_grants p JOIN group_members m ON m.group_id = p.group_id
               AND m.user_id = IF(p.owner_id = ?, p.sender_id, p.owner_id)
              JOIN devices d ON d.id = p.device_id AND d.owner_id = p.owner_id JOIN device_controls dc ON dc.device_id = d.id JOIN users u ON u.id = p.owner_id
@@ -84,7 +84,7 @@ final readonly class SharedGroups
                 'id'=>$row['id'], 'deviceId'=>$row['device_id'], 'label'=>$row['label'], 'memberId'=>$row['member_id'],
                 'direction'=>$row['owner_id'] === $me ? 'receive' : 'send',
                 'permissions'=>$permissions, 'allowed'=>$this->catalog->effective(Json::decode($row['device_scope']),
-                    $permissions, (bool) $row['rewards_enabled']),
+                    $permissions),
                 'allowFlows'=>false, 'available'=>!$row['paused'] && !$row['stopped'] && $row['live_until'] > $now &&
                     in_array($row['availability'], ['online','away'], true),
                 'availability' => $row['live_until'] > $now ? $row['availability'] : 'offline',
@@ -168,10 +168,9 @@ final readonly class SharedGroups
         return $this->db->transaction(function () use ($actor, $group, $device, $selected, $types, $duration, $revision) {
             $members = array_column($this->lock($group, $actor), 'user_id', 'id');
             $owner = $actor->owner;
-            $target = $this->db->one('SELECT d.permissions, d.expires_at, u.rewards_enabled FROM devices d
-                JOIN users u ON d.owner_id = u.id WHERE d.id = ? AND d.owner_id = ? AND d.expires_at > ?',
+            $target = $this->db->one('SELECT d.permissions, d.expires_at FROM devices d WHERE d.id = ? AND d.owner_id = ? AND d.expires_at > ?',
                 [$device, $owner, time()]) ?? throw new Fault('not_found', 404);
-            $allowed = $this->catalog->effective(Json::decode($target['permissions']), $types, (bool) $target['rewards_enabled']);
+            $allowed = $this->catalog->effective(Json::decode($target['permissions']), $types);
             Fault::require(!array_diff($types, $allowed), 'permission_denied', 403);
             $this->life->advanceSafety($owner, $revision);
             $this->stopGrants($group, device: $device);

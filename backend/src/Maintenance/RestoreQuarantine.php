@@ -14,7 +14,7 @@ final readonly class RestoreQuarantine
     private const DEVICE = "digest <> CONCAT('retired-', id) OR generation IS NOT NULL OR live_until <> 0 OR JSON_LENGTH(permissions) > 0";
     private const LINK = "digest <> CONCAT('retired-', id) OR enabled OR revoked_at IS NULL OR pin_hash IS NOT NULL";
     private const VISIT = "g.digest <> CONCAT('retired-', g.id) OR g.revoked_at IS NULL";
-    private const USER = 'NOT paused OR NOT links_suspended OR rewards_enabled';
+    private const USER = 'NOT paused OR NOT links_suspended';
 
     private Lifecycle $life;
 
@@ -64,7 +64,7 @@ final readonly class RestoreQuarantine
         $db->transaction(function () use ($db, $owner) {
             $db->lockUsers($owner);
             $now = time();
-            $changed = $db->execute('UPDATE users SET paused = 1, links_suspended = 1, rewards_enabled = 0
+            $changed = $db->execute('UPDATE users SET paused = 1, links_suspended = 1
                 WHERE id = ? AND ('.self::USER.')', [$owner]);
             $changed += $db->execute('DELETE FROM sessions WHERE user_id = ?', [$owner]);
             $changed += $db->execute('DELETE FROM desktop_accounts WHERE device_id IN (SELECT id FROM devices WHERE owner_id = ?)', [$owner]);

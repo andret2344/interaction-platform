@@ -89,7 +89,7 @@ public sealed class ConsentGate(Catalog catalog, string deviceId, long enrolledU
         _allowed.Clear();
         _allowed.UnionWith(allowed);
         foreach (var invitation in Active.ToArray())
-            if (!Permits(_allowed, invitation.Request) || !AllowedSurprise(invitation.Request, invitation.Grant))
+            if (!_allowed.Contains(invitation.Request.Kind))
                 Dismiss(invitation.Request.Id);
     }
 
@@ -212,15 +212,8 @@ public sealed class ConsentGate(Catalog catalog, string deviceId, long enrolledU
             "accepted" => now + 6,
             _ => now + request.Duration + 3,
         }) &&
-        request.Kind != "random" && Permits(_allowed, request) && Permits(device.Permissions, request) &&
-        Permits(grant.Permissions, request) && catalog.Validate(request.Spec) &&
-        AllowedSurprise(request, grant);
-
-    private bool AllowedSurprise(Delivery request, Grant grant) =>
-        !request.Randomized || catalog.IsApprovedSurprise(request.Spec, _allowed, grant.Permissions);
-
-    private static bool Permits(IEnumerable<string> permissions, Delivery request) =>
-        permissions.Contains(request.Kind) && (!request.Randomized || permissions.Contains("random"));
+        !request.Randomized && _allowed.Contains(request.Kind) && device.Permissions.Contains(request.Kind) &&
+        grant.Permissions.Contains(request.Kind) && catalog.Validate(request.Spec);
 
     private static bool Unchanged(Invitation old, Delivery current, Grant grant) =>
         (old.Request.Status == current.Status ? current.Deadline <= old.Request.Deadline :

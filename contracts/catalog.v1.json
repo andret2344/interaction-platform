@@ -26,6 +26,25 @@
           },
           "min": 1,
           "max": 280
+        },
+        "position": {
+          "type": "select",
+          "optional": true,
+          "label": {
+            "en": "Position",
+            "pl": "Pozycja"
+          },
+          "options": [
+            "top-left",
+            "top",
+            "top-right",
+            "left",
+            "center",
+            "right",
+            "bottom-left",
+            "bottom",
+            "bottom-right"
+          ]
         }
       },
       "examples": {
@@ -44,8 +63,8 @@
         "pl": "Nakładka"
       },
       "description": {
-        "en": "Show a dismissible banner.",
-        "pl": "Wyświetl baner, który można zamknąć."
+        "en": "Show text directly on the desktop.",
+        "pl": "Pokaż tekst bezpośrednio na pulpicie."
       },
       "category": "express",
       "duration": {
@@ -72,7 +91,27 @@
           "options": [
             "sky",
             "mint",
-            "sunset"
+            "sunset",
+            "glass"
+          ]
+        },
+        "position": {
+          "type": "select",
+          "optional": true,
+          "label": {
+            "en": "Position",
+            "pl": "Pozycja"
+          },
+          "options": [
+            "top-left",
+            "top",
+            "top-right",
+            "left",
+            "center",
+            "right",
+            "bottom-left",
+            "bottom",
+            "bottom-right"
           ]
         }
       },
@@ -94,13 +133,13 @@
         "pl": "Dźwięk"
       },
       "description": {
-        "en": "Play a gentle built-in sound.",
-        "pl": "Odtwórz krótki wbudowany dźwięk."
+        "en": "Play a short sound once, without a pop-up.",
+        "pl": "Odtwórz krótki dźwięk raz, bez okienka."
       },
       "category": "express",
       "duration": {
-        "min": 2,
-        "max": 10,
+        "min": 5,
+        "max": 5,
         "default": 5
       },
       "fields": {
@@ -133,8 +172,8 @@
         "pl": "Reakcja"
       },
       "description": {
-        "en": "Send a little animation.",
-        "pl": "Wyślij małą animację."
+        "en": "Send one emoji or a burst of them.",
+        "pl": "Wyślij jedno emoji lub całą serię."
       },
       "category": "express",
       "duration": {
@@ -146,14 +185,46 @@
         "symbol": {
           "type": "select",
           "label": {
-            "en": "Animation",
-            "pl": "Animacja"
+            "en": "Emoji",
+            "pl": "Emoji"
           },
           "options": [
             "heart",
             "star",
             "clap",
             "sparkles"
+          ]
+        },
+        "motion": {
+          "type": "select",
+          "optional": true,
+          "label": {
+            "en": "Effect",
+            "pl": "Efekt"
+          },
+          "options": [
+            "solo",
+            "scatter",
+            "avalanche"
+          ]
+        },
+        "position": {
+          "type": "select",
+          "optional": true,
+          "label": {
+            "en": "Position",
+            "pl": "Pozycja"
+          },
+          "options": [
+            "top-left",
+            "top",
+            "top-right",
+            "left",
+            "center",
+            "right",
+            "bottom-left",
+            "bottom",
+            "bottom-right"
           ]
         }
       },
@@ -173,14 +244,14 @@
         "pl": "Przepisywanie"
       },
       "description": {
-        "en": "Copy a phrase inside the app.",
-        "pl": "Przepisz tekst w aplikacji."
+        "en": "Ends when the phrase matches. Only completion is shared.",
+        "pl": "Kończy się po przepisaniu tekstu. Udostępniane jest tylko ukończenie."
       },
       "category": "play",
       "duration": {
         "min": 10,
-        "max": 180,
-        "default": 60
+        "max": 600,
+        "default": 600
       },
       "fields": {
         "phrase": {
@@ -191,6 +262,25 @@
           },
           "min": 1,
           "max": 100
+        },
+        "position": {
+          "type": "select",
+          "optional": true,
+          "label": {
+            "en": "Position",
+            "pl": "Pozycja"
+          },
+          "options": [
+            "top-left",
+            "top",
+            "top-right",
+            "left",
+            "center",
+            "right",
+            "bottom-left",
+            "bottom",
+            "bottom-right"
+          ]
         }
       },
       "examples": {
@@ -227,6 +317,25 @@
           },
           "min": 1,
           "max": 80
+        },
+        "position": {
+          "type": "select",
+          "optional": true,
+          "label": {
+            "en": "Position",
+            "pl": "Pozycja"
+          },
+          "options": [
+            "top-left",
+            "top",
+            "top-right",
+            "left",
+            "center",
+            "right",
+            "bottom-left",
+            "bottom",
+            "bottom-right"
+          ]
         }
       },
       "examples": {
@@ -282,6 +391,25 @@
           },
           "min": 0,
           "max": 4
+        },
+        "position": {
+          "type": "select",
+          "optional": true,
+          "label": {
+            "en": "Position",
+            "pl": "Pozycja"
+          },
+          "options": [
+            "top-left",
+            "top",
+            "top-right",
+            "left",
+            "center",
+            "right",
+            "bottom-left",
+            "bottom",
+            "bottom-right"
+          ]
         }
       },
       "examples": {
@@ -315,8 +443,8 @@
         "pl": "Wyzwanie klikania"
       },
       "description": {
-        "en": "Reach a tap target at your pace.",
-        "pl": "Kliknij przycisk określoną liczbę razy."
+        "en": "The button moves after each tap.",
+        "pl": "Po każdym kliknięciu przycisk zmienia miejsce."
       },
       "category": "play",
       "duration": {
@@ -333,6 +461,25 @@
           },
           "min": 2,
           "max": 50
+        },
+        "position": {
+          "type": "select",
+          "optional": true,
+          "label": {
+            "en": "Starting position",
+            "pl": "Pozycja początkowa"
+          },
+          "options": [
+            "top-left",
+            "top",
+            "top-right",
+            "left",
+            "center",
+            "right",
+            "bottom-left",
+            "bottom",
+            "bottom-right"
+          ]
         }
       },
       "examples": {
@@ -381,6 +528,25 @@
           "min": 2,
           "max": 5,
           "maxLength": 60
+        },
+        "position": {
+          "type": "select",
+          "optional": true,
+          "label": {
+            "en": "Position",
+            "pl": "Pozycja"
+          },
+          "options": [
+            "top-left",
+            "top",
+            "top-right",
+            "left",
+            "center",
+            "right",
+            "bottom-left",
+            "bottom",
+            "bottom-right"
+          ]
         }
       },
       "examples": {
@@ -429,6 +595,25 @@
           },
           "min": 1,
           "max": 200
+        },
+        "position": {
+          "type": "select",
+          "optional": true,
+          "label": {
+            "en": "Position",
+            "pl": "Pozycja"
+          },
+          "options": [
+            "top-left",
+            "top",
+            "top-right",
+            "left",
+            "center",
+            "right",
+            "bottom-left",
+            "bottom",
+            "bottom-right"
+          ]
         }
       },
       "examples": {
@@ -440,105 +625,6 @@
         }
       },
       "result": {}
-    },
-    "points": {
-      "title": {
-        "en": "Points",
-        "pl": "Punkty"
-      },
-      "description": {
-        "en": "Offer positive points with a note.",
-        "pl": "Zaproponuj punkty z krótką pochwałą."
-      },
-      "category": "plan",
-      "duration": {
-        "min": 5,
-        "max": 120,
-        "default": 30
-      },
-      "fields": {
-        "amount": {
-          "type": "number",
-          "label": {
-            "en": "Points",
-            "pl": "Punkty"
-          },
-          "min": 1,
-          "max": 100
-        },
-        "label": {
-          "type": "text",
-          "label": {
-            "en": "Label",
-            "pl": "Opis"
-          },
-          "min": 1,
-          "max": 80
-        }
-      },
-      "examples": {
-        "en": {
-          "amount": 5,
-          "label": "Great teamwork!"
-        },
-        "pl": {
-          "amount": 5,
-          "label": "Świetna współpraca!"
-        }
-      },
-      "result": {
-        "awarded": "computed"
-      }
-    },
-    "random": {
-      "title": {
-        "en": "Surprise",
-        "pl": "Niespodzianka"
-      },
-      "description": {
-        "en": "Pick one of the approved examples at random.",
-        "pl": "Wylosuj jeden z dozwolonych przykładów."
-      },
-      "category": "play",
-      "duration": {
-        "min": 5,
-        "max": 5,
-        "default": 5
-      },
-      "fields": {
-        "pool": {
-          "type": "pool",
-          "label": {
-            "en": "Approved options",
-            "pl": "Dozwolone opcje"
-          },
-          "min": 2,
-          "max": 4,
-          "options": [
-            "reaction",
-            "overlay",
-            "message",
-            "sound"
-          ]
-        }
-      },
-      "examples": {
-        "en": {
-          "pool": [
-            "reaction",
-            "overlay"
-          ]
-        },
-        "pl": {
-          "pool": [
-            "reaction",
-            "overlay"
-          ]
-        }
-      },
-      "result": {
-        "selected": "resolved-kind"
-      }
     },
     "focus": {
       "title": {
@@ -564,6 +650,25 @@
           },
           "min": 1,
           "max": 80
+        },
+        "position": {
+          "type": "select",
+          "optional": true,
+          "label": {
+            "en": "Position",
+            "pl": "Pozycja"
+          },
+          "options": [
+            "top-left",
+            "top",
+            "top-right",
+            "left",
+            "center",
+            "right",
+            "bottom-left",
+            "bottom",
+            "bottom-right"
+          ]
         }
       },
       "examples": {

@@ -24,12 +24,7 @@ final class Catalog
 
     public function permissions(Input $input, bool $allowEmpty = false): array
     {
-        $permissions = $this->kinds($input, 'permissions', $allowEmpty);
-        if (in_array('random', $permissions, true)) {
-            $pool = $this->modules['random']['fields']['pool']['options'];
-            Fault::require(count(array_intersect($pool, $permissions)) >= 2, 'random_pool_required');
-        }
-        return $permissions;
+        return $this->kinds($input, 'permissions', $allowEmpty);
     }
 
     public function validate(Input $input): array
@@ -42,50 +37,27 @@ final class Catalog
         $data = $input->object('config')->only(...array_keys($fields));
         $config = [];
         foreach ($fields as $key => $field) {
+            if (($field['optional'] ?? false) && !array_key_exists($key, $data->data)) continue;
             $config[$key] = match ($field['type']) {
                 'text' => $data->string($key, $field['min'], $field['max']),
                 'number' => $data->integer($key, $field['min'], $field['max']),
                 'select' => $data->enum($key, $field['options']),
                 'list' => $data->strings($key, $field['min'], $field['max'], $field['maxLength']),
-                'pool' => $data->strings($key, $field['min'], $field['max'], 32),
                 default => throw new Fault('unknown_schema'),
             };
         }
         if ($kind === 'quiz') {
             Fault::require($config['answer'] < count($config['options']), field: 'answer');
         }
-        if ($kind === 'random') {
-            Fault::require($config['pool'] === $data->data['pool'] && !array_diff($config['pool'], $fields['pool']['options']), field: 'pool');
+        if ($kind === 'reaction' && ($config['motion'] ?? 'solo') !== 'solo') {
+            Fault::require(!isset($config['position']), field: 'position');
         }
         return compact('kind', 'config', 'duration');
     }
 
-    public function resolve(array $interaction, array $allowed, string $locale): array
+    public function effective(array $device, array $scope): array
     {
-        $kind = $interaction['kind'];
-        Fault::require(in_array($kind, $allowed, true), 'permission_denied', 403);
-        if ($kind !== 'random') {
-            return $interaction + ['randomized' => false];
-        }
-        $pool = $interaction['config']['pool'];
-        Fault::require(!array_diff($pool, $allowed), 'permission_denied', 403);
-        $selected = $pool[random_int(0, count($pool) - 1)];
-        return [
-            'kind' => $selected, 'duration' => $interaction['duration'], 'randomized' => true,
-            'config' => $this->modules[$selected]['examples'][$locale],
-        ];
-    }
-
-    public function effective(array $device, array $scope, bool $rewards): array
-    {
-        $allowed = array_intersect($scope, $device);
-        if (!$rewards) {
-            $allowed = array_diff($allowed, ['points']);
-        }
-        if (count(array_intersect($allowed, $this->modules['random']['fields']['pool']['options'])) < 2) {
-            $allowed = array_diff($allowed, ['random']);
-        }
-        return array_values($allowed);
+        return array_values(array_intersect($scope, $device, array_keys($this->modules)));
     }
 
     public function result(string $kind, array $config, Input $input): array
@@ -99,6 +71,6 @@ final class Catalog
         }
         // Typed phrases and other in-app keystrokes never leave the device.
         $input->only();
-        return $kind === 'points' ? ['awarded' => $config['amount']] : [];
+        return [];
     }
 }

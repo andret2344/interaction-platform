@@ -55,7 +55,7 @@ component('Availability', record({ availability, safetyRevision: int() }))
 const deviceInfo = component('Device', record({ ...sessionFields, permissions: policy, lastSeen: time, online: flag,
   availability, stopped: flag, linksBlocked: flag }))
 const session = component('BrowserSession', record(sessionFields))
-const profileFields = { displayName: label, locale, rewardsEnabled: flag }
+const profileFields = { displayName: label, locale }
 const safetyFields = { paused: flag, linksSuspended: flag, safetyRevision: int() }
 const profile = component('Member', record({
   id, handle, ...profileFields, ...safetyFields, sessionId: id, devices: list(deviceInfo), sessions: list(session),
@@ -73,11 +73,7 @@ component('MailRequested', record({ requested: { const: true } }))
 component('EmailStatus', record({ verified: flag, pending: flag }))
 component('SignedOut', record({ signedOut: { const: true } }))
 component('Login', record({ handle, password, label }, ['label']))
-component('EditProfile', one(
-  record({ displayName: label, locale }),
-  record({ displayName: label, locale, rewardsEnabled: { const: false } }),
-  record({ displayName: label, locale, rewardsEnabled: { const: true }, safetyRevision: int() }),
-))
+component('EditProfile', record({ displayName: label, locale }))
 const change = { password, newPassword: { ...password, minLength: 12 } }
 component('ChangePassword', one(
   record({ ...change, keepDesktops: { const: false, default: false } }, ['keepDesktops']),
@@ -204,10 +200,9 @@ const target = interactions.click.fields.target
 const count = int(target.min, target.max)
 const inputResult = component('DeviceResult', one(empty, record({ index }), record({ count })))
 const result = component('Result', one(empty, record({ index }), record({ index, correct: flag }),
-  record({ count }), record({ awarded: int(1, 100) }),
-  record({ selected: either(...interactions.random.fields.pool.options) })))
+  record({ count })))
 const summaryFields = {
-  id, kind, randomized: flag, status: either('requested', 'accepted', 'executing', 'completed', 'rejected', 'cancelled', 'expired'),
+  id, kind, randomized: { const: false }, status: either('requested', 'accepted', 'executing', 'completed', 'rejected', 'cancelled', 'expired'),
   createdAt: time, updatedAt: time, deadline: time, reason: nullable(str()), result: nullable(result),
 }
 const summary = component('RequestStatus', record(summaryFields))
@@ -265,22 +260,6 @@ const event = component('FlowEvent', record({
 }))
 component('RunDetails', record({ ...runFields, events: list(event) }))
 
-const rewardFields = { label, achievement: flag, cost: int(1, 1000000) }
-const reward = component('Reward', record({ ...rewardFields, id, createdAt: time, claimed: flag, version }))
-component('NewReward', record(rewardFields))
-component('EditReward', record({ ...rewardFields, version }))
-component('Claim', record({ requestId: key, version }))
-component('AddPoints', record({ requestId: key, amount: int(1, 100), label: str(1, 80) }))
-const cursor = pattern('^[1-9][0-9]{0,18}$')
-const entry = component('LedgerEntry', record({
-  id: cursor, source: either('manual', 'flow', 'interaction', 'achievement', 'redeem'),
-  points: int(-1000000, 100), label: str(1, 80), createdAt: time,
-}))
-const page = { entries: list(entry, 50), next: nullable(cursor) }
-const totals = { balance: int(), earned: int() }
-component('Rewards', record({ ...totals, ...page, rewards: list(reward, 100) }))
-component('Ledger', record(page))
-component('Totals', record(totals))
 component('TicketRequest', { oneOf: [record({}), record({ protocol: { const: 2 } })], description: 'Device receivers require protocol 2. Members and guests send an empty object.' })
 component('Ticket', record({ ticket: token('t'), expiresIn: { const: 15 }, version: { const: 1 }, serverTimeMs }))
 component('Health', record({ version: { const: 1 }, status: { const: 'ready' } }))
@@ -306,8 +285,6 @@ const parameters = {
   client: { name: 'X-Yours-Remotely-Client', in: 'header', required: true, schema: { type: 'string', const: '1' } },
   tab: { name: 'X-Yours-Remotely-Session', in: 'header', required: false, schema: id,
     description: 'Browser tab consistency check. Send the sessionId displayed by this tab to prevent account substitution.' },
-  before: { name: 'before', in: 'query', required: false, schema: cursor,
-    description: 'Exclusive next cursor returned by the previous ledger page. Keep it a string.' },
   filter: { name: 'filter', in: 'query', required: false, schema: { ...either('all', 'incoming', 'outgoing', 'guests'), default: 'all' } },
   visit: { name: 'visit', in: 'query', required: false, schema: id,
     description: 'Restrict results to one guest session on your links. Compatible with all or guests.' },
@@ -342,7 +319,6 @@ function route(tag, method, path, operationId, summary, roles, input, output, st
   if (path.includes('{id}')) headers.push(param('id'))
   if (method !== 'GET') headers.push(param('client'))
   if (roles.includes('member')) headers.push(param('tab'))
-  if (path === '/rewards/transactions') headers.push(param('before'))
   if (method === 'GET' && ['/links', '/links/{id}/visits'].includes(path)) headers.push(param('linkView'), param('earlierLink'))
   if (path === '/activity/requests') headers.push(param('filter'), param('visit'), param('earlierRequest'))
   if (path === '/activity/security') headers.push(param('earlierAudit'))
@@ -376,8 +352,7 @@ route('Accounts', 'GET', '/me/email', 'emailStatus', 'Check recovery setup witho
 route('Accounts', 'POST', '/me/email', 'requestVerification', 'Confirm current password to add or change a recovery address', owner, 'RequestEmail', 'MailRequested')
 route('Accounts', 'POST', '/me/email/verify', 'verifyEmail', 'Verify a one-time email code', owner, 'VerifyEmail', 'EmailStatus')
 route('Accounts', 'GET', '/me', 'getProfile', 'Read the profile, safety state, sessions and devices', account, null, 'Member')
-route('Accounts', 'PATCH', '/me', 'editProfile', 'Update display preferences and reward participation', member, 'EditProfile', 'Member', 200,
-  'Omit rewardsEnabled for display-only changes. Opt-in requires the last observed safetyRevision.')
+route('Accounts', 'PATCH', '/me', 'editProfile', 'Update display preferences', member, 'EditProfile', 'Member')
 route('Accounts', 'PATCH', '/me/password', 'changePassword', 'Change the password and end all browser sessions', member, 'ChangePassword', 'PasswordChanged', 200,
   'Requires the current password and a different 12–128 character password. Ends all browsers and by default retires every desktop, native account credential, grant, visit, Open Link and invitation link. Explicit keepDesktops=true retains full desktop access and sharing. Supply all reviewed unexpired desktop IDs, including offline ones, as expectedDeviceIds. A changed set returns 409 devices_changed without changing the password.')
 route('Accounts', 'DELETE', '/me', 'deleteAccount', 'Confirm the password and erase the account', member, 'DeleteAccount', 'Deleted')
@@ -448,13 +423,6 @@ route('Flows', 'POST', '/flows/{id}/run', 'launch', 'Start or arm a validated fl
 route('Flows', 'GET', '/flow-runs', 'runs', 'Read recent runs as sender or receiver', member, null, 'Runs')
 route('Flows', 'GET', '/flow-runs/{id}', 'runDetails', 'Read scoped events and the run state', member, null, 'RunDetails')
 route('Flows', 'POST', '/flow-runs/{id}/stop', 'stopRun', 'Stop a run as either participant', member, 'Empty', 'Run')
-route('Rewards', 'GET', '/rewards', 'rewards', 'Read private rewards, totals and the latest ledger page', member, null, 'Rewards')
-route('Rewards', 'GET', '/rewards/transactions', 'ledger', 'Page through the private ledger', member, null, 'Ledger')
-route('Rewards', 'POST', '/rewards', 'createReward', 'Create a private reward or achievement', member, 'NewReward', 'Reward', 201)
-route('Rewards', 'PUT', '/rewards/{id}', 'editReward', 'Update an unclaimed definition at a known version', member, 'EditReward', 'Reward')
-route('Rewards', 'DELETE', '/rewards/{id}', 'deleteReward', 'Remove a definition without erasing its ledger entries', member, 'Empty', 'IdReceipt')
-route('Rewards', 'POST', '/rewards/{id}/claim', 'claim', 'Redeem points or claim a one-time achievement', member, 'Claim', 'Totals')
-route('Rewards', 'POST', '/rewards/points', 'addPoints', 'Record a personal positive award', member, 'AddPoints', 'Totals', 201)
 route('Interactions', 'GET', '/activity', 'activity', 'Read recent incoming and outgoing statuses and audit events', account, null, 'Activity')
 route('Interactions', 'GET', '/activity/requests', 'requestPage', 'Browse retained requests by creation time and participant role', member, null, 'RequestPage')
 route('Interactions', 'GET', '/activity/security', 'securityPage', 'Browse the signed-in member’s security events', member, null, 'SecurityPage')

@@ -298,13 +298,8 @@ public sealed class LiveServiceTests
         {
             var catalog = Catalog.Load();
             var policy = catalog.Interactions.Keys.ToArray();
-            var profile = await owner.GetFromJsonAsync<JsonElement>("me", ct);
-            using var optIn = await owner.PatchAsJsonAsync("me", new
-            {
-                displayName = "Sample", locale = "pl", rewardsEnabled = true,
-                safetyRevision = profile.GetProperty("safetyRevision").GetInt64()
-            }, ct);
-            optIn.EnsureSuccessStatusCode();
+            using var edit = await owner.PatchAsJsonAsync("me", new { displayName = "Sample", locale = "pl" }, ct);
+            edit.EnsureSuccessStatusCode();
             var device = await api.EnrollAsync(handle, password, "Catalog", ct);
             Assert.Empty(device.Permissions);
             await api.UpdateAsync(device, policy, [], ct);
@@ -361,8 +356,8 @@ public sealed class LiveServiceTests
                     if (await Task.WhenAny(arriving, listener) == listener) await listener;
                     var delivery = await arriving;
                     Assert.Equal(summary.GetProperty("id").GetString(), delivery.Id);
-                    Assert.Equal(kind == "random", delivery.Randomized);
-                    if (kind != "random") Assert.Equal(kind, delivery.Kind);
+                    Assert.False(delivery.Randomized);
+                    Assert.Equal(kind, delivery.Kind);
                     Assert.True(JsonElement.DeepEquals(catalog.Interactions[delivery.Kind].Examples["pl"], delivery.Config));
                     Assert.Equal("accepted", (await api.DecideAsync(device, delivery, "claim", ct: ct)).Status);
                     Assert.Equal("executing", (await api.DecideAsync(device, delivery, "start", ct: ct)).Status);
@@ -381,8 +376,6 @@ public sealed class LiveServiceTests
                     object expected = kind switch
                     {
                         "quiz" => new { index = config.GetProperty("answer").GetInt32(), correct = true },
-                        "points" => new { awarded = config.GetProperty("amount").GetInt32() },
-                        "random" => new { selected = delivery.Kind },
                         _ => result
                     };
                     Assert.True(JsonElement.DeepEquals(JsonSerializer.SerializeToElement(expected), completed.GetProperty("result")),
@@ -395,9 +388,6 @@ public sealed class LiveServiceTests
                 try { await listener; }
                 catch (OperationCanceledException) when (stream.IsCancellationRequested) { }
             }
-            var rewards = await owner.GetFromJsonAsync<JsonElement>("rewards", ct);
-            Assert.Equal(catalog.Interactions["points"].Examples["pl"].GetProperty("amount").GetInt32(),
-                rewards.GetProperty("balance").GetInt32());
             var item = (await api.ActivityAsync(device, ct)).Interactions.First();
             Assert.NotNull(item.GuestId);
             await api.ReportAsync(device, item.Id, "harassment", ReportProtection.RevokeLink, ct);

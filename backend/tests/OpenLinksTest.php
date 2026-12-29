@@ -217,7 +217,7 @@ final class OpenLinksTest extends ApiCase
     public function testRemovingOneLinkPermissionStopsOnlyDependentRequests(): void
     {
         $owner = $this->member();
-        $scope = ['message', 'reaction', 'random'];
+        $scope = ['message', 'reaction'];
         $device = $this->enroll($owner, $scope);
         $generation = $this->online($device);
         [$id, $url] = $this->link($owner, $device, ['permissions' => $scope, 'maxConcurrent' => 3]);
@@ -229,9 +229,7 @@ final class OpenLinksTest extends ApiCase
         $running = $this->send('POST', '/requests', $reaction(), $a, 201)['id'];
         $this->command($running, $device, $generation, 'claim');
         $this->command($running, $device, $generation, 'start');
-        $surprise = $this->send('POST', '/requests', $this->message([
-            'kind' => 'random', 'config' => ['pool' => ['message', 'reaction']], 'duration' => 5,
-        ]), $b, 201)['id'];
+        $pending = $this->send('POST', '/requests', $reaction(), $b, 201)['id'];
         $kept = $this->send('POST', '/requests', $this->message(), $b, 201)['id'];
         $revision = $this->safetyVersion($owner['token']);
         $remove = ['removePermissions' => ['reaction']];
@@ -253,10 +251,10 @@ final class OpenLinksTest extends ApiCase
         self::assertSame(['message'], array_column($snapshot['grants'], 'permissions', 'id')[$id]);
         self::assertSame(2, $this->s->db->value(
             "SELECT COUNT(*) FROM interactions WHERE id IN (?, ?) AND status = 'cancelled'
-                AND config IS NULL AND reason = 'link_narrowed'", [$running, $surprise]
+                AND config IS NULL AND reason = 'link_narrowed'", [$running, $pending]
         ));
         $this->command($running, $device, $generation, 'complete', [], 409);
-        $this->command($surprise, $device, $generation, 'claim', status: 409);
+        $this->command($pending, $device, $generation, 'claim', status: 409);
         $this->command($kept, $device, $generation, 'claim');
         $this->command($kept, $device, $generation, 'start');
         $this->command($kept, $device, $generation, 'complete', []);
@@ -506,32 +504,36 @@ final class OpenLinksTest extends ApiCase
         self::assertEmpty($this->send('GET', '/guest/session', [], $guest2)['requests']);
     }
 
-    public function testSurpriseRequiresTheWholePoolAndOnlyTheServerReportsTheSelection(): void
+    public function testOnlyConfiguredEffectsAndNoClientSelectedBranch(): void
     {
         $owner = $this->member();
-        $pool = ['message', 'reaction'];
-        $permissions = ['random', ...$pool];
+        $permissions = ['message', 'reaction'];
         $device = $this->enroll($owner, [...$permissions, 'sound']);
         $generation = $this->online($device);
         [, $key] = $this->link($owner, $device, compact('permissions'));
         $guest = $this->join($key);
-        $surprise = ['kind' => 'random', 'duration' => 5];
-        $this->send('POST', '/requests', $this->message($surprise + [
-            'config' => ['pool' => [...$pool, 'sound']],
+        foreach (['random' => ['pool' => $permissions], 'points' => ['amount' => 5, 'label' => 'Test']] as $kind => $config) {
+            $this->send('POST', '/requests', $this->message(compact('kind', 'config') + ['duration' => 5]), $guest, 422);
+        }
+        $this->send('POST', '/requests', $this->message([
+            'kind'=>'sound', 'duration'=>5, 'config'=>['clip'=>'chime'],
         ]), $guest, 403);
-        $request = $this->send('POST', '/requests', $this->message($surprise + ['config' => compact('pool')]), $guest, 201);
+        $config = ['symbol' => 'clap', 'motion' => 'solo', 'position' => 'bottom-right'];
+        $request = $this->send('POST', '/requests', $this->message([
+            'kind'=>'reaction', 'duration'=>6, 'config'=>$config,
+        ]), $guest, 201);
         $id = $request['id'];
-        self::assertTrue($request['randomized']);
-        self::assertContains($request['kind'], $pool);
-        self::assertNull($request['result']);
+        self::assertFalse($request['randomized']);
+        $snapshot = $this->s->state->snapshot($this->s->auth->identify($device['token']), $generation);
+        self::assertEquals($config, $snapshot['requests'][0]['config']);
         $this->command($id, $device, $generation, 'claim');
         $this->command($id, $device, $generation, 'start');
         $this->command($id, $device, $generation, 'complete', ['selected' => 'sound'], 422);
+        $this->command($id, $device, $generation, 'complete', ['awarded' => 5], 422);
         $done = $this->command($id, $device, $generation, 'complete', []);
-        $expected = ['selected' => $request['kind']];
-        self::assertSame($expected, $done['result']);
-        self::assertSame($expected, $this->send('GET', '/guest/session', [], $guest)['requests'][0]['result']);
-        self::assertSame($expected, $this->send('GET', '/activity', [], $owner['token'])['interactions'][0]['result']);
+        self::assertSame([], $done['result']);
+        self::assertSame([], $this->send('GET', '/guest/session', [], $guest)['requests'][0]['result']);
+        self::assertSame([], $this->send('GET', '/activity', [], $owner['token'])['interactions'][0]['result']);
     }
 
     public function testAutomaticOptInMustBeCurrentAndTheReceiverMustSupportIt(): void
@@ -699,7 +701,7 @@ final class OpenLinksTest extends ApiCase
         $owner = $this->member();
         $friend = $this->member();
         $connection = $this->friends($friend, $owner);
-        $initial = ['message','reaction','random'];
+        $initial = ['message','reaction','overlay'];
         $device = $this->enroll($owner, $initial);
         $url = '/devices/'.$device['id'];
         $this->grant($connection, $owner, $device, $initial);

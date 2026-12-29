@@ -82,7 +82,6 @@ export function reasonLabel(reason: string | null) {
     case 'permission_expired': return t('The permission expired.', 'Uprawnienie wygasło.')
     case 'permission_revoked':
     case 'permission_denied': return t('The required permission is no longer available.', 'Wymagane uprawnienie nie jest już dostępne.')
-    case 'rewards_disabled': return t('The recipient turned off rewards.', 'Odbiorca wyłączył nagrody.')
     case 'flow_ended': return t('The flow ended.', 'Scenariusz się zakończył.')
     default: return t('The request could not continue.', 'Nie można było kontynuować prośby.')
   }
@@ -112,11 +111,6 @@ export function errorText(code: string): string {
     link_invalid: ['This link is invalid.', 'Ten link jest nieprawidłowy.'],
     link_limit: ['Revoke an old link before creating another.', 'Unieważnij stary link przed utworzeniem kolejnego.'],
     state_changed: ['That request has already changed.', 'Stan tej prośby już się zmienił.'],
-    rewards_disabled: ['Turn on rewards in Settings first.', 'Najpierw włącz nagrody w ustawieniach.'],
-    reward_changed: ['The reward changed. Reopen it to review the latest terms.', 'Warunki nagrody zmieniły się. Otwórz ją ponownie, aby sprawdzić szczegóły.'],
-    insufficient_points: ['You need more points for this reward.', 'Potrzebujesz więcej punktów na tę nagrodę.'],
-    already_claimed: ['You already claimed this achievement.', 'To osiągnięcie już zostało odebrane.'],
-    reward_limit: ['You already have 100 reward definitions.', 'Masz już 100 zdefiniowanych nagród.'],
     invalid_node: ['Check the node types and required fields.', 'Sprawdź typy węzłów i wymagane pola.'],
     duplicate_node: ['Each node needs its own ID.', 'Każdy węzeł wymaga własnego identyfikatora.'],
     invalid_trigger: ['Use exactly one start trigger.', 'Użyj dokładnie jednego wyzwalacza startowego.'],
@@ -134,7 +128,6 @@ export function errorText(code: string): string {
     unknown_field: ['Remove unsupported fields and try again.', 'Usuń nieobsługiwane pola i spróbuj ponownie.'],
     conflict: ['That entry already exists.', 'Taki wpis już istnieje.'],
     forbidden: ['You don’t have access to this action.', 'Nie masz dostępu do tej operacji.'],
-    random_pool_required: ['For Surprise, also allow two of Message, Sound, Overlay and Reaction.', 'Dla niespodzianki wybierz też co najmniej dwie opcje spośród wiadomości, dźwięku, nakładki i reakcji.'],
     permission_denied: ['Permission is missing or has changed.', 'Brakuje uprawnień lub zostały zmienione.'],
     permission_expired: ['This permission has expired.', 'Uprawnienie wygasło.'],
     invalid_link: ['This link is incomplete or invalid. Ask for a new link.', 'Ten link jest niepełny lub nieprawidłowy. Poproś o nowy.'],
@@ -159,6 +152,11 @@ export function errorText(code: string): string {
 }
 
 export const optionLabel = (key: string) => ({
+  solo: t('Single', 'Jedno'), scatter: t('Scatter', 'Rozsypka'), avalanche: t('Avalanche', 'Lawina'),
+  glass: t('Glass', 'Szkło'), auto: t('Automatic', 'Automatycznie'),
+  'top-left': t('Top left', 'Lewy górny róg'), top: t('Top', 'Góra'), 'top-right': t('Top right', 'Prawy górny róg'),
+  left: t('Left', 'Lewa strona'), center: t('Center', 'Środek'), right: t('Right', 'Prawa strona'),
+  'bottom-left': t('Bottom left', 'Lewy dolny róg'), bottom: t('Bottom', 'Dół'), 'bottom-right': t('Bottom right', 'Prawy dolny róg'),
   heart: t('Heart', 'Serce'), star: t('Star', 'Gwiazda'), clap: t('Applause', 'Oklaski'),
   sparkles: t('Sparkles', 'Iskry'), chime: t('Chime', 'Dzwonki'), pop: t('Pop', 'Pyknięcie'),
   bell: t('Bell', 'Dzwonek'), mint: t('Mint', 'Mięta'), sky: t('Sky', 'Niebo'), sunset: t('Sunset', 'Zachód słońca'),

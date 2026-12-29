@@ -13,7 +13,7 @@ final class CatalogTest extends TestCase
     {
         $catalog = new Catalog();
         $items = Json::decode(file_get_contents(__DIR__.'/../../contracts/catalog.v1.json'))['interactions'];
-        self::assertCount(13, $items);
+        self::assertCount(11, $items);
         foreach ($items as $kind => $module) {
             foreach (['en', 'pl'] as $locale) {
                 $data = ['kind' => $kind, 'duration' => $module['duration']['default'], 'config' => $module['examples'][$locale]];
@@ -51,6 +51,13 @@ final class CatalogTest extends TestCase
         $catalog = new Catalog();
         foreach ([
             ['sound', ['clip' => 'https://invalid.local/x']],
+            ['message', ['position' => 'center']],
+            ['message', ['text' => 'Hi', 'position' => null]],
+            ['message', ['text' => 'Hi', 'position' => [10, 20]]],
+            ['message', ['text' => 'Hi', 'position' => 'cursor']],
+            ['reaction', ['symbol' => 'star', 'motion' => 'avalanche', 'position' => 'left']],
+            ['reaction', ['symbol' => 'star', 'motion' => 'spin']],
+            ['sound', ['clip' => 'bell', 'position' => 'right']],
             ['message', ['text' => "test\u{202E}"]],
             ['message', ['text' => "\u{00A0}"]],
             ['message', ['text' => "\u{200B}\u{2060}"]],
@@ -65,7 +72,7 @@ final class CatalogTest extends TestCase
             ['unregistered', []],
         ] as [$kind, $config]) {
             try {
-                $catalog->validate(new Input(['kind' => $kind, 'duration' => 10, 'config' => $config]));
+                $catalog->validate(new Input(['kind' => $kind, 'duration' => $kind === 'sound' ? 5 : 10, 'config' => $config]));
                 self::fail('Invalid module accepted');
             } catch (Fault $e) {
                 self::assertSame(422, $e->status);

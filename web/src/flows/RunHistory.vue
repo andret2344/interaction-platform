@@ -44,7 +44,7 @@ const terms = computed<Record<string,string>>(() => ({
   withdrawn: t('Stopped by a participant','Uczestnik zatrzymał scenariusz'), permission_denied: t('Access denied','Odmowa dostępu'),
   session_revoked: t('The sender’s session ended', 'Sesja nadawcy się zakończyła'),
   permission_revoked: t('Permission revoked','Cofnięto uprawnienia'), permission_expired: t('Permission expired','Uprawnienia wygasły'),
-  connection_ended: t('Connection ended','Koniec znajomości'), rewards_disabled: t('Rewards disabled','Wyłączono nagrody'),
+  connection_ended: t('Connection ended','Koniec znajomości'),
   disconnected: t('Desktop disconnected','Rozłączono komputer'), reconnected: t('Desktop reconnected','Komputer połączony ponownie'),
   paused: t('Paused','Wstrzymano'), pause: t('Paused','Wstrzymano'), emergency_stop: t('Emergency stop','Zatrzymano wszystko'),
   expired: t('Time expired','Upłynął czas'), deadline: t('Time expired','Upłynął czas'), device_updated: t('Desktop settings changed','Zmieniono ustawienia komputera'),

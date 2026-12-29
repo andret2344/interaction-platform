@@ -95,7 +95,7 @@ function changeTest(value: string) {
   if (step.type !== 'condition') return
   const { id,x,y,yes,no } = step
   nodes.value[nodes.value.indexOf(step)] = {
-    id,x,y,yes,no,type:'condition', ...(value === 'option' ? { test: 'option', index:0 } : { test:'quiz_correct' }),
+    id,x,y,yes,no,type:'condition', ...(value === 'option' ? { test: 'option', index:0 } : value === 'coin_flip' ? { test:'coin_flip' } : { test:'quiz_correct' }),
   }
 }
 function check(mode: 'validate' | 'preview' | 'export' | 'save') {
@@ -232,7 +232,7 @@ onBeforeRouteLeave(to => to.path === '/login' || confirmLeave())
                   <option v-for="kind in kinds" :key="kind" :value="kind">{{ modules[kind].title[language] }}</option>
                 </select>
               </label>
-              <InteractionFields :key="selected.interaction.kind" v-model="selected.interaction" :allowed="kinds" />
+              <InteractionFields :key="selected.interaction.kind" v-model="selected.interaction" />
               <small>{{ t('Waits for completion. Dismissing an interaction ends the flow.', 'Czeka na ukończenie. Zamknięcie interakcji kończy scenariusz.') }}</small>
             </template>
             <label v-else-if="selected.type === 'delay'" class="field">{{ t('Wait in seconds', 'Czekaj (sekundy)') }}
@@ -243,22 +243,24 @@ onBeforeRouteLeave(to => to.path === '/login' || confirmLeave())
               <label class="field">{{ t('Maximum (s)', 'Maksimum (s)') }}<input v-model.number="selected.max" type="number" :min="selected.min + 1" max="600" required /></label>
             </div>
             <template v-else-if="selected.type === 'condition'">
-              <label class="field">{{ t('Check the last answer', 'Sprawdź ostatnią odpowiedź') }}
+              <label class="field">{{ t('Branch based on', 'Wybór ścieżki') }}
                 <select :value="selected.test" @change="changeTest(($event.target as HTMLSelectElement).value)">
+                  <option value="coin_flip">{{ t('Surprise · 50/50', 'Niespodzianka · 50/50') }}</option>
                   <option value="quiz_correct">{{ t('Correct quiz answer?', 'Poprawna odpowiedź w quizie?') }}</option>
                   <option value="option">{{ t('Selected option?', 'Wybrana opcja?') }}</option>
                 </select>
               </label>
+              <small v-if="selected.test === 'coin_flip'">{{ t('Each run picks A or B with equal probability. Edit both paths below.', 'Każde uruchomienie losuje A lub B z równą szansą. Ustaw obie ścieżki poniżej.') }}</small>
               <label v-if="selected.test === 'option'" class="field">{{ t('Option number', 'Numer opcji') }}
                 <select v-model="selected.index"><option v-for="i in 5" :key="i" :value="i-1">{{ i }}</option></select>
               </label>
               <label class="field">{{ t('Insert new nodes on', 'Dodaj nowe węzły na ścieżce') }}
-                <select v-model="branch"><option value="yes">{{ portTitle('yes') }}</option><option value="no">{{ portTitle('no') }}</option></select>
+                <select v-model="branch"><option value="yes">{{ portTitle('yes', selected) }}</option><option value="no">{{ portTitle('no', selected) }}</option></select>
               </label>
             </template>
             <small v-else>{{ t('The flow finishes here. Select an earlier step to add more actions.', 'Scenariusz kończy się tutaj. Wybierz wcześniejszy krok, aby dodać akcje.') }}</small>
             <label v-for="port in outputs(selected)" :key="port" class="field">
-              {{ portTitle(port) }}
+              {{ portTitle(port, selected) }}
               <select :value="target(selected,port)" @change="link(selected.id, port, ($event.target as HTMLSelectElement).value)">
                 <option value="">{{ t('Unconnected','Brak połączenia') }}</option>
                 <template v-for="(other,i) in nodes" :key="other.id">

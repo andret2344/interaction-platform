@@ -120,14 +120,6 @@ final readonly class Api
         $this->route('GET', '/flow-runs', 'member', fn ($a) => $s->flows->history($a));
         $this->route('GET', '/flow-runs/{id}', 'member', fn ($a, $b, $id) => $s->flows->details($a, $id));
         $this->route('POST', '/flow-runs/{id}/stop', 'member', fn ($a, $b, $id) => $s->flows->stop($a, $id));
-        $this->route('GET', '/rewards', 'member', fn ($a) => $s->rewards->summary($a));
-        $this->route('GET', '/rewards/transactions', 'member', fn ($a, $b, $id, $ip, Request $r) =>
-            $s->rewards->history($a, new Input($r->query->all())));
-        $this->route('POST', '/rewards', 'member', fn ($a, $b) => $s->rewards->save($a, $b), 201);
-        $this->route('PUT', '/rewards/{id}', 'member', fn ($a, $b, $id) => $s->rewards->save($a, $b, $id));
-        $this->route('DELETE', '/rewards/{id}', 'member', fn ($a, $b, $id) => $s->rewards->delete($a, $id));
-        $this->route('POST', '/rewards/{id}/claim', 'member', fn ($a, $b, $id) => $s->rewards->claim($a, $id, $b));
-        $this->route('POST', '/rewards/points', 'member', fn ($a, $b) => $s->rewards->manual($a, $b), 201);
         $this->route('GET', '/activity', 'member desktop', fn ($a) => $s->history->activity($a));
         $this->route('GET', '/activity/requests', 'member', fn ($a, $b, $id, $ip, Request $r) =>
             $s->history->requests($a, new Input($r->query->all())));

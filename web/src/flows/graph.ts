@@ -1,5 +1,6 @@
 import waterBreak from '../../../contracts/examples/water-break.json'
-import taskReward from '../../../contracts/examples/task-reward.json'
+import taskCheer from '../../../contracts/examples/task-cheer.json'
+import surprise from '../../../contracts/examples/surprise.json'
 import quizBreak from '../../../contracts/examples/quiz-break.json'
 import { example, newId, type Interaction, type Kind, type Locale } from '../models'
 
@@ -10,7 +11,7 @@ export type Step = { id: string, x: number, y: number } & (
   | { type: 'action', interaction: Interaction, next: string }
   | { type: 'delay', seconds: number, next: string }
   | { type: 'random_delay', min: number, max: number, next: string }
-  | { type: 'condition', yes: string, no: string } & ({ test: 'quiz_correct' } | { test: 'option', index: number })
+  | { type: 'condition', yes: string, no: string } & ({ test: 'quiz_correct' } | { test: 'coin_flip' } | { test: 'option', index: number })
   | { type: 'end' }
 )
 export type StepType = Step['type']
@@ -30,9 +31,10 @@ export interface Run {
 export interface RunDetails extends Run {
   events: { nodeId: string | null, event: string, seconds?: number, occurredAt: number }[]
 }
-export type TemplateName = 'blank' | 'water' | 'quiz' | 'reward'
+export type TemplateName = 'blank' | 'water' | 'quiz' | 'cheer' | 'surprise'
 const templates: Record<Exclude<TemplateName, 'blank'>, Definition> = {
-  water: waterBreak as Definition, quiz: quizBreak as Definition, reward: taskReward as Definition,
+  water: waterBreak as Definition, quiz: quizBreak as Definition,
+  cheer: taskCheer as Definition, surprise: surprise as Definition,
 }
 export function template(name: TemplateName, locale: Locale): Definition {
   if (name === 'blank') return {
@@ -47,9 +49,10 @@ export function template(name: TemplateName, locale: Locale): Definition {
     for (const step of graph.nodes) {
       if (step.type !== 'action') continue
       const { kind } = step.interaction
+      if (kind === 'overlay') step.interaction.config.text = 'Dasz radę!'
       if (kind === 'message') step.interaction.config.text = name === 'quiz'
         ? 'Merkury jest najbliżej. Dzięki za udział!' : 'Miłego dnia!'
-      if (kind === 'quiz' || kind === 'task' || kind === 'points') step.interaction.config = example(kind, locale).config
+      if (kind === 'quiz' || kind === 'task') step.interaction.config = example(kind, locale).config
     }
   }
   return graph
@@ -81,7 +84,8 @@ export function insert(nodes: Step[], source: Step, type: Exclude<StepType,'trig
       const no = 'n' + newId().slice(0,12)
       nodes.push({ id: no, type: 'end', x: clipped(base.x + 242), y: clipped(base.y + 160) })
       created = { ...base, type, yes: next, no, ...(source.type === 'action' && source.interaction.kind === 'choice'
-        ? { test: 'option', index: 0 } : { test: 'quiz_correct' }) }
+        ? { test: 'option', index: 0 } : source.type === 'action' && source.interaction.kind === 'quiz'
+          ? { test: 'quiz_correct' } : { test: 'coin_flip' }) }
       break
     }
     case 'end': created = { ...base, type }; break

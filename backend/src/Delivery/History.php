@@ -22,10 +22,6 @@ final readonly class History
     public static function summary(array $row): array
     {
         $result = $row['result'] !== null ? (object) Json::decode($row['result']) : null;
-        // The resolver chose the concrete kind at submission. Never take that choice from the device.
-        if ($result !== null && $row['randomized']) {
-            $result->selected = $row['kind'];
-        }
         return [
             'id' => $row['id'], 'kind' => $row['kind'], 'randomized' => (bool) $row['randomized'],
             'status' => $row['status'], 'createdAt' => $row['created_at'], 'updatedAt' => $row['updated_at'],

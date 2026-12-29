@@ -121,10 +121,10 @@ final readonly class OpenLinks
     {
         $actor->authorizeTarget($deviceId);
         $device = $this->db->one(
-            'SELECT d.permissions, u.rewards_enabled FROM devices d JOIN users u ON u.id = d.owner_id
+            'SELECT d.permissions FROM devices d
              WHERE d.id = ? AND d.owner_id = ? AND d.expires_at > ?', [$deviceId, $actor->owner, time()]
         ) ?? throw new Fault('not_found', 404);
-        $effective = $this->catalog->effective(Json::decode($device['permissions']), $permissions, (bool) $device['rewards_enabled']);
+        $effective = $this->catalog->effective(Json::decode($device['permissions']), $permissions);
         Fault::require($permissions === $effective, 'permission_denied', 403);
     }
 
@@ -210,7 +210,7 @@ final readonly class OpenLinks
                 Fault::require(($link['expires_at'] === null || $link['expires_at'] > time()) && !$link['used_at'], 'link_expired', 410);
                 // Subtract from the current grant. A delayed editor cannot restore an earlier permission.
                 $scope = Json::decode($link['permissions']);
-                $remaining = $this->catalog->effective(array_diff($scope, $removed), $scope, true);
+                $remaining = $this->catalog->effective(array_diff($scope, $removed), $scope);
                 if ($scope === $remaining) return $this->present($link);
                 $this->life->advanceSafety($actor->owner);
                 $this->life->narrowLink($actor->owner, $id, $remaining);

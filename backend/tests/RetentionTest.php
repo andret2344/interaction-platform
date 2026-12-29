@@ -90,8 +90,6 @@ final class RetentionTest extends ApiCase
         $this->send('POST','/flow-runs/'.$run['id'].'/stop', [], $auth);
         $db->execute('UPDATE flow_runs SET updated_at = ? WHERE id = ?', [$old, $run['id']]);
         $db->execute('UPDATE permissions SET expires_at = ? WHERE id = ?', [time()-1, $permission['id']]);
-        $db->execute('INSERT INTO ledger (owner_id,source,source_id,points,label,created_at) VALUES (?,?,?,?,?,?)',
-            [$ownerId, 'manual', Secrets::digest(Secrets::id()), 4, 'Personal credit', $old]);
         $db->execute('UPDATE audit SET occurred_at = ? WHERE owner_id = ? AND event = ?', [time()-91*86400, $ownerId, 'registered']);
         $second = $this->enroll($owner);
         $db->execute('UPDATE devices SET expires_at = ? WHERE id = ?', [$old, $second['id']]);
@@ -108,7 +106,6 @@ final class RetentionTest extends ApiCase
         self::assertSame(1, $db->value('SELECT COUNT(*) FROM devices WHERE owner_id = ?', [$ownerId]));
         self::assertNull($db->value('SELECT pin_hash FROM open_links WHERE id = ?', [$link['link']['id']]));
         self::assertSame(1, $db->value('SELECT COUNT(*) FROM guests WHERE id = ?', [$guest['sessionId']]));
-        self::assertSame(4, $this->send('GET','/rewards', [], $auth)['balance']);
         $this->send('GET','/flows/'.$flow['id'], [], $contact['token']);
         $this->send('GET','/me', [], $other['token'], 401);
         self::assertSame(0, array_sum($cleanup->run(true)));

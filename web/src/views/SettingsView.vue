@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { BadgeCheck, Monitor, Moon, Palette, Plus, Sun, Trash2, UserRound } from '@lucide/vue'
-import { api, ApiError, useTask, useClock } from '../api'
+import { api, useTask, useClock } from '../api'
 import { accent, availability, date, language, t, theme } from '../localization'
 import { validScope, type Device, type Kind, type Profile, type Session } from '../models'
 import { member, refresh, reset, notify } from '../state'
@@ -18,15 +18,6 @@ const includesNotices = import.meta.env.PROD
 const router = useRouter()
 const now = useClock(10)
 const fields = ref({ displayName: member.value!.displayName, locale: member.value!.locale })
-// Only an explicit checkbox change can affect participation. Freeze the version at the time of that choice.
-const rewardsChange = ref<{ rewardsEnabled: boolean, safetyRevision?: number }>()
-const rewardsEnabled = computed({
-  get: () => rewardsChange.value?.rewardsEnabled ?? member.value?.rewardsEnabled ?? false,
-  set: (enabled: boolean) => {
-    rewardsChange.value = enabled === member.value?.rewardsEnabled ? undefined
-      : enabled ? { rewardsEnabled: true, safetyRevision: member.value!.safetyRevision } : { rewardsEnabled: false }
-  },
-})
 const device = ref<Device>()
 const available = ref<Kind[]>([])
 const prompt = ref<'device' | 'session' | 'delete' | 'guide' | 'edit' | 'password' | 'logoutAll' | ''>('')
@@ -41,20 +32,11 @@ function close() {
 }
 function save() {
   void run(async () => {
-    try {
-      const profile = await api<Profile>('/me', 'PATCH', { ...fields.value, ...rewardsChange.value })
-      if (profile.sessionId !== member.value?.sessionId) return
-      language.value = profile.locale
-      await refresh()
-      rewardsChange.value = undefined
-      notify(t('Profile saved.', 'Profil zapisany.'))
-    } catch (e) {
-      if (e instanceof ApiError && e.code === 'safety_changed') {
-        rewardsChange.value = undefined
-        await refresh()
-      }
-      throw e
-    }
+    const profile = await api<Profile>('/me', 'PATCH', fields.value)
+    if (profile.sessionId !== member.value?.sessionId) return
+    language.value = profile.locale
+    await refresh()
+    notify(t('Profile saved.', 'Profil zapisany.'))
   })
 }
 function select(d: Device, edit: boolean) {
@@ -103,8 +85,6 @@ function confirm() {
         <label class="field">{{ t('Language', 'Język') }}
           <select v-model="fields.locale"><option value="en">English</option><option value="pl">Polski</option></select>
         </label>
-        <label class="checkbox"><input v-model="rewardsEnabled" type="checkbox" :disabled="busy" />{{ t('Participate in points and rewards', 'Korzystaj z punktów i nagród') }}</label>
-        <small v-if="member.rewardsEnabled && !rewardsEnabled" class="warning">{{ t('Opting out also removes points from existing grants and links.', 'Rezygnacja usuwa też punkty z istniejących uprawnień i linków.') }}</small>
         <p v-if="!prompt && error" class="error" role="alert">{{ error }}</p>
         <button type="submit" class="primary" :disabled="busy">{{ t('Save profile', 'Zapisz profil') }}</button>
       </form>

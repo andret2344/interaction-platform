@@ -1216,3 +1216,11 @@ Previous checkpoint `8aef3cd`. An independent check of the audit fixes confirmed
 * Added a regression test. Test clients now use a separate /64 each.
 * Ran all 113 PHP tests on isolated MySQL and Redis: 109 passed in the full run. Four retention and report queue tests refused to start because the database held manual test accounts, then passed in a rerun with an empty database. PHPStan reported no errors. The repeated IPv6 attack no longer blocked sign-in or recovery from another network.
 * Not run for this change: web, desktop, browser and hosted checks. Distributed attempts from many networks can still reach the shared ceilings.
+
+## 142 · Retire points and move Surprise to Flows
+
+Fast-forwarded the development branch to `4568af0` first. The owner retired Rewards and points entirely, including the task bonus example. Migration 019 stops old work, removes incompatible drafts, removes obsolete authorizations and drops the private ledger, rewards and opt-in. The old randomized module cannot run. A new task example sends applause under an explicit reaction grant. The Surprise example flips a coin between two fully defined branches, both covered by the same grant. The web preview can trace either path without sending anything.
+
+* Shared fields now support optional desktop positions, single or animated reactions and a glass style. The web editor shows the actual colors and emoji. Sound has a fixed playback budget. Typing defaults to completion with a ten-minute safety ceiling and an optional shorter deadline.
+* Ran migration and repeat migration on isolated MySQL. Passed 111 backend tests (12,996 assertions), PHPStan, 62 web unit tests, Vue type checking and 99 .NET tests (three live tests skipped). Replaced point-specific expectations and kept security log pagination coverage with creation and withdrawal events.
+* Pending at this checkpoint are native rendering, the additional three effects, Playground controls, the homepage, browser and installed-client tests.

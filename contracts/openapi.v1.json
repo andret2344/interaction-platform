@@ -558,8 +558,7 @@
           "Accounts"
         ],
         "operationId": "editProfile",
-        "summary": "Update display preferences and reward participation",
-        "description": "Omit rewardsEnabled for display-only changes. Opt-in requires the last observed safetyRevision.",
+        "summary": "Update display preferences",
         "security": [
           {
             "member": []
@@ -3733,332 +3732,6 @@
         }
       }
     },
-    "/rewards": {
-      "get": {
-        "tags": [
-          "Rewards"
-        ],
-        "operationId": "rewards",
-        "summary": "Read private rewards, totals and the latest ledger page",
-        "security": [
-          {
-            "member": []
-          }
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/tab"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Rewards"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "Rewards"
-        ],
-        "operationId": "createReward",
-        "summary": "Create a private reward or achievement",
-        "security": [
-          {
-            "member": []
-          }
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/client"
-          },
-          {
-            "$ref": "#/components/parameters/tab"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NewReward"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Reward"
-                }
-              }
-            }
-          },
-          "429": {
-            "$ref": "#/components/responses/Throttled"
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      }
-    },
-    "/rewards/transactions": {
-      "get": {
-        "tags": [
-          "Rewards"
-        ],
-        "operationId": "ledger",
-        "summary": "Page through the private ledger",
-        "security": [
-          {
-            "member": []
-          }
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/tab"
-          },
-          {
-            "$ref": "#/components/parameters/before"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Ledger"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      }
-    },
-    "/rewards/{id}": {
-      "put": {
-        "tags": [
-          "Rewards"
-        ],
-        "operationId": "editReward",
-        "summary": "Update an unclaimed definition at a known version",
-        "security": [
-          {
-            "member": []
-          }
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/id"
-          },
-          {
-            "$ref": "#/components/parameters/client"
-          },
-          {
-            "$ref": "#/components/parameters/tab"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/EditReward"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Reward"
-                }
-              }
-            }
-          },
-          "429": {
-            "$ref": "#/components/responses/Throttled"
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "Rewards"
-        ],
-        "operationId": "deleteReward",
-        "summary": "Remove a definition without erasing its ledger entries",
-        "security": [
-          {
-            "member": []
-          }
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/id"
-          },
-          {
-            "$ref": "#/components/parameters/client"
-          },
-          {
-            "$ref": "#/components/parameters/tab"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Empty"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/IdReceipt"
-                }
-              }
-            }
-          },
-          "429": {
-            "$ref": "#/components/responses/Throttled"
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      }
-    },
-    "/rewards/{id}/claim": {
-      "post": {
-        "tags": [
-          "Rewards"
-        ],
-        "operationId": "claim",
-        "summary": "Redeem points or claim a one-time achievement",
-        "security": [
-          {
-            "member": []
-          }
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/id"
-          },
-          {
-            "$ref": "#/components/parameters/client"
-          },
-          {
-            "$ref": "#/components/parameters/tab"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Claim"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Totals"
-                }
-              }
-            }
-          },
-          "429": {
-            "$ref": "#/components/responses/Throttled"
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      }
-    },
-    "/rewards/points": {
-      "post": {
-        "tags": [
-          "Rewards"
-        ],
-        "operationId": "addPoints",
-        "summary": "Record a personal positive award",
-        "security": [
-          {
-            "member": []
-          }
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/client"
-          },
-          {
-            "$ref": "#/components/parameters/tab"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AddPoints"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Totals"
-                }
-              }
-            }
-          },
-          "429": {
-            "$ref": "#/components/responses/Throttled"
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      }
-    },
     "/activity": {
       "get": {
         "tags": [
@@ -4324,16 +3997,6 @@
         },
         "description": "Browser tab consistency check. Send the sessionId displayed by this tab to prevent account substitution."
       },
-      "before": {
-        "name": "before",
-        "in": "query",
-        "required": false,
-        "schema": {
-          "type": "string",
-          "pattern": "^[1-9][0-9]{0,18}$"
-        },
-        "description": "Exclusive next cursor returned by the previous ledger page. Keep it a string."
-      },
       "filter": {
         "name": "filter",
         "in": "query",
@@ -4526,8 +4189,6 @@
           "click",
           "choice",
           "task",
-          "points",
-          "random",
           "focus"
         ]
       },
@@ -4537,7 +4198,7 @@
           "$ref": "#/components/schemas/Kind"
         },
         "minItems": 0,
-        "maxItems": 13,
+        "maxItems": 11,
         "uniqueItems": true
       },
       "GrantedScope": {
@@ -4546,7 +4207,7 @@
           "$ref": "#/components/schemas/Kind"
         },
         "minItems": 1,
-        "maxItems": 13,
+        "maxItems": 11,
         "uniqueItems": true
       },
       "BrowserSessionIssued": {
@@ -4723,9 +4384,6 @@
               "pl"
             ]
           },
-          "rewardsEnabled": {
-            "type": "boolean"
-          },
           "paused": {
             "type": "boolean"
           },
@@ -4759,7 +4417,6 @@
           "handle",
           "displayName",
           "locale",
-          "rewardsEnabled",
           "paused",
           "linksSuspended",
           "safetyRevision",
@@ -4986,80 +4643,23 @@
         ]
       },
       "EditProfile": {
-        "oneOf": [
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "displayName": {
-                "$ref": "#/components/schemas/Label"
-              },
-              "locale": {
-                "type": "string",
-                "enum": [
-                  "en",
-                  "pl"
-                ]
-              }
-            },
-            "required": [
-              "displayName",
-              "locale"
-            ]
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "displayName": {
+            "$ref": "#/components/schemas/Label"
           },
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "displayName": {
-                "$ref": "#/components/schemas/Label"
-              },
-              "locale": {
-                "type": "string",
-                "enum": [
-                  "en",
-                  "pl"
-                ]
-              },
-              "rewardsEnabled": {
-                "const": false
-              }
-            },
-            "required": [
-              "displayName",
-              "locale",
-              "rewardsEnabled"
-            ]
-          },
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "displayName": {
-                "$ref": "#/components/schemas/Label"
-              },
-              "locale": {
-                "type": "string",
-                "enum": [
-                  "en",
-                  "pl"
-                ]
-              },
-              "rewardsEnabled": {
-                "const": true
-              },
-              "safetyRevision": {
-                "type": "integer",
-                "minimum": 0
-              }
-            },
-            "required": [
-              "displayName",
-              "locale",
-              "rewardsEnabled",
-              "safetyRevision"
+          "locale": {
+            "type": "string",
+            "enum": [
+              "en",
+              "pl"
             ]
           }
+        },
+        "required": [
+          "displayName",
+          "locale"
         ]
       },
       "ChangePassword": {
@@ -6788,6 +6388,19 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 280
+                  },
+                  "position": {
+                    "enum": [
+                      "top-left",
+                      "top",
+                      "top-right",
+                      "left",
+                      "center",
+                      "right",
+                      "bottom-left",
+                      "bottom",
+                      "bottom-right"
+                    ]
                   }
                 }
               }
@@ -6826,7 +6439,21 @@
                     "enum": [
                       "sky",
                       "mint",
-                      "sunset"
+                      "sunset",
+                      "glass"
+                    ]
+                  },
+                  "position": {
+                    "enum": [
+                      "top-left",
+                      "top",
+                      "top-right",
+                      "left",
+                      "center",
+                      "right",
+                      "bottom-left",
+                      "bottom",
+                      "bottom-right"
                     ]
                   }
                 }
@@ -6846,8 +6473,8 @@
               },
               "duration": {
                 "type": "integer",
-                "minimum": 2,
-                "maximum": 10
+                "minimum": 5,
+                "maximum": 5
               },
               "config": {
                 "type": "object",
@@ -6897,6 +6524,38 @@
                       "clap",
                       "sparkles"
                     ]
+                  },
+                  "motion": {
+                    "enum": [
+                      "solo",
+                      "scatter",
+                      "avalanche"
+                    ]
+                  },
+                  "position": {
+                    "enum": [
+                      "top-left",
+                      "top",
+                      "top-right",
+                      "left",
+                      "center",
+                      "right",
+                      "bottom-left",
+                      "bottom",
+                      "bottom-right"
+                    ]
+                  }
+                },
+                "if": {
+                  "required": [
+                    "position"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "motion": {
+                      "const": "solo"
+                    }
                   }
                 }
               }
@@ -6916,7 +6575,7 @@
               "duration": {
                 "type": "integer",
                 "minimum": 10,
-                "maximum": 180
+                "maximum": 600
               },
               "config": {
                 "type": "object",
@@ -6929,6 +6588,19 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 100
+                  },
+                  "position": {
+                    "enum": [
+                      "top-left",
+                      "top",
+                      "top-right",
+                      "left",
+                      "center",
+                      "right",
+                      "bottom-left",
+                      "bottom",
+                      "bottom-right"
+                    ]
                   }
                 }
               }
@@ -6961,6 +6633,19 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 80
+                  },
+                  "position": {
+                    "enum": [
+                      "top-left",
+                      "top",
+                      "top-right",
+                      "left",
+                      "center",
+                      "right",
+                      "bottom-left",
+                      "bottom",
+                      "bottom-right"
+                    ]
                   }
                 }
               }
@@ -7011,6 +6696,19 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 4
+                  },
+                  "position": {
+                    "enum": [
+                      "top-left",
+                      "top",
+                      "top-right",
+                      "left",
+                      "center",
+                      "right",
+                      "bottom-left",
+                      "bottom",
+                      "bottom-right"
+                    ]
                   }
                 }
               }
@@ -7043,6 +6741,19 @@
                     "type": "integer",
                     "minimum": 2,
                     "maximum": 50
+                  },
+                  "position": {
+                    "enum": [
+                      "top-left",
+                      "top",
+                      "top-right",
+                      "left",
+                      "center",
+                      "right",
+                      "bottom-left",
+                      "bottom",
+                      "bottom-right"
+                    ]
                   }
                 }
               }
@@ -7087,6 +6798,19 @@
                       "minLength": 1,
                       "maxLength": 60
                     }
+                  },
+                  "position": {
+                    "enum": [
+                      "top-left",
+                      "top",
+                      "top-right",
+                      "left",
+                      "center",
+                      "right",
+                      "bottom-left",
+                      "bottom",
+                      "bottom-right"
+                    ]
                   }
                 }
               }
@@ -7119,85 +6843,19 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 200
-                  }
-                }
-              }
-            },
-            "required": [
-              "kind",
-              "duration",
-              "config"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "const": "points"
-              },
-              "duration": {
-                "type": "integer",
-                "minimum": 5,
-                "maximum": 120
-              },
-              "config": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "amount",
-                  "label"
-                ],
-                "properties": {
-                  "amount": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 100
                   },
-                  "label": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 80
-                  }
-                }
-              }
-            },
-            "required": [
-              "kind",
-              "duration",
-              "config"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "const": "random"
-              },
-              "duration": {
-                "type": "integer",
-                "minimum": 5,
-                "maximum": 5
-              },
-              "config": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "pool"
-                ],
-                "properties": {
-                  "pool": {
-                    "type": "array",
-                    "uniqueItems": true,
-                    "minItems": 2,
-                    "maxItems": 4,
-                    "items": {
-                      "enum": [
-                        "reaction",
-                        "overlay",
-                        "message",
-                        "sound"
-                      ]
-                    }
+                  "position": {
+                    "enum": [
+                      "top-left",
+                      "top",
+                      "top-right",
+                      "left",
+                      "center",
+                      "right",
+                      "bottom-left",
+                      "bottom",
+                      "bottom-right"
+                    ]
                   }
                 }
               }
@@ -7230,6 +6888,19 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 80
+                  },
+                  "position": {
+                    "enum": [
+                      "top-left",
+                      "top",
+                      "top-right",
+                      "left",
+                      "center",
+                      "right",
+                      "bottom-left",
+                      "bottom",
+                      "bottom-right"
+                    ]
                   }
                 }
               }
@@ -7430,38 +7101,6 @@
             "required": [
               "count"
             ]
-          },
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "awarded": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 100
-              }
-            },
-            "required": [
-              "awarded"
-            ]
-          },
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "selected": {
-                "type": "string",
-                "enum": [
-                  "reaction",
-                  "overlay",
-                  "message",
-                  "sound"
-                ]
-              }
-            },
-            "required": [
-              "selected"
-            ]
           }
         ]
       },
@@ -7476,7 +7115,7 @@
             "$ref": "#/components/schemas/Kind"
           },
           "randomized": {
-            "type": "boolean"
+            "const": false
           },
           "status": {
             "type": "string",
@@ -7550,7 +7189,7 @@
                   "$ref": "#/components/schemas/Kind"
                 },
                 "randomized": {
-                  "type": "boolean"
+                  "const": false
                 },
                 "status": {
                   "type": "string",
@@ -7742,7 +7381,7 @@
             "$ref": "#/components/schemas/Kind"
           },
           "randomized": {
-            "type": "boolean"
+            "const": false
           },
           "status": {
             "type": "string",
@@ -8261,7 +7900,10 @@
                       "const": "condition"
                     },
                     "test": {
-                      "const": "quiz_correct"
+                      "enum": [
+                        "quiz_correct",
+                        "coin_flip"
+                      ]
                     },
                     "yes": {
                       "type": "string",
@@ -8874,267 +8516,6 @@
           "armed",
           "nodeId",
           "events"
-        ]
-      },
-      "Reward": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "label": {
-            "$ref": "#/components/schemas/Label"
-          },
-          "achievement": {
-            "type": "boolean"
-          },
-          "cost": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 1000000
-          },
-          "id": {
-            "$ref": "#/components/schemas/Id"
-          },
-          "createdAt": {
-            "$ref": "#/components/schemas/Timestamp"
-          },
-          "claimed": {
-            "type": "boolean"
-          },
-          "version": {
-            "$ref": "#/components/schemas/Revision"
-          }
-        },
-        "required": [
-          "label",
-          "achievement",
-          "cost",
-          "id",
-          "createdAt",
-          "claimed",
-          "version"
-        ]
-      },
-      "NewReward": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "label": {
-            "$ref": "#/components/schemas/Label"
-          },
-          "achievement": {
-            "type": "boolean"
-          },
-          "cost": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 1000000
-          }
-        },
-        "required": [
-          "label",
-          "achievement",
-          "cost"
-        ]
-      },
-      "EditReward": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "label": {
-            "$ref": "#/components/schemas/Label"
-          },
-          "achievement": {
-            "type": "boolean"
-          },
-          "cost": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 1000000
-          },
-          "version": {
-            "$ref": "#/components/schemas/Revision"
-          }
-        },
-        "required": [
-          "label",
-          "achievement",
-          "cost",
-          "version"
-        ]
-      },
-      "Claim": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "requestId": {
-            "$ref": "#/components/schemas/RequestId"
-          },
-          "version": {
-            "$ref": "#/components/schemas/Revision"
-          }
-        },
-        "required": [
-          "requestId",
-          "version"
-        ]
-      },
-      "AddPoints": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "requestId": {
-            "$ref": "#/components/schemas/RequestId"
-          },
-          "amount": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 100
-          },
-          "label": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 80
-          }
-        },
-        "required": [
-          "requestId",
-          "amount",
-          "label"
-        ]
-      },
-      "LedgerEntry": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[1-9][0-9]{0,18}$"
-          },
-          "source": {
-            "type": "string",
-            "enum": [
-              "manual",
-              "flow",
-              "interaction",
-              "achievement",
-              "redeem"
-            ]
-          },
-          "points": {
-            "type": "integer",
-            "minimum": -1000000,
-            "maximum": 100
-          },
-          "label": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 80
-          },
-          "createdAt": {
-            "$ref": "#/components/schemas/Timestamp"
-          }
-        },
-        "required": [
-          "id",
-          "source",
-          "points",
-          "label",
-          "createdAt"
-        ]
-      },
-      "Rewards": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "balance": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "earned": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "entries": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/LedgerEntry"
-            },
-            "minItems": 0,
-            "maxItems": 50
-          },
-          "next": {
-            "oneOf": [
-              {
-                "type": "string",
-                "pattern": "^[1-9][0-9]{0,18}$"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "rewards": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Reward"
-            },
-            "minItems": 0,
-            "maxItems": 100
-          }
-        },
-        "required": [
-          "balance",
-          "earned",
-          "entries",
-          "next",
-          "rewards"
-        ]
-      },
-      "Ledger": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "entries": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/LedgerEntry"
-            },
-            "minItems": 0,
-            "maxItems": 50
-          },
-          "next": {
-            "oneOf": [
-              {
-                "type": "string",
-                "pattern": "^[1-9][0-9]{0,18}$"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "entries",
-          "next"
-        ]
-      },
-      "Totals": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "balance": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "earned": {
-            "type": "integer",
-            "minimum": 0
-          }
-        },
-        "required": [
-          "balance",
-          "earned"
         ]
       },
       "TicketRequest": {

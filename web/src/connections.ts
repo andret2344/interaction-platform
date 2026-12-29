@@ -34,7 +34,7 @@ export interface Contacts {
 export interface Target extends Grant { contact: Contact }
 export function intersection(targets: Grant[]) {
   if (!targets.length) return []
-  return selectable(kinds.filter(kind => targets.every(target => target.allowed.includes(kind))), true)
+  return selectable(kinds.filter(kind => targets.every(target => target.allowed.includes(kind))))
 }
 export function useContacts() {
   const resource = useResource<Contacts>('/connections')

@@ -235,7 +235,6 @@ internal sealed class AppHost
         ServiceException { Status: 429 } => L("Too many attempts. Try again later.", "Zbyt wiele prób. Spróbuj później."),
         ServiceException { Code: "empty_members" } => L("Choose at least one group member.", "Wybierz co najmniej jednego członka grupy."),
         ServiceException { Code: "empty_scope" } => L("Choose at least one interaction.", "Wybierz co najmniej jedną interakcję."),
-        ServiceException { Code: "invalid_pool" } => L("Choose two more types for Surprise.", "Wybierz dwa dodatkowe typy dla niespodzianki."),
         ServiceException { Code: "device_unavailable" } => L("This computer is unavailable.", "Ten komputer jest niedostępny."),
         ServiceException { Code: "preset_changed" } => L("The preset changed. Reopen it before editing.", "Zestaw uległ zmianie. Otwórz go ponownie przed edycją."),
         ServiceException { Code: "permission_denied" } => L("Access has changed. Check current permissions.", "Dostęp się zmienił. Sprawdź bieżące uprawnienia."),
@@ -369,8 +368,8 @@ internal sealed class AppHost
     {
         if (Paused || Exiting) return;
         _preview?.End();
-        var resolved = Catalog.ResolveLocal(spec, Prefs.Locale);
-        _preview = new InteractionWindow(this, resolved, null);
+        if (!Catalog.Validate(spec)) return;
+        _preview = new InteractionWindow(this, spec, null);
         _preview.PlaceBeside(_remote.Values);
         _preview.Show();
         Update();

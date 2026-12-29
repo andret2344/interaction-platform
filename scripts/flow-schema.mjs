@@ -10,15 +10,24 @@ const field = spec => {
     case 'text': return { type: 'string', minLength: spec.min, maxLength: spec.max }
     case 'number': return integer(spec.min, spec.max)
     case 'select': return { enum: spec.options }
-    case 'list':
-    case 'pool': return { type: 'array', uniqueItems: true, minItems: spec.min, maxItems: spec.max,
+    case 'list': return { type: 'array', uniqueItems: true, minItems: spec.min, maxItems: spec.max,
       items: spec.options ? { enum: spec.options } : { type: 'string', minLength: 1, maxLength: spec.maxLength } }
     default: throw new Error('Unsupported field type')
   }
 }
+function configSchema(kind, module) {
+  const fields = Object.entries(module.fields)
+  const schema = object(Object.fromEntries(fields.map(([name, spec]) => [name, field(spec)])))
+  schema.required = fields.filter(([, spec]) => !spec.optional).map(([name]) => name)
+  if (kind === 'reaction') {
+    schema.if = { required: ['position'] }
+    schema.then = { properties: { motion: { const: 'solo' } } }
+  }
+  return schema
+}
 const interactions = Object.entries(catalog.interactions).map(([kind, module]) => object({
   kind: { const: kind }, duration: integer(module.duration.min, module.duration.max),
-  config: object(Object.fromEntries(Object.entries(module.fields).map(([name,spec]) => [name,field(spec)]))),
+  config: configSchema(kind, module),
 }))
 const id = { type: 'string', pattern: '^[A-Za-z][A-Za-z0-9_-]{0,39}$' }
 const common = { id, x: integer(-10000,10000), y: integer(-10000,10000) }
@@ -34,7 +43,7 @@ const schema = {
       node('action', { interaction: { $ref: '#/$defs/interaction' }, next: id }),
       node('delay', { seconds: integer(1,600), next: id }),
       node('random_delay', { min: integer(1,599), max: integer(2,600), next: id }),
-      node('condition', { test: { const: 'quiz_correct' }, yes: id, no: id }),
+      node('condition', { test: { enum: ['quiz_correct', 'coin_flip'] }, yes: id, no: id }),
       node('condition', { test: { const: 'option' }, index: integer(0,4), yes: id, no: id }),
       node('end', {}),
     ] } },

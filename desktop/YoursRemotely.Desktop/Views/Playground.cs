@@ -76,6 +76,7 @@ internal sealed class Playground(AppHost host, SendTarget? target = null)
         foreach (var (key, field) in module.Fields)
         {
             var label = field.Label.In(Locale);
+            if (field.Optional) continue;
             var value = example.GetProperty(key);
             Control input;
             switch (field.Type)
@@ -92,19 +93,6 @@ internal sealed class Playground(AppHost host, SendTarget? target = null)
                         Text = string.Join(Environment.NewLine, value.EnumerateArray().Select(e => e.GetString())) };
                     input = lines;
                     extract[key] = () => (lines.Text ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                    break;
-                case "pool":
-                    var pool = new Dictionary<string, CheckBox>();
-                    var options = Stack(3);
-                    foreach (var name in field.Options!)
-                    {
-                        if (target != null && !target.Allowed.Contains(name)) continue;
-                        pool[name] = _ui.Check(host.Catalog.Interactions[name].Title.In(Locale),
-                            value.EnumerateArray().Any(v => v.GetString() == name));
-                        options.Children.Add(pool[name]);
-                    }
-                    input = options;
-                    extract[key] = () => pool.Where(e => e.Value.IsChecked == true).Select(e => e.Key).ToArray();
                     break;
                 case "select" when key == "clip":
                     // Keep the small, approved sound library visible before playback.

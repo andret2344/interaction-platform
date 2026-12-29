@@ -28,6 +28,11 @@ try {
         }
         // DDL implicitly commits in MySQL. Keep each migration restartable.
         foreach (preg_split('/;\s*(?:\r?\n|$)/', $sql, -1, PREG_SPLIT_NO_EMPTY) as $statement) {
+            if (trim($statement) === 'ALTER TABLE users DROP COLUMN rewards_enabled'
+                && !$db->value("SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE()
+                    AND table_name = 'users' AND column_name = 'rewards_enabled'")) {
+                continue;
+            }
             if (!ExistingIndex::matches($db, $statement) && !ReportMigration::alreadyAltered($db, $statement)) {
                 $db->execute($statement);
             }

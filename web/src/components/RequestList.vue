@@ -14,8 +14,7 @@ const emit = defineEmits<{ changed: [] }>()
 const { busy, error, run } = useTask()
 const list = useId()
 const selected = ref('')
-const name = (item: RequestSummary) => (item.randomized ? modules.random.title[language.value] + ' · ' : '') +
-  modules[item.kind]?.title[language.value]
+const name = (item: RequestSummary) => modules[item.kind]?.title[language.value]
 function cancel(id: string) {
   void run(async () => {
     await api('/requests/' + id + '/cancel', 'POST', {}, props.guest)

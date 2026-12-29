@@ -37,9 +37,7 @@ final readonly class Graph
                 if ($node['event'] === 'task_completed') $required[] = 'task';
             }
             if ($node['type'] === 'action') {
-                $message = $node['interaction'];
-                $required[] = $message['kind'];
-                if ($message['kind'] === 'random') array_push($required, ...$message['config']['pool']);
+                $required[] = $node['interaction']['kind'];
                 ++$actions;
             }
         }
@@ -72,7 +70,7 @@ final readonly class Graph
             return $node;
         }
         if ($type === 'condition') {
-            $test = $item->enum('test', ['quiz_correct', 'option']);
+            $test = $item->enum('test', ['quiz_correct', 'option', 'coin_flip']);
             $item->only(...array_merge($common, ['test','yes','no'], $test === 'option' ? ['index'] : []));
             $node['test'] = $test;
             if ($test === 'option') $node['index'] = $item->integer('index', 0, 4);
@@ -144,7 +142,7 @@ final readonly class Graph
         $seen[$state] = true;
         $node = $nodes[$id];
         if ($node['type'] === 'action') $previous = $id;
-        if ($node['type'] === 'condition') {
+        if ($node['type'] === 'condition' && $node['test'] !== 'coin_flip') {
             $last = $nodes[$previous]['interaction'] ?? [];
             $kind = $last['kind'] ?? '';
             $valid = $node['test'] === 'quiz_correct' ? $kind === 'quiz'

@@ -66,22 +66,18 @@ def create():
     pair = sam.call('POST', '/connections', {'handle': accounts[1]['handle']})['id']
     mika.call('PATCH', '/connections/' + pair, {'accept': True})
     sam.call('POST', '/groups', {'label': 'Coffee club', 'connectionIds': [pair]})
-    sam.call('PATCH', '/me', {'displayName': 'Sam', 'locale': 'en', 'rewardsEnabled': True, 'safetyRevision': 0})
-    sam.call('POST', '/rewards', {'label': 'Choose a movie', 'cost': 8, 'achievement': False})
-    sam.call('POST', '/rewards', {'label': 'First steps', 'cost': 5, 'achievement': True})
-    sam.call('POST', '/rewards/points', {'requestId': secrets.token_hex(16), 'amount': 5, 'label': 'Took a walk'})
     for file, label in [('water-break', 'Water break'), ('quiz-break', 'Quick quiz')]:
         definition = json.loads((ROOT / 'contracts/examples' / (file + '.json')).read_text(encoding='utf-8'))
         sam.call('POST', '/flows', {'label': label, 'definition': definition})
     people = sam.call('GET', '/connections')
     require(len(people['groups']) == 1 and len(people['connections']) == 1
             and people['connections'][0]['status'] == 'friends' and not people['connections'][0]['grants']
-            and len(sam.call('GET', '/flows')['flows']) == 2 and sam.call('GET', '/rewards')['balance'] == 5,
+            and len(sam.call('GET', '/flows')['flows']) == 2,
             'Demo setup verification failed')
     for client in (sam, mika):
         client.call('POST', '/auth/logout', {})
     print('Created two synthetic friends. Open .runtime/demo-accounts.json privately for their sign-ins.')
-    print('Sam has a group, two example flows, five points and two reward definitions. No sharing is enabled.')
+    print('Sam has a group and two example flows. No sharing is enabled.')
 
 
 def remove():

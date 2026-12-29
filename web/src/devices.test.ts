@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Device } from './models'
 import { desktopHint, guestReadiness } from './devices'
 
-const profile = { paused: false, linksSuspended: false, rewardsEnabled: false }
+const profile = { paused: false, linksSuspended: false }
 const desktop: Device = {
   id: 'one', label: 'Studio', online: true, stopped: false, linksBlocked: false, availability: 'online',
   permissions: ['message'], lastSeen: 95, createdAt: 50, expiresAt: 120,
@@ -12,7 +12,7 @@ describe('desktop guidance', () => {
   it('distinguishes signing in from allowing interactions', () => {
     expect(desktopHint({ ...profile, devices: [] }, 100)).toBe('connect')
     expect(desktopHint({ ...profile, devices: [{ ...desktop, permissions: [] }] }, 100)).toBe('permissions')
-    expect(guestReadiness(profile, { ...desktop, permissions: ['points'] }, 100)).toBe('permissions')
+    expect(guestReadiness(profile, { ...desktop, permissions: ['unknown'] as unknown as Device['permissions'] }, 100)).toBe('permissions')
     expect(guestReadiness(profile, desktop, 100)).toBe('ready')
     expect(guestReadiness(profile, { ...desktop, availability: 'away' }, 100)).toBe('ready')
     expect(guestReadiness(profile, desktop, 120)).toBe('expired')

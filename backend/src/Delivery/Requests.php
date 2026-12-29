@@ -3,7 +3,6 @@ declare(strict_types=1);
 
 namespace YoursRemotely\Delivery;
 
-use YoursRemotely\Rewards\Rewards;
 use YoursRemotely\Security\{Auth, Limiter, Principal};
 use YoursRemotely\Sharing\Connections;
 use YoursRemotely\Support\{Database, Fault, Input, Json, Secrets};
@@ -17,7 +16,6 @@ final readonly class Requests
         private Lifecycle $life,
         private Access $access,
         private Limiter $limits,
-        private Rewards $rewards,
         private Connections $connections,
     ) {}
 
@@ -65,7 +63,7 @@ final readonly class Requests
         Fault::require(!$this->db->value('SELECT 1 FROM interactions WHERE request_key = ?', [$requestKey]), 'duplicate_request', 409);
         Fault::require(!($scope['used_at'] ?? false), 'link_used', 410);
         Fault::require($scope['online'] && (!$generation || $generation === $scope['generation']), 'device_unavailable', 409);
-        $resolved = $this->catalog->resolve($message, $scope['allowed'], $scope['locale']);
+        Fault::require(in_array($message['kind'], $scope['allowed'], true), 'permission_denied', 403);
         $this->life->expireFor($owner, $now);
         $this->checkLimits($scope, $guestId, $grantId, $senderId, $now);
         if ($guestId) {
@@ -78,14 +76,14 @@ final readonly class Requests
             }
         }
         $id = Secrets::id();
-        $kind = $resolved['kind'];
+        $kind = $message['kind'];
         $deadline = min($scope['expires_at'], $now + 30);
         $this->db->execute(
             "INSERT INTO interactions (id, owner_id, device_id, generation, sender_id, guest_id, link_id, grant_id, run_id,
              request_key, kind, randomized, config, duration, status, deadline, authorized_until, created_at, updated_at)
              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'requested',?,?,?,?)",
             [$id, $owner, $device, $scope['generation'], $senderId, $guestId, $guestId ? $grantId : null, $grantId, $runId,
-             $requestKey, $kind, $resolved['randomized'], Json::encode($resolved['config']), $resolved['duration'],
+             $requestKey, $kind, false, Json::encode($message['config']), $message['duration'],
              $deadline, $scope['expires_at'], $now, $now]
         );
         if ($source) {
@@ -233,9 +231,6 @@ final readonly class Requests
     {
         $config = Json::decode($row['config']);
         $validated = $this->catalog->result($row['kind'], $config, $result);
-        if ($row['kind'] === 'points') {
-            $this->rewards->interaction($row['owner_id'], $row['id'], $row['run_id'] !== null, $validated['awarded'], $config['label']);
-        }
         $this->life->transition($row, 'completed', result: $validated);
     }
 }

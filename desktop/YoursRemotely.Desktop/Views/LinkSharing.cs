@@ -35,7 +35,7 @@ internal sealed partial class ShellWindow
     private void NewOpenLink() => Panel(L("New Open Link", "Nowy otwarty link"), async (device, api, ct) =>
     {
         var profile = await api.ProfileAsync(device, ct);
-        var available = AvailableTypes(profile);
+        var available = AvailableTypes();
         if (available.Length == 0) return NoTypes();
         if (_host.LinksOff || _host.Paused)
             return _ui.Card(Stack(12, _ui.Text(L("Open Links are suspended.", "Otwarte linki są wstrzymane.")),
@@ -153,7 +153,7 @@ internal sealed partial class ShellWindow
                 var details = Stack(8, _ui.Title(link.Label, 17), _ui.Text(ScopeSummary(link.Permissions)),
                     _ui.Note(LinkState(link.State) + " · " + Limits(link.ExpiresAt, link.Uses, link.MaxUses)));
                 var assign = _ui.Button(L("Use on this computer", "Użyj na tym komputerze"), () =>
-                    AssignLink(device, link, data.SafetyRevision, AvailableTypes(profile)), "accent");
+                    AssignLink(device, link, data.SafetyRevision, AvailableTypes()), "accent");
                 var remove = _ui.Button(L("Revoke link", "Unieważnij link"), () => Confirm(device,
                     L("Revoke link", "Unieważnij link"), link.Label, service => service.RemoveAsync(device, AccountItem.Link, link.Id)), "stop");
                 details.Children.Add(Actions(assign, remove));

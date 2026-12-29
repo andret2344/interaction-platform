@@ -214,7 +214,10 @@
                 "const": "condition"
               },
               "test": {
-                "const": "quiz_correct"
+                "enum": [
+                  "quiz_correct",
+                  "coin_flip"
+                ]
               },
               "yes": {
                 "type": "string",
@@ -339,6 +342,19 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 280
+                },
+                "position": {
+                  "enum": [
+                    "top-left",
+                    "top",
+                    "top-right",
+                    "left",
+                    "center",
+                    "right",
+                    "bottom-left",
+                    "bottom",
+                    "bottom-right"
+                  ]
                 }
               }
             }
@@ -378,7 +394,21 @@
                   "enum": [
                     "sky",
                     "mint",
-                    "sunset"
+                    "sunset",
+                    "glass"
+                  ]
+                },
+                "position": {
+                  "enum": [
+                    "top-left",
+                    "top",
+                    "top-right",
+                    "left",
+                    "center",
+                    "right",
+                    "bottom-left",
+                    "bottom",
+                    "bottom-right"
                   ]
                 }
               }
@@ -399,8 +429,8 @@
             },
             "duration": {
               "type": "integer",
-              "minimum": 2,
-              "maximum": 10
+              "minimum": 5,
+              "maximum": 5
             },
             "config": {
               "type": "object",
@@ -451,6 +481,38 @@
                     "clap",
                     "sparkles"
                   ]
+                },
+                "motion": {
+                  "enum": [
+                    "solo",
+                    "scatter",
+                    "avalanche"
+                  ]
+                },
+                "position": {
+                  "enum": [
+                    "top-left",
+                    "top",
+                    "top-right",
+                    "left",
+                    "center",
+                    "right",
+                    "bottom-left",
+                    "bottom",
+                    "bottom-right"
+                  ]
+                }
+              },
+              "if": {
+                "required": [
+                  "position"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "motion": {
+                    "const": "solo"
+                  }
                 }
               }
             }
@@ -471,7 +533,7 @@
             "duration": {
               "type": "integer",
               "minimum": 10,
-              "maximum": 180
+              "maximum": 600
             },
             "config": {
               "type": "object",
@@ -484,6 +546,19 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 100
+                },
+                "position": {
+                  "enum": [
+                    "top-left",
+                    "top",
+                    "top-right",
+                    "left",
+                    "center",
+                    "right",
+                    "bottom-left",
+                    "bottom",
+                    "bottom-right"
+                  ]
                 }
               }
             }
@@ -517,6 +592,19 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 80
+                },
+                "position": {
+                  "enum": [
+                    "top-left",
+                    "top",
+                    "top-right",
+                    "left",
+                    "center",
+                    "right",
+                    "bottom-left",
+                    "bottom",
+                    "bottom-right"
+                  ]
                 }
               }
             }
@@ -568,6 +656,19 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 4
+                },
+                "position": {
+                  "enum": [
+                    "top-left",
+                    "top",
+                    "top-right",
+                    "left",
+                    "center",
+                    "right",
+                    "bottom-left",
+                    "bottom",
+                    "bottom-right"
+                  ]
                 }
               }
             }
@@ -601,6 +702,19 @@
                   "type": "integer",
                   "minimum": 2,
                   "maximum": 50
+                },
+                "position": {
+                  "enum": [
+                    "top-left",
+                    "top",
+                    "top-right",
+                    "left",
+                    "center",
+                    "right",
+                    "bottom-left",
+                    "bottom",
+                    "bottom-right"
+                  ]
                 }
               }
             }
@@ -646,6 +760,19 @@
                     "minLength": 1,
                     "maxLength": 60
                   }
+                },
+                "position": {
+                  "enum": [
+                    "top-left",
+                    "top",
+                    "top-right",
+                    "left",
+                    "center",
+                    "right",
+                    "bottom-left",
+                    "bottom",
+                    "bottom-right"
+                  ]
                 }
               }
             }
@@ -679,87 +806,19 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 200
-                }
-              }
-            }
-          }
-        },
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "kind",
-            "duration",
-            "config"
-          ],
-          "properties": {
-            "kind": {
-              "const": "points"
-            },
-            "duration": {
-              "type": "integer",
-              "minimum": 5,
-              "maximum": 120
-            },
-            "config": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "amount",
-                "label"
-              ],
-              "properties": {
-                "amount": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 100
                 },
-                "label": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 80
-                }
-              }
-            }
-          }
-        },
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "kind",
-            "duration",
-            "config"
-          ],
-          "properties": {
-            "kind": {
-              "const": "random"
-            },
-            "duration": {
-              "type": "integer",
-              "minimum": 5,
-              "maximum": 5
-            },
-            "config": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "pool"
-              ],
-              "properties": {
-                "pool": {
-                  "type": "array",
-                  "uniqueItems": true,
-                  "minItems": 2,
-                  "maxItems": 4,
-                  "items": {
-                    "enum": [
-                      "reaction",
-                      "overlay",
-                      "message",
-                      "sound"
-                    ]
-                  }
+                "position": {
+                  "enum": [
+                    "top-left",
+                    "top",
+                    "top-right",
+                    "left",
+                    "center",
+                    "right",
+                    "bottom-left",
+                    "bottom",
+                    "bottom-right"
+                  ]
                 }
               }
             }
@@ -793,6 +852,19 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 80
+                },
+                "position": {
+                  "enum": [
+                    "top-left",
+                    "top",
+                    "top-right",
+                    "left",
+                    "center",
+                    "right",
+                    "bottom-left",
+                    "bottom",
+                    "bottom-right"
+                  ]
                 }
               }
             }
