@@ -39,6 +39,8 @@ final class Catalog
         foreach ($fields as $key => $field) {
             if (($field['optional'] ?? false) && !array_key_exists($key, $data->data)) continue;
             $config[$key] = match ($field['type']) {
+                'url' => EffectInput::website($data->string($key, $field['min'], $field['max'], false)),
+                'image' => EffectInput::watermark($data->string($key, 1, $field['max'], false)),
                 'text' => $data->string($key, $field['min'], $field['max']),
                 'number' => $data->integer($key, $field['min'], $field['max']),
                 'select' => $data->enum($key, $field['options']),

@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { Send, Check } from '@lucide/vue'
 import { t, language } from '../localization'
 import { example, modules, permitsDraft, type Kind, type Interaction } from '../models'
+import { validDestination } from '../effects'
 import InteractionIcon from './InteractionIcon.vue'
 import InteractionFields from './InteractionFields.vue'
 
@@ -17,8 +18,14 @@ const current = computed(() => data.value ? modules[data.value.kind] : null)
 function pick(kind: Kind) {
   if (data.value?.kind !== kind && props.allowed.includes(kind)) data.value = example(kind, language.value)
 }
+const ready = computed(() => {
+  if (!data.value) return false
+  if (data.value.kind === 'open_tab') return validDestination(String(data.value.config.url))
+  if (data.value.kind === 'image_overlay') return !!data.value.config.image
+  return true
+})
 function submit() {
-  if (!data.value || props.disabled || props.busy || !permitsDraft(data.value, props.allowed)) return
+  if (!data.value || !ready.value || props.disabled || props.busy || !permitsDraft(data.value, props.allowed)) return
   const payload: Interaction = JSON.parse(JSON.stringify(data.value))
   for (const [key, value] of Object.entries(payload.config)) {
     if (typeof value === 'string') payload.config[key] = value.trim().replace(/[\r\n]+/g, ' ')
@@ -45,10 +52,11 @@ function submit() {
       </div>
       <InteractionFields :key="data.kind" v-model="data" />
       <p v-if="error" role="alert" class="error">{{ error }}</p>
-      <button type="submit" class="primary large" :disabled="disabled || busy">
+      <button type="submit" class="primary large" :disabled="disabled || busy || !ready">
         <span v-if="busy" class="spinner"></span><Send v-else />{{ t('Send request', 'Wyślij prośbę') }}
       </button>
-      <small>{{ t('Allowed interactions start automatically. You can cancel at any time.', 'Dozwolone interakcje uruchamiają się automatycznie. Możesz je anulować w każdej chwili.') }}</small>
+      <small v-if="data.kind === 'open_tab'">{{ t('A browser tab can only be closed in the browser.', 'Otwartą kartę można zamknąć tylko w przeglądarce.') }}</small>
+      <small v-else>{{ t('Allowed interactions start automatically. You can cancel at any time.', 'Dozwolone interakcje uruchamiają się automatycznie. Możesz je anulować w każdej chwili.') }}</small>
     </form>
     <p v-else class="notice" role="status">{{ t('Permissions changed. Choose an interaction again.',
       'Uprawnienia się zmieniły. Wybierz interakcję ponownie.') }}</p>

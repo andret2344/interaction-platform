@@ -17,7 +17,7 @@ describe('catalog and client restrictions', () => {
   })
 
   it('offers typed defaults for both languages without mutating the shared definition', () => {
-    expect(kinds).toHaveLength(11)
+    expect(kinds).toHaveLength(14)
     for (const kind of kinds) {
       expect(icons[kind]).toBeTruthy()
       for (const locale of ['en', 'pl'] as const) {

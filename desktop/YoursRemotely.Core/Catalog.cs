@@ -75,6 +75,8 @@ public sealed record Catalog(int Version, Dictionary<string, Module> Interaction
 
     private static bool ValidField(JsonElement value, Field field) => field.Type switch
     {
+        "url" => value.ValueKind == JsonValueKind.String && WebDestination.TryParse(value.GetString(), out _),
+        "image" => value.ValueKind == JsonValueKind.String && Watermark.Decode(value.GetString()) != null,
         "text" => value.ValueKind == JsonValueKind.String && SafeText(value.GetString(), field.Max, field.Min),
         "number" => value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var n)
             && n >= field.Min && n <= field.Max,

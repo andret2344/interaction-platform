@@ -1224,3 +1224,10 @@ Fast-forwarded the development branch to `4568af0` first. The owner retired Rewa
 * Shared fields now support optional desktop positions, single or animated reactions and a glass style. The web editor shows the actual colors and emoji. Sound has a fixed playback budget. Typing defaults to completion with a ten-minute safety ceiling and an optional shorter deadline.
 * Ran migration and repeat migration on isolated MySQL. Passed 111 backend tests (12,996 assertions), PHPStan, 62 web unit tests, Vue type checking and 99 .NET tests (three live tests skipped). Replaced point-specific expectations and kept security log pagination coverage with creation and withdrawal events.
 * Pending at this checkpoint are native rendering, the additional three effects, Playground controls, the homepage, browser and installed-client tests.
+
+## 143 · Three additional, independent permissions
+
+Added separate catalog and authorization scopes for opening a single HTTPS address, showing a watermark and transforming characters in the application's dedicated practice field. No existing grant expands. Website validation never fetches a preview. Submission enforces one browser action per device per minute and a single watermark and typing modifier at a time, across all origins. The web file picker reduces local PNG/JPEG files to a strictly bounded pixel plane. No filenames or photo metadata are transferred.
+
+* Shared invalid examples cover malformed, private and non-web destinations, oversized planes, invalid base64, extra zlib members and truncated streams. One test found .NET buffering and accepting a second stream. Keeping the last byte separate fixed it. Service delivery tests verify independent grants, simultaneous visits, clean history and termination on withdrawal.
+* Passed 113 PHP tests (13,287 assertions), PHPStan, 102 .NET tests (three live tests skipped), 65 web tests and Vue type checking. Still to connect the renderer, build the local controls and run the live stack and platform checks.

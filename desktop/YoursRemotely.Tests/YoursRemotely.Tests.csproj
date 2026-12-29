@@ -4,6 +4,7 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
+    <None Include="../../tests/effect-inputs.json" Link="effect-inputs.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../YoursRemotely.Core/YoursRemotely.Core.csproj" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageReference Include="xunit" Version="2.9.3" />

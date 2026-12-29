@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import { Plus, X, Check } from '@lucide/vue'
+import WatermarkField from './WatermarkField.vue'
+import { validDestination } from '../effects'
 import { computed } from 'vue'
 import { language, optionLabel, t } from '../localization'
 import { modules, showsDuration, type Interaction } from '../models'
 
 const data = defineModel<Interaction>({ required: true })
+const image = computed({
+  get: () => String(data.value.config.image ?? ''),
+  set: (value: string) => { data.value.config.image = value },
+})
 const module = computed(() => modules[data.value.kind])
 const symbols: Record<string, string> = { heart:'❤️', star:'⭐', clap:'👏', sparkles:'✨' }
 const solo = computed(() => !data.value.config.motion || data.value.config.motion === 'solo')
@@ -26,7 +32,16 @@ function remove(index: number) {
 
 <template>
   <template v-for="(field,key) in module.fields" :key="key">
-    <label v-if="field.type === 'text'" class="field">
+    <label v-if="field.type === 'url'" class="field">
+      {{ field.label[language] }}
+      <input v-model="data.config.url" type="url" autocomplete="off" spellcheck="false" placeholder="https://example.org/" required :maxlength="field.max" />
+      <small v-if="data.config.url && !validDestination(String(data.config.url))" class="error">
+        {{ t('Use an HTTPS domain without a login or port.', 'Użyj domeny HTTPS bez danych logowania i portu.') }}
+      </small>
+    </label>
+    <WatermarkField v-else-if="field.type === 'image'" v-model="image" :opacity="Number(data.config.opacity)" />
+    <small v-else-if="key === 'scope'">{{ t('It leaves other apps and fields untouched.', 'Pozostałe aplikacje i pola działają bez zmian.') }}</small>
+    <label v-else-if="field.type === 'text'" class="field">
       {{ field.label[language] }}
       <textarea v-if="(field.max ?? 0) > 160" v-model="data.config[key]" rows="3" required :maxlength="field.max" />
       <input v-else v-model="data.config[key]" type="text" required :maxlength="field.max" />

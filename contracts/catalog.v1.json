@@ -680,6 +680,125 @@
         }
       },
       "result": {}
+    },
+    "open_tab": {
+      "title": {
+        "en": "Open tab",
+        "pl": "Otwórz kartę"
+      },
+      "description": {
+        "en": "Open an HTTPS address in the default browser. The browser keeps the tab open.",
+        "pl": "Otwórz adres HTTPS w domyślnej przeglądarce. Karta pozostanie otwarta."
+      },
+      "category": "express",
+      "duration": {
+        "min": 5,
+        "max": 5,
+        "default": 5
+      },
+      "fields": {
+        "url": {
+          "type": "url",
+          "label": {
+            "en": "Website address",
+            "pl": "Adres strony"
+          },
+          "min": 12,
+          "max": 512
+        }
+      },
+      "examples": {
+        "en": {
+          "url": "https://example.org/"
+        },
+        "pl": {
+          "url": "https://example.org/"
+        }
+      },
+      "result": {}
+    },
+    "image_overlay": {
+      "title": {
+        "en": "Send overlay",
+        "pl": "Wyślij nakładkę"
+      },
+      "description": {
+        "en": "Show a picture as a click-through watermark across the display.",
+        "pl": "Pokaż obraz na całym ekranie jako znak wodny. Kliknięcia przechodzą przez obraz."
+      },
+      "category": "express",
+      "duration": {
+        "min": 3,
+        "max": 60,
+        "default": 15
+      },
+      "fields": {
+        "image": {
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "pl": "Obraz"
+          },
+          "max": 21858
+        },
+        "opacity": {
+          "type": "number",
+          "label": {
+            "en": "Opacity (%)",
+            "pl": "Krycie (%)"
+          },
+          "min": 5,
+          "max": 70
+        }
+      },
+      "examples": {
+        "en": {
+          "image": "8x6:eJxjYGBgKIu8+R+EGaAAmQ9jk4vxmcGABPDJYXMXDAAA2g1U4Q==",
+          "opacity": 30
+        },
+        "pl": {
+          "image": "8x6:eJxjYGBgKIu8+R+EGaAAmQ9jk4vxmcGABPDJYXMXDAAA2g1U4Q==",
+          "opacity": 30
+        }
+      },
+      "result": {}
+    },
+    "keyboard_mess": {
+      "title": {
+        "en": "Keyboard mess",
+        "pl": "Klawiaturowy chaos"
+      },
+      "description": {
+        "en": "Scramble letters, accents and digits in the Yours Remotely practice field only.",
+        "pl": "Losuj litery, znaki diakrytyczne i cyfry tylko w polu ćwiczeń w Yours Remotely."
+      },
+      "category": "play",
+      "duration": {
+        "min": 5,
+        "max": 120,
+        "default": 30
+      },
+      "fields": {
+        "scope": {
+          "type": "select",
+          "label": {
+            "en": "Field",
+            "pl": "Pole"
+          },
+          "options": [
+            "practice"
+          ]
+        }
+      },
+      "examples": {
+        "en": {
+          "scope": "practice"
+        },
+        "pl": {
+          "scope": "practice"
+        }
+      },
+      "result": {}
     }
   }
 }

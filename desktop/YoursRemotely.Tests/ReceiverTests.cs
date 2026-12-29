@@ -36,7 +36,7 @@ public sealed class ReceiverTests
     [Fact]
     public void EveryCatalogExampleIsValidAndBounded()
     {
-        Assert.Equal(11, Catalog.Interactions.Count);
+        Assert.Equal(14, Catalog.Interactions.Count);
         foreach (var (kind, module) in Catalog.Interactions)
         foreach (var locale in new[] { "en", "pl" })
         {

@@ -7,6 +7,8 @@ const integer = (minimum, maximum) => ({ type: 'integer', minimum, maximum })
 const object = properties => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties })
 const field = spec => {
   switch (spec.type) {
+    case 'url': return { type: 'string', minLength: spec.min, maxLength: spec.max, pattern: '^https://', description: 'Public DNS hostname over HTTPS, without user information or a custom port.' }
+    case 'image': return { type: 'string', maxLength: spec.max, pattern: '^[1-9][0-9]{0,3}x[1-9][0-9]{0,3}:[A-Za-z0-9+/]+={0,2}$', description: 'Width x height followed by a colon and base64 zlib-compressed straight RGBA8 pixels. At most 1024 per side and 16384 compressed bytes.' }
     case 'text': return { type: 'string', minLength: spec.min, maxLength: spec.max }
     case 'number': return integer(spec.min, spec.max)
     case 'select': return { enum: spec.options }

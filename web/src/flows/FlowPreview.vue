@@ -33,6 +33,9 @@ function describe({ kind, config }: Interaction) {
     case 'reaction': return optionLabel(String(config.symbol))
     case 'overlay': return config.text + ' · ' + optionLabel(String(config.tone))
     case 'typing': return config.phrase
+    case 'open_tab': return config.url
+    case 'image_overlay': return t('Opacity', 'Krycie') + ' · ' + config.opacity + '%'
+    case 'keyboard_mess': return t('Practice field only', 'Tylko w polu ćwiczeń')
     case 'click': return t('Click target', 'Liczba kliknięć') + ' · ' + config.target
     default: return config.text ?? config.label
   }

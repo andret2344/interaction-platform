@@ -13,7 +13,7 @@ final class CatalogTest extends TestCase
     {
         $catalog = new Catalog();
         $items = Json::decode(file_get_contents(__DIR__.'/../../contracts/catalog.v1.json'))['interactions'];
-        self::assertCount(11, $items);
+        self::assertCount(14, $items);
         foreach ($items as $kind => $module) {
             foreach (['en', 'pl'] as $locale) {
                 $data = ['kind' => $kind, 'duration' => $module['duration']['default'], 'config' => $module['examples'][$locale]];
@@ -28,6 +28,31 @@ final class CatalogTest extends TestCase
                 }
             }
         }
+    }
+
+    public function testNarrowEffectInputsAndBoundedPixels(): void
+    {
+        $catalog = new Catalog();
+        $cases = Json::decode(file_get_contents(__DIR__.'/../../tests/effect-inputs.json'));
+        $tab = fn ($url) => new Input(['kind'=>'open_tab', 'duration'=>5, 'config'=>compact('url')]);
+        $picture = fn ($image, $opacity = 5) => new Input(['kind'=>'image_overlay', 'duration'=>10, 'config'=>compact('image','opacity')]);
+        foreach ($cases['allowedUrls'] as $url) self::assertSame($url, $catalog->validate($tab($url))['config']['url']);
+        $image = '1024x1024:'.base64_encode(gzcompress(str_repeat("\x00", 4194304)));
+        self::assertSame($image, $catalog->validate($picture($image))['config']['image']);
+        foreach ([
+            ...array_map($tab, $cases['rejectedUrls']), ...array_map($picture, $cases['rejectedImages']),
+            $tab('https://example.org/'.str_repeat('a', 500)), $picture($image, 0), $picture($image, 71), $picture($image, 0.5),
+            $picture('1x1:'.base64_encode(str_repeat('x', 16385))),
+            new Input(['kind'=>'keyboard_mess', 'duration'=>10, 'config'=>['scope'=>'system']]),
+            new Input(['kind'=>'keyboard_mess', 'duration'=>10, 'config'=>['scope'=>'practice', 'keys'=>[]]]),
+        ] as $invalid) {
+            try {
+                $catalog->validate($invalid);
+                self::fail('Unsafe effect accepted');
+            } catch (Fault $e) { self::assertSame(422, $e->status); }
+        }
+        $this->expectException(Fault::class);
+        $catalog->result('keyboard_mess', ['scope'=>'practice'], new Input(['text'=>'example']));
     }
 
     public function testPreserveObjectBoundariesAndUnicode(): void

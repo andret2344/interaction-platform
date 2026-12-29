@@ -2,7 +2,7 @@ import catalog from '../../contracts/catalog.v1.json'
 import type { Component } from 'vue'
 import {
   AlarmClock, BadgeQuestionMark, CircleCheckBig, ClipboardList, Focus,
-  Keyboard, MessageCircle, MousePointerClick, PanelsTopLeft, PartyPopper, Volume2,
+  ExternalLink, Image, Shuffle, Keyboard, MessageCircle, MousePointerClick, PanelsTopLeft, PartyPopper, Volume2,
 } from '@lucide/vue'
 
 export type Locale = 'en' | 'pl'
@@ -38,10 +38,14 @@ export const icons: Record<Kind, Component> = {
   message: MessageCircle, overlay: PanelsTopLeft, sound: Volume2, reaction: PartyPopper,
   typing: Keyboard, countdown: AlarmClock, quiz: BadgeQuestionMark, click: MousePointerClick,
   choice: CircleCheckBig, task: ClipboardList, focus: Focus,
+  open_tab: ExternalLink, image_overlay: Image, keyboard_mess: Shuffle,
 }
 export function example(kind: Kind, locale: Locale): Interaction {
   const definition = modules[kind]
-  return { kind, config: structuredClone(definition.examples[locale]), duration: definition.duration.default }
+  const config = structuredClone(definition.examples[locale])
+  if (kind === 'open_tab') config.url = ''
+  if (kind === 'image_overlay') config.image = ''
+  return { kind, config, duration: definition.duration.default }
 }
 export function showsDuration({ kind, duration }: Pick<Interaction, 'kind' | 'duration'>) {
   const limits = modules[kind].duration

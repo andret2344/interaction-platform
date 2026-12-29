@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "be65ecd69b7b58367f8b536221159b73",
+    "content-hash": "a663b3001c381911de186ec0812bc10f",
     "packages": [
         {
             "name": "predis/predis",
@@ -3322,6 +3322,7 @@
     "platform": {
         "php": "^8.4",
         "ext-json": "*",
+        "ext-zlib": "*",
         "ext-mbstring": "*",
         "ext-pdo_mysql": "*",
         "ext-pcntl": "*",

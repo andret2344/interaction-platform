@@ -4189,7 +4189,10 @@
           "click",
           "choice",
           "task",
-          "focus"
+          "focus",
+          "open_tab",
+          "image_overlay",
+          "keyboard_mess"
         ]
       },
       "DeviceScope": {
@@ -4198,7 +4201,7 @@
           "$ref": "#/components/schemas/Kind"
         },
         "minItems": 0,
-        "maxItems": 11,
+        "maxItems": 14,
         "uniqueItems": true
       },
       "GrantedScope": {
@@ -4207,7 +4210,7 @@
           "$ref": "#/components/schemas/Kind"
         },
         "minItems": 1,
-        "maxItems": 11,
+        "maxItems": 14,
         "uniqueItems": true
       },
       "BrowserSessionIssued": {
@@ -6900,6 +6903,111 @@
                       "bottom-left",
                       "bottom",
                       "bottom-right"
+                    ]
+                  }
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "duration",
+              "config"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "open_tab"
+              },
+              "duration": {
+                "type": "integer",
+                "minimum": 5,
+                "maximum": 5
+              },
+              "config": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "url"
+                ],
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "minLength": 12,
+                    "maxLength": 512,
+                    "pattern": "^https://",
+                    "description": "Public DNS hostname over HTTPS, without user information or a custom port."
+                  }
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "duration",
+              "config"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "image_overlay"
+              },
+              "duration": {
+                "type": "integer",
+                "minimum": 3,
+                "maximum": 60
+              },
+              "config": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "image",
+                  "opacity"
+                ],
+                "properties": {
+                  "image": {
+                    "type": "string",
+                    "maxLength": 21858,
+                    "pattern": "^[1-9][0-9]{0,3}x[1-9][0-9]{0,3}:[A-Za-z0-9+/]+={0,2}$",
+                    "description": "Width x height followed by a colon and base64 zlib-compressed straight RGBA8 pixels. At most 1024 per side and 16384 compressed bytes."
+                  },
+                  "opacity": {
+                    "type": "integer",
+                    "minimum": 5,
+                    "maximum": 70
+                  }
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "duration",
+              "config"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "keyboard_mess"
+              },
+              "duration": {
+                "type": "integer",
+                "minimum": 5,
+                "maximum": 120
+              },
+              "config": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "scope"
+                ],
+                "properties": {
+                  "scope": {
+                    "enum": [
+                      "practice"
                     ]
                   }
                 }

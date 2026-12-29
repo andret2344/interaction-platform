@@ -18,6 +18,8 @@ const value = defineModel<Kind[]>({ required: true })
         <span class="check-mark"><Check v-if="value.includes(kind)" /></span>
       </label>
     </div>
+    <p v-if="value.includes('open_tab')" class="warning">{{ t('Only allow people you trust. Websites open automatically and may see your IP address. Closing a tab is up to you.', 'Zezwól tylko zaufanym osobom. Strony otwierają się automatycznie i mogą poznać Twój adres IP. Kartę zamykasz samodzielnie.') }}</p>
+    <p v-if="value.includes('keyboard_mess')" class="small">{{ modules.keyboard_mess.description[language] }}</p>
     <p v-if="!available.length" class="warning">{{ t('Open Permissions in the desktop app and choose what this computer can receive.', 'Otwórz Uprawnienia w aplikacji na komputerze i wybierz, co może odbierać.') }}</p>
   </fieldset>
 </template>

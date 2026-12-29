@@ -29,6 +29,36 @@ final class OpenLinksTest extends ApiCase
         return $this->send('POST', '/guest/access', $extra + ['token' => $token], status: 201)['token'];
     }
 
+    public function testNewEffectsRequireExplicitAccessAndHaveIndependentDeviceLimits(): void
+    {
+        $owner = $this->member();
+        $effects = ['open_tab','image_overlay','keyboard_mess'];
+        $device = $this->enroll($owner, ['message', ...$effects]);
+        $generation = $this->online($device);
+        [, $limited] = $this->link($owner, $device);
+        [$id, $token] = $this->link($owner, $device, ['permissions'=>$effects, 'maxConcurrent'=>3, 'maxRequests'=>15]);
+        [, $other] = $this->link($owner, $device, ['permissions'=>$effects]);
+        $note = $this->join($limited);
+        $guest = $this->join($token);
+        $another = $this->join($other);
+        $modules = Json::decode(file_get_contents(__DIR__.'/../../contracts/catalog.v1.json'))['interactions'];
+        foreach ($effects as $kind) {
+            $config = $modules[$kind]['examples']['en'];
+            $duration = $modules[$kind]['duration']['default'];
+            $submit = fn () => ['requestId'=>Secrets::id(), 'kind'=>$kind, 'config'=>$config, 'duration'=>$duration];
+            $this->send('POST', '/requests', $submit(), $note, 403);
+            $entry = $this->send('POST', '/requests', $submit(), $guest, 201);
+            $this->command($entry['id'], $device, $generation, 'claim');
+            $this->command($entry['id'], $device, $generation, 'start');
+            if ($kind === 'open_tab') $this->command($entry['id'], $device, $generation, 'complete', []);
+            $this->send('POST', '/requests', $submit(), $another, $kind === 'open_tab' ? 429 : 409);
+            $history = Json::encode($this->send('GET', '/activity', [], $owner['token']));
+            self::assertStringNotContainsString(reset($config), $history);
+        }
+        $this->send('DELETE', '/links/'.$id, [], $owner['token']);
+        self::assertSame(2, $this->s->db->value("SELECT COUNT(*) FROM interactions WHERE device_id = ? AND status = 'cancelled' AND config IS NULL", [$device['id']]));
+    }
+
     public function testReplacingAnExpiredComputerNeedsFreshConsentAndCannotExpandAccessOrTransferAVisit(): void
     {
         $owner = $this->member();

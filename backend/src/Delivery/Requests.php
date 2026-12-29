@@ -66,6 +66,15 @@ final readonly class Requests
         Fault::require(in_array($message['kind'], $scope['allowed'], true), 'permission_denied', 403);
         $this->life->expireFor($owner, $now);
         $this->checkLimits($scope, $guestId, $grantId, $senderId, $now);
+        // Device-wide limits apply across members, guest visits and Flow runs under the same owner lock.
+        if ($message['kind'] === 'open_tab') {
+            $recent = $this->db->value("SELECT 1 FROM interactions WHERE device_id = ? AND kind = 'open_tab' AND created_at > ? LIMIT 1", [$device, $now - 60]);
+            Fault::require(!$recent, 'rate_limited', 429);
+        }
+        if (in_array($message['kind'], ['image_overlay', 'keyboard_mess'], true)) {
+            $current = $this->db->value('SELECT 1 FROM interactions WHERE device_id = ? AND kind = ? AND '.Lifecycle::ACTIVE.' LIMIT 1', [$device, $message['kind']]);
+            Fault::require(!$current, 'busy', 409);
+        }
         if ($guestId) {
             // Count admitted interactions, never previews, failed submissions or socket reconnections.
             $updated = $this->db->execute('UPDATE open_link_usage SET uses_count = uses_count + 1

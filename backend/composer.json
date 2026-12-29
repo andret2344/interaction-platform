@@ -5,6 +5,7 @@
   "require": {
     "php": "^8.4",
     "ext-json": "*",
+    "ext-zlib": "*",
     "ext-mbstring": "*",
     "ext-pdo_mysql": "*",
     "ext-pcntl": "*",
