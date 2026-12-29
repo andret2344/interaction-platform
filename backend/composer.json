@@ -9,7 +9,7 @@
     "ext-pdo_mysql": "*",
     "ext-pcntl": "*",
     "ext-posix": "*",
-    "predis/predis": "^3.8",
+    "predis/predis": "^3.9",
     "symfony/http-foundation": "7.4.*",
     "symfony/http-kernel": "7.4.*",
     "symfony/routing": "7.4.*",
