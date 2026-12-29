@@ -10,6 +10,16 @@ final readonly class Limiter
 {
     public function __construct(private Client $redis) {}
 
+    /** One IPv6 subscriber controls at least a /64, so every address in it is the same source. */
+    public static function source(string $ip): string
+    {
+        $bytes = filter_var($ip, FILTER_VALIDATE_IP) === false ? '' : (string) inet_pton($ip);
+        if (strlen($bytes) !== 16) return $ip;
+        // Dual-stack listeners can present IPv4 clients in mapped form. Never merge those.
+        if (str_starts_with($bytes, str_repeat("\0", 10)."\xff\xff")) return (string) inet_ntop(substr($bytes, 12));
+        return inet_ntop(substr($bytes, 0, 8).str_repeat("\0", 8)).'/64';
+    }
+
     /** Rejected attempts from one source must not consume the shared target budget. */
     public function takeForTarget(string $bucket, string $target, string $ip, int $perPair, int $total, int $period): void
     {

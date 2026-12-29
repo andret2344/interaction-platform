@@ -28,7 +28,7 @@ function measure(callable $snapshot, string $label): void
 
 try {
     $db->transaction(function () use ($db, $s) {
-        $ip = '2001:db8::'.bin2hex(random_bytes(2)).':'.bin2hex(random_bytes(2));
+        $ip = '2001:db8:'.bin2hex(random_bytes(2)).':'.bin2hex(random_bytes(2)).'::1';
         $login = ['handle' => 'sample_'.bin2hex(random_bytes(6)), 'password' => Secrets::token('p')];
         $session = $s->accounts->register(new Input($login + ['displayName' => 'Sample']), $ip);
         $actor = $s->auth->identify($session['token'], true);

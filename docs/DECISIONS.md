@@ -2,7 +2,7 @@
 
 ## Sign-in throttling
 
-A low handle-only quota let any one source repeatedly deny access to both clients. Charge the source first, then the normalized handle and address pair, then the shared handle. This preserves limits on guesses from one source and bounds distributed attempts. The higher shared ceiling can still interrupt legitimate sign-in under distributed abuse.
+A low handle-only quota let any one source repeatedly deny access to both clients. Charge the source first, then the normalized handle and address pair, then the shared handle. This preserves limits on guesses from one source and bounds distributed attempts. An IPv6 source is its /64 network, because one subscriber controls every address in it. IPv4 and IPv4-mapped clients count individually. The higher shared ceiling can still interrupt legitimate sign-in under distributed abuse.
 
 ## Yours Remotely
 

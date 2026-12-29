@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace YoursRemotely\Http;
 
-use YoursRemotely\Security\{Auth, Principal};
+use YoursRemotely\Security\{Auth, Limiter, Principal};
 use YoursRemotely\Services;
 use YoursRemotely\Support\{Fault, Input, Json};
 use Symfony\Component\EventDispatcher\EventDispatcher;
@@ -191,7 +191,7 @@ final readonly class Api
             $actor = $roles === '' ? null : $this->actor($request)->require(...explode(' ', $roles));
             $body = new Input($request->isMethodSafe() ? [] : Json::object($request->getContent()));
             if ($noBody) $body->only();
-            $ip = $request->getClientIp() ?? 'local';
+            $ip = Limiter::source($request->getClientIp() ?? 'local');
             $result = $handler($actor, $body, $request->attributes->get('id'), $ip, $request);
             return $result instanceof JsonResponse ? $result : new JsonResponse($result, $status);
         };

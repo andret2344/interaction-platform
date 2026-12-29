@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace YoursRemotely\Tests;
 
+use YoursRemotely\Security\Limiter;
 use YoursRemotely\Support\{Fault, Secrets};
 
 final class AuthenticationTest extends ApiCase
@@ -32,9 +33,30 @@ final class AuthenticationTest extends ApiCase
         self::assertGreaterThan(0, (int) $limited->headers->get('Retry-After'));
         $this->send('POST', '/devices/enroll', $login + ['label'=>'Test'], status: 429);
 
-        $this->ip .= ':1';
+        $this->ip = self::address();
         $this->send('POST', '/auth/login', $login);
         $this->enroll($m);
+    }
+
+    public function testOneIpv6NetworkIsOneSourceAndMappedIpv4StaysSeparate(): void
+    {
+        self::assertSame(Limiter::source('2001:db8:1:2::1'), Limiter::source('2001:DB8:1:2:ffff:ffff:ffff:ffff'));
+        self::assertNotSame(Limiter::source('2001:db8:1:2::1'), Limiter::source('2001:db8:1:3::1'));
+        self::assertSame('192.0.2.1', Limiter::source('192.0.2.1'));
+        self::assertSame('192.0.2.1', Limiter::source('::ffff:192.0.2.1'));
+        self::assertSame('local', Limiter::source('local'));
+
+        $m = $this->member();
+        $login = ['handle'=>$m['handle'], 'password'=>$m['password']];
+        $network = substr($this->ip, 0, -1);
+        for ($i = 1; $i <= 10; $i++) {
+            $this->ip = $network.dechex($i);
+            $this->send('POST', '/auth/login', ['password'=>Secrets::id()] + $login, status: 401);
+        }
+        $this->ip = $network.'ffff';
+        $this->send('POST', '/auth/login', $login, status: 429);
+        $this->ip = self::address();
+        $this->send('POST', '/auth/login', $login);
     }
 
     public function testSignInRetainsBothTheIpAndHigherAccountWideCeilings(): void
@@ -42,12 +64,12 @@ final class AuthenticationTest extends ApiCase
         $m = $this->member();
         $login = ['handle'=>$m['handle'], 'password'=>$m['password']];
         // Fill the independent counters without rerunning password hashing for each attempt.
-        for ($i = 0; $i < 30; $i++) $this->s->limits->take('login-ip', $this->ip, 30, 300);
+        for ($i = 0; $i < 30; $i++) $this->s->limits->take('login-ip', Limiter::source($this->ip), 30, 300);
         $this->send('POST', '/auth/login', $login, status: 429);
-        $this->ip .= ':2';
+        $this->ip = self::address();
         for ($i = 0; $i < 99; $i++) $this->s->limits->take('login-handle', $m['handle'], 100, 300);
         $this->send('POST', '/auth/login', $login);
-        $this->ip .= ':3';
+        $this->ip = self::address();
         $this->send('POST', '/devices/enroll', $login + ['label'=>'Test'], status: 429);
     }
 

@@ -1207,3 +1207,12 @@ The [platform run for `052c45a`](https://github.com/andret2344/interaction-platf
 * Downloaded the [service artifact](https://github.com/andret2344/interaction-platform/actions/runs/52483332885/artifacts/18128701962) and compared the extracted tarball with an independent build of `052c45a`. Both have SHA-256 `9af246b22fbfa32ba335fe861c53c789a6b63a545898fd6c05d17fddf2abbe6a`. Verified the embedded revision, runtime dependencies and service origin offline.
 * Both [Windows packaging jobs](https://github.com/andret2344/interaction-platform/actions/runs/52482439420) passed at `37cbea6`, including reinstall, uninstall and live interactions with the installed client. The server dependency change did not alter the Windows client. The runner reported SHA-256 `f4bba1e623ceef27d5f59f3ba39d8f56383d362bb17f2c4001454e4c1ea75e8c` for the setup EXE inside the [unsigned review download](https://github.com/andret2344/interaction-platform/actions/runs/52482439420/artifacts/18127883104). It targets loopback. Actions retains these artifacts for seven days.
 * Windows UI Automation could not see the notification area item. A simulated callback exercised the menu. Check icon visibility and overflow, physical tray gestures and hotkey, sign-in startup, sleep and mixed-DPI displays on [Windows 10 and 11](TESTING.md#windows-10-and-11-acceptance). No signing, release or deployment took place.
+
+## 141 · Count one IPv6 network as one source
+
+Previous checkpoint `8aef3cd`. An independent check of the audit fixes confirmed the password change, sign-in, recovery and report changes against a running copy. It found one gap. Source limits used the full IPv6 address, so one subscriber could rotate addresses inside a /64, exhaust the shared handle or email ceiling alone and lock the owner out again.
+
+* `Limiter::source` now maps an IPv6 client to its /64 network before any source limit. IPv4 and IPv4-mapped clients stay individual. All limits that receive the client address use this value.
+* Added a regression test. Test clients now use a separate /64 each.
+* Ran all 113 PHP tests on isolated MySQL and Redis: 109 passed in the full run. Four retention and report queue tests refused to start because the database held manual test accounts, then passed in a rerun with an empty database. PHPStan reported no errors. The repeated IPv6 attack no longer blocked sign-in or recovery from another network.
+* Not run for this change: web, desktop, browser and hosted checks. Distributed attempts from many networks can still reach the shared ceilings.

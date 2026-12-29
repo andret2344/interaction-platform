@@ -24,7 +24,13 @@ abstract class ApiCase extends TestCase
         }
         $this->s = new Services(Config::load());
         $this->api = new Api($this->s);
-        $this->ip = '2001:db8::'.bin2hex(random_bytes(2)).':'.bin2hex(random_bytes(2));
+        $this->ip = self::address();
+    }
+
+    /** A documentation address in its own /64, which is what the service counts as one source. */
+    protected static function address(): string
+    {
+        return '2001:db8:'.bin2hex(random_bytes(2)).':'.bin2hex(random_bytes(2)).'::1';
     }
 
     protected function tearDown(): void

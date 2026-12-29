@@ -21,16 +21,15 @@ final class RecoveryTest extends ApiCase
         self::assertSame($response, $this->send('POST', '/auth/recover', ['email'=>strtoupper($email)]));
         self::assertSame($job, $pending());
         $code = $this->mailCode($email, 'reset');
-        $source = $this->ip;
         // Even a full distributed window cannot replace a delivered code or cause a second delivery.
         for ($i = 0; $i < 10; $i++) {
-            $this->ip = $i === 0 ? $source : $source.':'.$i;
+            if ($i > 0) $this->ip = self::address();
             for ($n = 0; $n < ($i === 0 ? 2 : 4); $n++) {
                 self::assertSame($response, $this->send('POST', '/auth/recover', compact('email')));
             }
             $this->send('POST', '/auth/recover', compact('email'), status: 429);
         }
-        $this->ip = $source.':a';
+        $this->ip = self::address();
         $this->send('POST', '/auth/recover', compact('email'), status: 429);
         self::assertFalse($this->s->codes->dispatch(static fn () => true));
         $job['attempts'] = 1;
@@ -52,7 +51,7 @@ final class RecoveryTest extends ApiCase
         $wrong = ($code[0] === 'A' ? 'B' : 'A').substr($code, 1);
         for ($i = 0; $i < 8; $i++) $this->send('POST', '/auth/reset', ['code'=>$wrong] + $body, status: 422);
         $this->send('POST', '/auth/reset', $body, status: 429);
-        $this->ip .= ':1';
+        $this->ip = self::address();
         self::assertSame(['requested'=>true], $this->send('POST', '/auth/recover', ['email'=>strtoupper($email)]));
         self::assertFalse($this->s->codes->dispatch(static fn () => true));
         $this->send('POST', '/auth/reset', $body);
@@ -72,7 +71,7 @@ final class RecoveryTest extends ApiCase
         $this->send('POST', '/auth/reset', ['code'=>$old] + $body, status: 422);
         $this->send('POST', '/auth/reset', ['code'=>substr($code, 0, 16)] + $body, status: 422);
         for ($i = 2; $i < 80; $i++) $this->s->limits->take('reset-code', $email, 80, 900);
-        $this->ip .= ':2';
+        $this->ip = self::address();
         $this->send('POST', '/auth/reset', $body, status: 429);
     }
 
