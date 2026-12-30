@@ -36,6 +36,7 @@ for file in sorted(documents):
             path = (file.parent / unquote(url.path)).resolve() if url.path else file
             checked += 1
             if (url.scheme or url.netloc or not path.is_relative_to(root) or not path.exists()
+                    or (path.is_dir() and not any(child.is_file() for child in path.rglob('*')))
                     or (url.fragment and (path.suffix != '.md' or unquote(url.fragment) not in headings(path)))):
                 failures.append(f'{file.relative_to(root)}:{number} broken link {link}')
     if in_block:

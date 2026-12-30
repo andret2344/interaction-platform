@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 
 namespace YoursRemotely.Core;
 
-public sealed class ServiceException(string code, int status) : Exception("Service request failed")
+public sealed class ServiceException(string code, int status) : Exception($"Service request failed (HTTP {status})")
 {
     public string Code { get; } = code;
     public int Status { get; } = status;

@@ -22,7 +22,7 @@ export async function liveDevice(page: Page, user: {handle: string, password: st
   const { ticket } = await api(page, '/socket/ticket', { protocol: 2 }, 'POST', desktop.token)
   const socket = new WebSocket(socketUrl)
   let generation = ''
-  let requests: {id:string, kind:string, status:string}[] = []
+  let requests: {id:string, kind:string, status:string, config:Record<string, unknown>}[] = []
   socket.onopen = () => socket.send(JSON.stringify({ v: 1, type: 'auth', ticket }))
   socket.onmessage = event => {
     const frame = JSON.parse(event.data)

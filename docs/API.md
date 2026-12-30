@@ -7,7 +7,7 @@ The [OpenAPI 3.1 document](../contracts/openapi.v1.json) describes all paths, re
 * Use the application origin and prefix every path below with `/api/v1`. For development the full readiness URL is `http://127.0.0.1:5173/api/v1/health`. The configured production origin is `https://yoursremotely.app` with `wss://yoursremotely.app/ws`. It is not live yet. Do not follow redirects with credentials.
 * Use UTF-8 JSON. For every write including DELETE send `Content-Type: application/json`, `X-Yours-Remotely-Client: 1` and a JSON object. Send `{}` for parameterless actions. A supplied `Origin` must exactly equal `APP_ORIGIN`. Cross-origin browser access is unsupported.
 * The request body limit is 65,536 bytes. Send only declared properties, with unique names, proper booleans and integers. A repeated name in one object, even if spelled with Unicode escapes, returns `400 invalid_json` before applying the action. Strings render as plain text. The server trims labels and rejects invisible-only text, control characters and unsafe text direction overrides. It validates relationships across fields and current consent after structural validation.
-* Resource IDs and client-generated `requestId` values have 32 lowercase hexadecimal digits. Use cryptographically random IDs. Timestamps are Unix seconds except for the explicitly named `serverTimeMs` (Unix milliseconds). Durations and relative expiries are whole seconds. A definition `revision` or reward `version` is an opaque consistency value and confers no authority.
+* Resource IDs and client-generated `requestId` values have 32 lowercase hexadecimal digits. Use cryptographically random IDs. Timestamps are Unix seconds except for the explicitly named `serverTimeMs` (Unix milliseconds). Durations and relative expiries are whole seconds. A definition `revision` is an opaque consistency value and confers no authority.
 * All responses are private and non-cacheable. Do not record bodies, cookies, headers, link URLs or query strings in telemetry. No API accepts credential query parameters. Credentials are scoped to one origin and must stay out of any third-party tool.
 
 | Credential | Obtain | Send |
@@ -30,7 +30,7 @@ A device calls `PATCH /availability` with `availability` set to `dnd` or `offlin
 
 ## Permission presets and reports
 
-`GET /presets` lists up to 24 templates for one account. `POST /presets` takes a label and non-empty catalog permission list. `PUT /presets/{id}` requires the current integer revision as well. A concurrent change returns 409. `DELETE /presets/{id}` removes only the template. Copy the intersection with the current device policy into a draft, remove invalid Surprise choices, and show it for review. The only way to grant access is to submit the full explicit scope, target, limits and current safety revision through the appropriate grant or Open Link endpoint.
+`GET /presets` lists up to 24 templates for one account. `POST /presets` takes a label and non-empty catalog permission list. `PUT /presets/{id}` requires the current integer revision as well. A concurrent change returns 409. `DELETE /presets/{id}` removes only the template. Copy the intersection with the current device policy into a draft and show it for review. The only way to grant access is to submit the full explicit scope, target, limits and current safety revision through the appropriate grant or Open Link endpoint.
 
 The recipient may `POST /requests/{id}/report` with `category` set to `spam`, `harassment`, `unsafe` or `other`. The optional field `protection` defaults to `none`. A report alone stops the associated guest visit, flow or individual request. This still permits fresh visits to a reusable link or further authorized requests from a member.
 
@@ -129,7 +129,7 @@ Only `view=all` adds a `next` cursor. Append `&before=` and its exact value to t
 
 The owner may send `PATCH /links/{id}` with `{"removePermissions":["reaction"]}` for an unused single-use link or a reusable link. The list must contain distinct, exact catalog identifiers. Do not mix it with activation or a safety revision. This operation also works on disabled links and leaves them disabled. Adding access requires a new link.
 
-The server subtracts the list from the current stored permissions while holding the owner lock. An already absent type has no effect. Removing a pool choice also removes `random` when fewer than two choices qualify. Any change advances the safety revision, ends dependent requests and returns the updated link. A nonempty scope preserves the URL, visits and unrelated requests. If concurrent changes leave no choices the server revokes the link and closes its visits. Revoked, expired and consumed links return 410.
+The server subtracts the list from the current stored permissions while holding the owner lock. An already absent type has no effect. Any change advances the safety revision, ends dependent requests and returns the updated link. A nonempty scope preserves the URL, visits and unrelated requests. If concurrent changes leave no choices the server revokes the link and closes its visits. Revoked, expired and consumed links return 410.
 
 ## Interaction catalog and results
 
@@ -139,19 +139,26 @@ Use the [catalog](../contracts/catalog.v1.json) for exact field lengths, number 
 | --- | --- | --- | --- |
 | `message` | text | 5–120 | `{}` |
 | `overlay` | text, tone | 3–30 | `{}` |
-| `sound` | approved clip | 2–10 | `{}` after successful playback |
+| `sound` | approved clip | 5 fixed | `{}` after successful playback |
 | `reaction` | symbol | 3–15 | `{}` |
-| `typing` | phrase | 10–180 | `{}` after a local match |
+| `typing` | phrase | 10–600 | `{}` after a local match |
 | `countdown` | label | 5–600 | `{}` |
 | `quiz` | question, options, answer | 10–180 | Zero-based `index`. Server adds `correct`. |
 | `click` | target | 5–120 | `count` must equal target. |
 | `choice` | question, options | 10–300 | Zero-based `index` |
 | `task` | text | 15–1,800 | `{}` on voluntary completion |
-| `points` | amount, label | 5–120 | `{}`. Server credits the approved amount and adds `awarded`. |
-| `random` | pool of 2–4 distinct eligible kinds | 5 | `{}`. The server marks `randomized` and adds the actual kind as `selected` on completion. |
 | `focus` | label | 30–3,600 | `{}` |
+| `open_tab` | url | 5 fixed | `{}` after one successful OS browser handoff |
+| `image_overlay` | image, opacity | 3–60 | `{}` |
+| `keyboard_mess` | scope fixed to `practice` | 5–120 | `{}` |
 
-Random selection requires both `random` and every member of the requested pool. Only messages, overlays, sounds and reactions qualify. Options are distinct and quiz answers must refer to an existing option. Typed input never leaves the desktop. Each terminal transition removes the active configuration. `GET /activity` returns up to 100 scoped summaries and 100 audit records. Results, generated IDs and timestamps remain subject to the retention policy.
+All visual types except `image_overlay` support an optional `position` from the nine catalog anchors. Omission requests automatic placement. Reaction `motion` is optional and defaults to `solo`. The `scatter` and `avalanche` modes cover the display and reject `position`. Click uses the anchor for the initial target. Each tap moves it. The five-second sound and browser values are internal watchdogs. Typing ends on a match with an optional 10–599 second deadline or a 600-second safety ceiling. Options are distinct and quiz answers must refer to an existing option.
+
+* `open_tab` requires a qualified ASCII DNS hostname in an HTTPS URL (12–512 characters). No credentials, ports, IP literals, control characters, local suffixes or custom schemes. The server never fetches it. Both endpoints cap remote tab handoffs at one per receiving device per minute. A handed-off tab is under browser control.
+* `image_overlay` opacity is an integer from 5 through 70 percent. Image wire format is `WIDTHxHEIGHT:BASE64`, canonical base64 of one zlib stream (at most 16,384 compressed bytes) containing exactly width × height × 4 bytes of unpremultiplied RGBA8 in row order. Each dimension is 1–1,024. Trailing members or data are invalid. No URL, filename, metadata or image file codec is needed on the receiving side.
+* `keyboard_mess` changes committed text in the dedicated Playground practice field only. Input, original or transformed, never enters a payload or result. The practice modifier and watermark each allow one live request per device.
+
+Each terminal transition removes the active configuration. `GET /activity` returns scoped summaries and audit records. Results, generated IDs and timestamps remain subject to the retention policy.
 
 ### Request timeline
 
@@ -166,19 +173,18 @@ Only the recipient sees the current `deviceLabel` and, for a still active guest 
 
 ## Safety and sharing
 
-Send `{"action":"emergency_stop"}` to `POST /safety` as a member or device. This pauses incoming and outgoing work, cancels requests and runs, and suspends links and guest sessions. `pause` and `suspend_links` are also independent actions. To relax a restriction send `resume` or `enable_links` and the `safetyRevision` the person saw. A 409 requires a refresh and a fresh decision. Keep the version from the time of the decision on each grant form, link activation and rewards opt-in. Never retry with a newer version automatically. Stopped work cannot restart through this endpoint. Local desktop stop takes effect without a network response.
+Send `{"action":"emergency_stop"}` to `POST /safety` as a member or device. This pauses incoming and outgoing work, cancels requests and runs, and suspends links and guest sessions. `pause` and `suspend_links` are also independent actions. To relax a restriction send `resume` or `enable_links` and the `safetyRevision` the person saw. A 409 requires a refresh and a fresh decision. Keep the version from the time of the decision on each grant form and link activation. Never retry with a newer version automatically. Stopped work cannot restart through this endpoint. Local desktop stop takes effect without a network response.
 
 Use `POST /connections` with a handle and `PATCH /connections/{id}` with `accept` for the response. Acceptance permits presence visibility. Both friend and group permission writes require `"delivery":"automatic"`. A recipient uses `PUT /connections/{id}/permission` for one device, scope, expiry, the `safetyRevision` from the displayed `GET /connections` result and optional `allowFlows`. Replacing a grant retires the old ID and cancels work. Withdraw with `DELETE /permissions/{id}`. Removing a connection ends both directions. `POST /blocks` takes a handle and `DELETE /blocks/{id}` takes the blocked user's ID. A block cannot identify anonymous visitors who have a separate capability.
 
 `GET /connections` includes the caller's contacts, grants, blocks and private groups. Use `POST /groups` or `PUT /groups/{id}` with a label and 1–5 connection IDs. A group request supplies one valid `grantId` per current friend in `grantIds` at `POST /groups/{id}/requests`. The service validates the full audience under lock and commits all or none of the invitations. Each device applies its own policy before rendering.
 
-## Flows and rewards
+## Flows
 
-* Validate a wrapped `definition` with `POST /flows/validate`. See the [schema](../contracts/flow.v1.schema.json) and [examples](../contracts/examples). One reachable trigger, 3–24 nodes, 1–12 actions, no cycles, a two-hour execution ceiling and a 32 KiB normalized definition limit apply. Conditions use a prior quiz or choice result. Graphs cannot access arbitrary data or execute scripts.
+* Validate a wrapped `definition` with `POST /flows/validate`. See the [schema](../contracts/flow.v1.schema.json) and [examples](../contracts/examples). One reachable trigger, 3–24 nodes, 1–12 actions, no cycles, a two-hour execution ceiling and a 32 KiB normalized definition limit apply. Conditions use a prior quiz or choice result or a server-side `coin_flip` with two equally likely branches. Both paths require permission before starting. The [Surprise example](../contracts/examples/surprise.json) specifies both effects and configurations explicitly. Graphs cannot access arbitrary data or execute scripts.
 * Save a label and definition with `POST /flows`. Use `GET /flows/{id}` for editing, then `PUT /flows/{id}` with the returned `revision`. Start with `POST /flows/{id}/run` using revision, grantId and requestId. Only a friend with a live automation grant can start one. Each run uses an immutable snapshot. The first future manual task on the exact grant and generation can trigger an armed scenario within ten minutes. The run deadline includes the initiating browser session expiry. Revocation of that session cancels the run and its active interaction in the same transaction. The details report `session_revoked`. Closing a tab alone keeps the session alive.
 * Both participants can inspect `GET /flow-runs`, read `GET /flow-runs/{id}` or stop with `POST /flow-runs/{id}/stop`. `armed` is the task trigger state, `waiting` indicates an outstanding request and `wakeAt` is the scheduler's next check. A receiver sees no private definition. Either participant can stop during a delay. An active definition cannot be deleted.
-* Reward participation begins disabled. For a profile edit send `displayName` and `locale` to `PATCH /me`. Leave `rewardsEnabled` out to preserve the current choice. Include `rewardsEnabled: true` and the `safetyRevision` from `GET /me` for an explicit opt-in. To withdraw include `rewardsEnabled: false` without a revision. `POST /rewards/points` records 1–100 personal points with a label and requestId. Save private definitions at `/rewards`. Updates and claims use the displayed `version`. Claims also require a new requestId. A redemption spends the stated cost. A one-time achievement uses lifetime earnings and posts a zero entry.
-* `GET /rewards` supplies totals, definitions and the first ledger page. Request `GET /rewards/transactions?before=…` with the exact string from `next` until null. Pages contain up to 50 entries. Participation can be withdrawn without losing history.
+* To edit an account profile send `displayName` and `locale` to `PATCH /me`.
 
 ## Errors and recovery
 

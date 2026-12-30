@@ -6,11 +6,10 @@ Yours Remotely lets people share brief interactions within permissions they choo
 
 | Goal | Use | Who decides |
 | --- | --- | --- |
-| Try an interaction alone | Desktop **Playground**, even when offline | The person at the keyboard chooses the example and can cancel the preview. No account data or points change. |
+| Try an interaction alone | Desktop **Playground**, even when offline | The person at the keyboard chooses the example and can cancel the preview. No account is needed. |
 | Invite a guest or an audience | Desktop **New Open Link** or web **Open Links** | The owner chooses one named desktop, specific types, time, use and traffic limits and an optional PIN. Each visitor receives a separate session. Allowed interactions start automatically. Expiry and total uses are optional. |
 | Connect two members | Desktop **People** or web **Connections** and **Interactions** | Both accept the friendship. Each grants access separately for each receiving device. A sender can keep a private group of up to five recipients. Each receiving device checks the grant locally. |
 | Run a sequence | Web **Flows** | The recipient opts in to automation on one grant. The sender builds and validates a graph. Both can end a run. Every step needs current access and completes or stops. |
-| Maintain a personal points balance | Web **Rewards** | The owner opts in, defines rewards or achievements and can record positive entries. A remote award needs explicit permission and a confirmed completion. |
 | See what happened or withdraw access | **Activity**, **Safety Center**, **Settings** and desktop tray | Review incoming and outgoing records, end a visit, remove permission, change your password, block a member, revoke a device or browser, pause or stop. |
 
 ## Service address
@@ -54,7 +53,7 @@ Choose a status in the desktop app or its tray menu. **Online** and **Away** per
 1. Register on desktop or web with a handle and password. You can verify an optional email for recovery. Sign in on the receiving computer. It gets a default name and receives nothing. Later, open **Permissions** and choose the interaction types this computer may receive. Enrollment by itself shares nothing. Review the tray, Stop and Exit instructions.
 2. Choose **New Open Link** on desktop or select the computer on the web. Create a short-lived Open Link and share the full URL with the intended audience. Send the PIN separately. Multiple links can coexist. Only creation reveals the full secret.
 3. A browser visitor opens the URL without installing or registering. The panel shows permitted choices, current availability, limits and request status. The first authorized submission consumes a one-use link. Opening a preview or mistyping the PIN does not spend the use. If repeated visits reach a [rate limit](SECURITY.md), the visitor sees the local time to try again. A new attempt requires a click or key press.
-4. The receiving app automatically shows the authorized interaction and its source. The recipient can complete or dismiss it. The sender can cancel. A hidden dashboard keeps receiving and every request has a visible local control.
+4. The receiving app starts the authorized effect automatically. The sender can cancel while work is active. The receiver can see its source in the app, stop that effect from Playground and always reach Emergency stop from the tray. Closing the main window keeps the receiver running.
 5. In **Open Links**, use **Limit access** to remove individual types permanently. Only requests that depend on the removed permissions stop. Guests keep their visits and must choose again if their draft became unavailable. The owner can also end an individual visit, disable a link, revoke it permanently or suspend all links. Ending a visit still allows a new visit through a valid reusable URL. Blocking a member does not identify an anonymous visitor.
 6. Stop closes resident work immediately, even offline. The account-wide pause and suspension need service confirmation. Reconnecting never replays interrupted invitations. Resume and enabling links are separate choices. The web Stop button stays available in the mobile menu and signed-in dialogs, including while a form is waiting for the service.
 
@@ -70,23 +69,32 @@ The [v1 catalog](../contracts/catalog.v1.json) defines field types, limits, dura
 
 | Modules | What the recipient can do | What can leave the desktop |
 | --- | --- | --- |
-| Message, overlay, reaction and sound | Read a note or dismissible banner, view an animation or play a bundled clip. | Lifecycle and completion status. No remote downloads. |
+| Message, overlay, reaction and sound | See a click-through note or styled text. Choose a single emoji, scatter or avalanche. Sound plays one bundled clip without a popup. | Lifecycle and completion status. |
 | Typing and click challenges | Type a phrase inside the app or reach a click target. | Completion, and the final count for a click challenge. Typed input stays local. |
 | Countdown and focus session | Start a voluntary timed activity. Other applications remain usable. | Completion or end state. No attention tracking. |
 | Quiz and decision | Choose an answer from a finite list. | The selected option index. The service computes quiz correctness and a flow can use the selection. |
 | Task | Mark the task complete. | Completion can start a separately armed run on the same permission. No files or evidence are requested. |
-| Points | Receive a positive entry in the personal ledger when the authorized action completes. | The service determines the amount from the approved configuration. |
-| Surprise | Receive a concrete example selected from a permitted pool. | The sender sees which module was selected. Surprise and every candidate require permission. |
+| Open tab | Hand one HTTPS URL to the default browser. Close the tab in the browser. | Handoff status. The website can see normal browser traffic, including IP address. |
+| Send overlay | Display one image as a transparent, click-through watermark on the receiving display. | Lifecycle status. The sender's device sends only a bounded resized pixel plane and opacity. |
+| Keyboard mess | Type in the inline practice field while letters, numbers and accented letters change within separate sets. | Completion only. Other applications and fields remain untouched. |
 
 See the [illustrated walkthrough](WALKTHROUGH.md) for a guest request from enrollment through revocation.
 
+### Playground and visual effects
+
+Pick an effect, edit it and run a preview. The running list shows the remaining time where applicable. Stop a single row or choose **Stop all** for current sessions on this computer. **Emergency stop** also pauses new work until explicit local resume. A website is outside the app once the browser accepts it.
+
+Effects have no title bar, dragging handle, resize controls or close button. Escape and ordinary window-close commands do not dismiss them. The receiver can always stop work in the app. A position picker offers nine anchors or automatic placement. The tap target moves after each valid click. A typing challenge finishes on an exact match, with a ten-minute safety ceiling and an optional shorter deadline.
+
 ## Scenarios and boundaries
+
+**Surprise** is a flow example. Edit the two outcomes or replace either action. The service makes one 50/50 choice at that node. The preview lets you inspect each path before running it. Neither path uses a recent draft.
 
 Use the [example flows](../contracts/examples) to try a manual sequence, decision and task event. The editor fits the graph across or down the available canvas. Switch the reading direction in the toolbar without changing saved positions. Choose a step from the list to center it at a readable scale. **Fit to view** returns to the whole graph. **Arrange nodes** changes the layout and can be undone.
 
 1. In **Flows** open **Quick quiz** and choose **Preview**. The first example follows the correct answer. Try another option and inspect the new branch.
-2. Select **Try stopping**. The preview stops at that interaction. Undo the stop or reset the preview to compare the possible points, number of interactions and delay range. Delays exclude the time spent waiting for a task or an answer.
-3. **Back to editor** returns to the unsaved draft. The service validates the draft once when you open the preview. Trial answers stay in this browser. The preview creates no visit, interaction, flow run, sound or ledger entry. The preview explores the graph without checking a particular recipient.
+2. Select **Try stopping**. The preview stops at that interaction. Undo the stop or reset the preview to compare the number of interactions and delay range. Delays exclude the time spent waiting for a task or an answer.
+3. **Back to editor** returns to the unsaved draft. The service validates the draft once when you open the preview. Trial answers stay in this browser. The preview creates no visit, interaction, flow run, sound or website visit. The preview explores the graph without checking a particular recipient.
 4. Save the flow when ready. A real run requires an online friend who has allowed flows and every required type, including alternate branches, for the same desktop. Anyone can dismiss their current interaction. Revoking the browser session that started a flow stops the run, including any wait for a task or delay.
 
 Import a UTF-8 JSON definition of up to 65,536 bytes. The browser rejects malformed text and repeated object properties before validation. Only the validated definition reaches the editor.

@@ -1,7 +1,9 @@
 import { test, expect } from '@playwright/test'
 import { accessible, api, button, register } from './support'
+import { checkEffects } from './effects'
 
-test('profile and paged security events on a phone', async ({ page }) => {
+test('profile, paged security events and guest effects on a phone', async ({ page, browser }) => {
+  test.setTimeout(120_000)
   const account = await register(page)
   try {
     await page.setViewportSize({ width: 360, height: 800 })
@@ -52,5 +54,6 @@ test('profile and paged security events on a phone', async ({ page }) => {
     await button(page, 'Security log').click()
     await expect(button(page, 'Older')).toBeVisible()
     await expect(button(page, 'Newer')).toHaveCount(0)
+    await checkEffects(page, browser, account)
   } finally { await account.cleanup() }
 })

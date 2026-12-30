@@ -8,7 +8,7 @@ Use **Create an account** in either app. To sign in on desktop, enter your handl
 
 ![Desktop welcome page with handle and password, password recovery, account creation and offline Playground.](screens/onboarding.png)
 
-**Try Playground offline** opens local examples before sign-in. These previews need no account, create no grants and can be dismissed with Escape.
+**Try Playground offline** opens local examples before sign-in. These previews need no account and create no grants. Select a color or emoji and optionally a position. Start several effects, stop one from the running list or choose **Stop all**. Emergency stop also pauses future work.
 
 ![Home after sign-in with a connected computer and no incoming permissions.](screens/desktop.png)
 
@@ -38,9 +38,9 @@ Choose **Message**, type a note, set the duration and use **Send request**. The 
 
 <img src="screens/guest.png" width="342" alt="The guest selected Message, wrote Coffee together? and chose a 90-second limit.">
 
-The receiving client checks the permission, live connection and limits. It opens the authorized message directly. **Done** completes it. **Dismiss** or Escape cancels it. **Emergency stop** stops all local work immediately.
+The receiver checks the grant, live connection and limits. A message appears as text on a translucent background and disappears at the end of its duration. Clicks reach the underlying desktop. Open Playground to see the source and time left, or to stop one effect. **Emergency stop** in the main app or tray also blocks new work.
 
-![Message from a guest via Coffee break with remaining time, Done, Dismiss and Emergency stop controls.](screens/message.png)
+![A guest message displayed as a translucent text overlay without dialog controls.](screens/message.png)
 
 ![Web dashboard showing the same visit and an interaction in progress.](screens/home.png)
 
@@ -64,7 +64,7 @@ In **Flows**, choose **Quick quiz**. The example runs a quiz and then a Reaction
 
 ![Six connected steps with separate Yes and No branches in the visual flow editor.](screens/editor.png)
 
-Choose **Preview**. Mercury follows the correct branch. Picking Venus changes the possible outcome to a message. **Try stopping** shows where execution would end. The service validates the draft and the browser simulates it without sending anything or awarding points.
+Choose **Preview**. Mercury follows the correct branch. Picking Venus changes the possible outcome to a message. **Try stopping** shows where execution would end. The service validates the draft and the browser simulates it without sending anything.
 
 ![English preview with Mercury selected, a star reaction and the required permission list.](screens/flow.png)
 

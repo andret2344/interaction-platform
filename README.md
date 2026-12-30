@@ -2,7 +2,7 @@
 
 # Yours Remotely
 
-Share a message, a quiz or a short break with someone at their desktop. You choose which computer can receive each type and who may send it. Allowed interactions start automatically. You can dismiss one or stop everything at any time. A guest needs only a browser and an Open Link.
+Share a message, a quiz or a short break with someone at their desktop. You choose which computer can receive each type and who may send it. Allowed interactions start automatically. Use Playground to stop a running effect or Emergency stop to pause all incoming work. A guest needs only a browser and an Open Link.
 
 **Development build for review.** The interface is available in English and Polish. The [verification record](docs/PROGRESS.md) distinguishes automated results from the [remaining Windows checks](docs/TESTING.md#windows-10-and-11-acceptance). Packages are unsigned. The owner has not selected a distribution license. The Windows package and the built web app include separate third-party notices.
 
@@ -16,12 +16,11 @@ See [current downloads and checksums](docs/PROGRESS.md#current-review-status) or
 
 | Start with | What happens |
 | --- | --- |
-| **Playground** | Run all 13 interaction types offline using the desktop's real controls and bundled effects. No account required. |
+| **Playground** | Try the 14 effects and challenges without an account. Review running sessions and stop one or all. Open tab hands an HTTPS destination to your browser. |
 | **Open Links** | Pick a desktop, allowed types, lifetime, optional PIN and use limits. Remove individual permissions, end one visit, disable or revoke a link, or suspend them all. |
 | **People and Connections** | Share a Friend Link or Group Link. Accepting a social invitation gives no interaction access. Choose people, a receiving computer, types and limits separately. |
 | **Permissions** | Set the local list after signing in. Save a preset and copy it to a friend, selected group members or a guest link. Editing a preset leaves grants unchanged. |
-| **Flows** | Connect a manual or task trigger to delays, decisions, requests and rewards. Preview alternate paths and stopping points. Validate, save, import, export, run and stop a graph. Each authorized step starts automatically and can be stopped. |
-| **Rewards** | Opt in to personal points, redemptions and one-time achievements. Review the ledger. Opting out also removes point permissions. |
+| **Flows** | Build a sequence from tasks, delays, choices and effects. The Surprise example flips a coin between two editable paths. Preview, validate, save, import, export, run and stop a flow. |
 | **Safety Center** | Review sessions and activity, pause, stop requests and runs, and withdraw access. Desktop Stop works offline. |
 
 ## Get the source
@@ -90,13 +89,13 @@ Minimize and **X** normally hide the main window in the tray. Requests can still
 1. Choose **Create an account** or **Sign in** on desktop. Every new computer starts with no interaction permissions. Open **Permissions** after signing in, select **Message** and choose **Save permissions**.
 2. Use **New Open Link** on the desktop or sign in to the same account on the web and choose **Open Links**. Select **Message** and review the limits. Creating the link authorizes automatic starts within those limits. Copy the full URL now. The service cannot display its secret again.
 3. Close the desktop window with **X**. Leave the receiver's icon in the tray. Open the URL in a private browser window on the same machine. Send a test message.
-4. The message should appear automatically on the receiving computer in a dismissible window. Revoke the link in **Links** on desktop or **Open Links** in the owner browser while it is displayed. The window and guest session should close.
+4. The message should appear automatically on the receiving computer as a borderless, click-through overlay. Revoke the link in **Links** on desktop or **Open Links** in the owner browser while it is displayed. The overlay and guest session should close.
 5. For an immediate local stop, use **Emergency stop** in the tray or app. An offline stop must reach the service before it can affect other devices. Check the browser Safety Center. Resuming interactions and enabling links are separate actions.
 6. Double-click the icon to restore the window. Choose **Exit application** when finished. See [the complete acceptance scenario](docs/TESTING.md#live-guest-and-tray-acceptance).
 
 ## Optional sample data
 
-With Python 3.11+ and the local development stack running, call `python3 scripts/demo.py --create` (use `python` on Windows). Open `.runtime/demo-accounts.json` privately for two generated sign-ins. Sam and Mika are friends. Sam has a group, two example flows, five points and two reward definitions. The script creates no remote access. Remove these accounts and the private file with `python3 scripts/demo.py --remove`. [Details and recovery](docs/DEPLOYMENT.md#optional-synthetic-members).
+With Python 3.11+ and the local development stack running, call `python3 scripts/demo.py --create` (use `python` on Windows). Open `.runtime/demo-accounts.json` privately for two generated sign-ins. Sam and Mika are friends. Sam has a group and two example flows. The script creates no remote access. Remove these accounts and the private file with `python3 scripts/demo.py --remove`. [Details and recovery](docs/DEPLOYMENT.md#optional-synthetic-members).
 
 ## Development map
 

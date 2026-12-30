@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import cases from '../../tests/effect-inputs.json'
-import { encodePixels, rasterSize, readWatermark, validDestination } from './effects'
-import { example, modules } from './models'
+import { encodePixels, rasterSize, readWatermark, validDestination } from '../src/effects'
+import { example, modules } from '../src/models'
 
 describe('effect input', () => {
   it('accepts only narrow HTTPS destinations and starts external actions blank', () => {

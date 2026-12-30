@@ -1,10 +1,14 @@
 # Engineering checkpoint
 
-The objective is to deliver Yours Remotely in English and Polish, including a Windows tray receiver, browser control surface and anonymous Open Links, real service, safety controls, flows, rewards and repeatable verification. See PRODUCT.md.
+The objective is to deliver Yours Remotely in English and Polish, including a Windows tray receiver, browser control surface and anonymous Open Links, real service, safety controls, flows and repeatable verification. See PRODUCT.md.
 
 Branch `develop/interaction-platform` from `a6bbb8d`. Use `git log -1 --oneline` for the latest checkpoint. Never merge directly to main.
 
 ## Current review status
+
+The 0.3.0 development build adds the desktop effects, Playground controls and a smaller dashboard. Use matching desktop and service builds. The earlier review artifacts below predate these changes. Hosting and signing remain pending.
+
+## 0.2.1 review history
 
 **Yours Remotely 0.2.1** was built from `28c7876`. The two Windows and six platform jobs passed. The repository and branch keep their existing names. No public service has been deployed.
 
@@ -1239,3 +1243,10 @@ Moved execution, time limits, cancellation and reporting into one session per au
 * Playground lists running previews and incoming work together. Stopping one preserves the rest. Stop all cancels current effects. Emergency stop additionally latches the local safety state. The dashboard and sign-in form are smaller, tone swatches show their colors and a single focus ring surrounds the whole numeric control.
 * The isolated Linux Playground passed all 14 modules including a real PNG picker, a single browser handoff to a private test handler, three clips in a private audio sink, individual and grouped cancellation, offline Stop and Exit. Verified placement, color changes, moving tap targets, typing completion, no window dismissal by Escape or Alt+F4, compact layout and preservation of unfinished edits. The five simulated Avalonia scales passed, including tray restore, restart, sign-in, registration, theme changes and separately both clock notices. A stationary pointer triggered a tooltip after restart in the test. Moving it outside the restored window removed the race.
 * Updated the Windows installer and live delivery checks to assert passive styling and cancellation from the main app. Windows execution and physical monitor transitions still require verification. The live browser and protocol runs are next.
+
+## 145 · Dashboard, mobile effects and first hosted verification
+
+* Removed the illustrated sign-in poster and the dashboard's unused summary tiles. The browser now shows people and authorized computers, shared groups, usable guest links and in-progress requests. Creating an Open Link from home opens the normal empty permission editor. Added a mobile test covering all new fields, initial empty grants, real PNG conversion and fixed one-shot controls. The receiver verifies the delivered payload.
+* Local passes include 110 .NET tests with the private mailbox and live transport, all 65 web unit tests, the production PWA build and six Chromium scenarios, the live browser-to-Avalonia tray scenario and the three protocol groups. The latter stopped three active receivers under load. The local browser test for the new controls also passed alone.
+* Pushed 4dfc62b. The first hosted check passed both desktop builds, offline controls and the install/reinstall/uninstall harness. The installed transport check later failed creating a shared group. The same .NET test passed through nginx and again with PHP's local server and the Vite proxy. Include the numeric HTTP status in the exception for continued diagnosis, without logging response data.
+* A fresh checkout exposed a stale link to the removed incentives module. A shared JSON vector was also unavailable in the Docker and packaged site source subsets. Moved its Vitest suite beside the other cross-client unit fixture consumer outside the production source set, kept all assertions and strengthened the local link check. Updated current documentation and native acceptance steps. Use version 0.3.0 to distinguish this unsigned development iteration. Hosted recheck and refreshed screenshots pending.

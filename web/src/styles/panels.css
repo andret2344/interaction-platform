@@ -17,21 +17,24 @@
   min-width:0; border-radius:var(--radius); box-shadow:var(--shadow) }
 .panel > h2 + p,.panel > .split + p { margin-top:10px }
 .card-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(410px,100%),1fr)); gap:20px }
-.welcome { display:flex; gap:18px; justify-content:space-between; align-items:center; overflow:hidden; position:relative;
-  background:linear-gradient(112deg,var(--surface) 3%,var(--tint) 78%,color-mix(in srgb,var(--accent),var(--tint) 87%));
-  padding:clamp(26px,3vw,46px) clamp(26px,3.2vw,52px) }
-.welcome > div { max-width:min(100%,555px); position:relative; z-index:1 }
-.welcome img { width:35%; height:auto; max-width:342px; align-self:center; margin:-32px 1.5% -32px 0 }
-.welcome h1 { font-size:clamp(30px,3vw,44px); letter-spacing:-.05em; margin:9px 0 12px }
-.welcome p { font-size:16px; max-width:490px; line-height:1.6 }
-.welcome .actions { margin-top:25px }
+.home-actions { flex-wrap:wrap }
+.home-actions h1 { font-size:clamp(23px,2.4vw,30px); letter-spacing:-.04em }
+.home-columns { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:20px; align-items:start }
+.home-columns :is(.split,.home-row) { display:flex; flex-wrap:wrap; align-items:center; gap:9px 16px }
+.home-columns h2 { font-size:18px }
+.home-columns p { font-size:14px; margin-top:12px }
+.home-subheading { border-top:1px solid var(--line); margin-top:22px; padding-top:20px }
+.home-row { font-size:14px; margin-top:14px }
+.home-row + .home-row { border-top:1px solid var(--line); padding-top:13px }
+div.home-row { justify-content:space-between }
+.home-row .inline { min-width:0 }
+.home-row .avatar { flex:none; width:35px; height:35px }
+.home-row small { display:block; font-size:13px }
+.home .small svg { width:16px; height:16px }
+.home-row strong svg { color:var(--muted) }
+.home-row .actions a { padding-block:5px }
 .eyebrow { display:flex; align-items:center; gap:8px; color:var(--accent); font-weight:800; font-size:12px; letter-spacing:.09em; text-transform:uppercase }
 .eyebrow svg { width:16px; height:16px }
-.overview-grid { display:grid; gap:18px; grid-template-columns:repeat(3,minmax(0,1fr)) }
-.overview { display:flex; align-items:center; gap:14px; padding:clamp(16px,1.8vw,26px); color:var(--ink) }
-a.overview:hover { border-color:var(--accent); text-decoration:none }
-.overview p { margin-top:5px; font-size:13px; font-weight:620 }
-.overview > svg { margin-left:auto; color:var(--muted) }
 .tile-icon,.module-icon { display:inline-grid; flex:none; place-items:center; background:var(--tint); color:var(--accent);
   width:44px; height:44px; border-radius:14px }
 .tile-icon svg { width:22px; height:22px }
@@ -130,16 +133,12 @@ html[data-theme=dark] :is(.mi-click,.mi-quiz,.mi-typing,.mi-choice) { background
 .composer-fields > small { text-align:center }
 .composer-fields { position:sticky; top:106px }
 .guest-content .composer-fields { top:20px }
-@media (max-width:1120px) {
-  .overview-grid { gap:12px }
-  .overview { gap:10px }
-  .overview > svg { display:none }
-  .welcome img { margin-right:-25px; width:32% }
+@media (max-width:1060px) {
+  .home-columns { grid-template-columns:1fr; gap:17px }
 }
 @media (max-width:780px) {
   .page-stack,.guest-content { gap:17px }
   .split.setting-row,.emergency { align-items:flex-start; flex-direction:column; gap:14px }
-  .overview { align-items:flex-start; flex-direction:column }
   .guest-content { padding:24px 18px 56px }
   .guest-status { gap:12px 20px; padding:14px 16px }
   .session-ref { margin-left:0 }
@@ -152,17 +151,9 @@ html[data-theme=dark] :is(.mi-click,.mi-quiz,.mi-typing,.mi-choice) { background
   .module-button[aria-pressed=true] { box-shadow:inset 0 0 0 1px var(--accent) }
 }
 @media (max-width:620px) {
-  .welcome { padding:24px 21px }
-  .welcome h1 { font-size:29px }
-  .welcome p { font-size:14px }
-  .welcome img { display:none }
-  .welcome .actions { margin-top:18px; align-items:stretch; flex-direction:column }
-  .overview-grid { grid-template-columns:1fr; gap:10px }
-  .overview { flex-direction:row; align-items:center; padding:14px 17px; gap:13px }
-  .overview > svg { display:block }
-  .overview h3 { font-size:16px }
-  .overview p { margin-top:1px }
-  .panel:not(.overview,.welcome,.gate-card) { padding:18px }
+  .home-actions .actions { width:100% }
+  .home-actions .actions > * { flex:auto }
+  .panel:not(.gate-card) { padding:18px }
   .record { gap:9px; font-size:13px; flex-wrap:wrap }
   .record-title { min-width:65px }
   .record small { font-size:12px }

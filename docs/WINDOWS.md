@@ -2,7 +2,7 @@
 
 Target Windows 10 22H2 or Windows 11 x64 on a machine that receives security updates. Use the Windows-specific build. Its Windows Forms NotifyIcon supplies native double-click and balloon behavior, while Avalonia owns the main and interaction windows. Ordinary startup, operation, installation and removal are per user.
 
-Yours Remotely 0.2.1 starts with a new per-user installation identity. If you tested a build from 0.2.0 or earlier, exit and uninstall it before installing this one. The new installer does not claim that build's profile, saved credentials, startup entry or invitation scheme. Within the new identity, a reinstall preserves the profile and startup choice.
+Yours Remotely 0.3.0 uses the per-user installation identity introduced in 0.2.1. If you tested a build from 0.2.0 or earlier, exit and uninstall it before installing this one. The new installer does not claim that build's profile, saved credentials, startup entry or invitation scheme. Within the new identity, a reinstall preserves the profile and startup choice.
 
 ## Portable build
 
@@ -28,7 +28,7 @@ The optional emergency shortcut starts off. Settings can register Ctrl+Alt+Shift
 For the current development version, compare the SHA-256 digest with a trusted copy before extracting. A checksum distributed with a build detects transfer damage. It cannot establish the publisher's identity.
 
 ```powershell
-$zip = Resolve-Path .\artifacts\Yours-Remotely-0.2.1-win-x64-unsigned.zip
+$zip = Resolve-Path .\artifacts\Yours-Remotely-0.3.0-win-x64-unsigned.zip
 $expected = ((Get-Content "$zip.sha256") -split ' ')[0]
 if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch' }
 $destination = Join-Path $env:LOCALAPPDATA 'Programs\Yours Remotely Portable'
@@ -73,8 +73,8 @@ The [service check](../packaging/windows/qa/verify-service.ps1) runs only on a f
 
 The [browser test](../web/e2e/windows.spec.ts) then starts a fresh installation from the same package and registers a synthetic owner in Chrome. It sends credentials through an anonymous pipe to a [Windows UI Automation driver](../packaging/windows/qa/guest-delivery.ps1) that targets only the installed process. The driver allows messages and reactions, closes the dashboard and checks that the shell still has its icon. The test uses four browser visits.
 
-1. Disable and enable Open Links through the tray. Check both changes from the owner's authenticated session. A message-only link hides reactions. A permitted message opens automatically. Revoking the link closes the window and ends the visit.
-2. The owner withdraws message access on a two-permission link while the message is visible. The window must close. A stale message submission must fail. The same guest can still offer a reaction and the receiver can dismiss it.
+1. Disable and enable Open Links through the tray. Check both changes from the owner's authenticated session. A message-only link hides reactions. A permitted message opens automatically. Revoking the link removes the effect and ends the visit.
+2. The owner withdraws message access on a two-permission link while the message is visible. The message must disappear. A stale message submission must fail. The same guest can still offer a reaction and the receiver can stop it from Playground. The driver checks the guest source and the passive surface flags.
 3. Interrupt and restore the connection during another message. Check for replay and stop the next message with the tray menu. Verify cancellations, invalidated visits, paused state and dashboard restoration. Enable remembered access after testing opt-out. Check that the installer startup opt-out is unchanged and that tray Exit removes the icon.
 4. Resume the account from the web. Reinstall over the protected profile and check that local Stop and the startup opt-out survived. Simulate sign-in startup, then restore the dashboard. Verify the same device connects with its veto intact. Remove it on the web and verify the protected credential disappears. Another restart requires fresh sign-in and keeps the local pause.
 

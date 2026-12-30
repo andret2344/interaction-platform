@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { Ban, Clock, Eye, KeyRound, Link2, Link2Off, Monitor, Plus, UsersRound } from '@lucide/vue'
 import { api, ApiError, useTask, useClock } from '../api'
 import { availability, count, date, t } from '../localization'
@@ -91,6 +92,15 @@ function state(link: OpenLink) {
     case 'ready': return t('Active', 'Aktywny')
     default: return t('Suspended', 'Wstrzymano')
   }
+}
+// The dashboard shortcut opens an empty form once, after the current safety revision arrives.
+const route = useRoute()
+const router = useRouter()
+if (route.query.create === '1') {
+  watch(data, () => {
+    void router.replace('/links')
+    if (!dialog.value) open()
+  }, { once: true })
 }
 function open() {
   form.value = fresh()

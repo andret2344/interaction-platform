@@ -17,7 +17,7 @@ The review branch contains the first end-to-end implementation. [Engineering che
 
 * **Recovery and device trust.** Evaluate passkeys alongside the existing optional verified-email recovery. Keep session invalidation and device retirement in every recovery path.
 * **Public sharing.** Evaluate optional guest waiting rooms and temporary per-link admission windows on the evidence from a pilot. Keep private personal use simple. Preserve independent request quotas, PIN protection and immediate owner controls.
-* **Flow usability.** Test the [interactive preview](PRODUCT.md#scenarios-and-boundaries) with first-time authors. Check comprehension of alternate branches, random delays, automatic execution under a grant and the difference between projected and actual ledger entries.
+* **Flow usability.** Test the [interactive preview](PRODUCT.md#scenarios-and-boundaries) with first-time authors. Check comprehension of alternate branches, random delays, automatic execution under a grant and the difference between the two sample paths and the server's actual choice.
 * **Capacity.** A second gateway would require exclusive generation ownership, reliable wakeup routing across workers, one scheduler lease and partition tests. Until those hold, operate one gateway. Measure the existing service first.
 * **Desktop targets.** Validate more Linux shells and audio backends before making support claims. A macOS port needs its own status-item, credential, notification, signing and lifecycle checks.
 
