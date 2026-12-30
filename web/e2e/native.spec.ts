@@ -60,7 +60,7 @@ function containsText(title: string, text: string, crop?: string) {
 const displayed = () => containsText('^Interaction .+ Yours Remotely$', 'coffee together')
 const unconfirmed = () => containsText('^Yours Remotely$', 'waiting for the service', '850x180+215+62')
 function panelMenu() {
-  // Select the actual Xfce popup window. An interaction behind it also has an Emergency stop button.
+  // Only the actual Xfce tray menu should handle the emergency action.
   const panels = windows('--class', '^(wrapper-.*|xfce4-panel)$')
   return panels.find(window => {
     const geometry = Object.fromEntries(x('getwindowgeometry', '--shell', window)
@@ -117,11 +117,11 @@ test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore a
     // Restoring a window can change its screen position. Exercise that case deliberately.
     x('windowmove', '--sync', dashboard, '30', '44')
     focus(dashboard)
-    await expect.poll(() => containsText('^Yours Remotely$', 'welcome back', '410x64+630+100'),
+    await expect.poll(() => containsText('^Yours Remotely$', 'welcome back', '298x57+424+127'),
       { message: 'Enrollment form ready before typing' }).toBe(true)
-    inside(dashboard, 725, 188)
+    inside(dashboard, 602, 229)
     input(user.handle)
-    inside(dashboard, 926, 260)
+    inside(dashboard, 611, 303)
     input(user.password)
     x('key', '--clearmodifiers', 'Return')
     await expect(page.getByText('1 / 1 online')).toBeVisible({ timeout: 15000 })
@@ -163,7 +163,7 @@ test('tray delivery, revocation, reconnect, concurrent requests, Stop, restore a
     await expect(visitor.getByText('In progress')).toBeVisible()
     await expect.poll(interaction).toBe(true)
     expect(main()).toBe(false)
-    await expect.poll(displayed, { message: 'Message rendered inside the native window' }).toBe(true)
+    await expect.poll(displayed, { message: 'Message rendered on the desktop without opening the dashboard' }).toBe(true)
     await revoke(page)
     await assertRevoked(visitor, token)
     await expect.poll(interaction).toBe(false)

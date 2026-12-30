@@ -47,27 +47,23 @@ function Find-Delivery {
 function Wait-GuestDelivery {
     Wait-YoursRemotelyState { (Find-Delivery) -ne [IntPtr]::Zero } 'Missing interaction.'
     $window = Find-Delivery
-    Wait-YoursRemotelyState {
-        Test-YoursRemotelyControls $window @('Dismiss', 'Emergency stop')
-    } 'Missing interaction controls.'
+    Wait-YoursRemotelyState { [Test.YoursRemotelyShell]::PassiveSurface($window) } 'Effect could intercept input.'
     Assert-DashboardHidden
-    $text = [System.Windows.Automation.ControlType]::Text
-    if (!(Find-YoursRemotelyControl 'Guest via Coffee break' $text $window)) { throw 'Missing guest source.' }
+    foreach ($caption in 'Done', 'Dismiss', 'Accept', 'Decline') {
+        if (Find-YoursRemotelyControl $caption ([System.Windows.Automation.ControlType]::Button) $window) {
+            throw 'Unexpected button in an automatic passive effect.'
+        }
+    }
     return $window
 }
 function Assert-Delivery([string] $Step) {
     $message = Read-BrowserInput '^[a-f0-9]{32}$'
     $window = Wait-GuestDelivery
     $text = [System.Windows.Automation.ControlType]::Text
-    $button = [System.Windows.Automation.ControlType]::Button
-    if ((Find-YoursRemotelyControl 'Accept' $button $window) -or (Find-YoursRemotelyControl 'Decline' $button $window)) {
-        throw 'Unexpected per-interaction consent prompt.'
-    }
     Wait-YoursRemotelyState {
         $body = Find-YoursRemotelyControl $message $text $window
-        $body -and !$body.Current.IsOffscreen -and $body.Current.BoundingRectangle.Width -gt 0 -and
-            (Test-YoursRemotelyControls $window @('Done', 'Dismiss', 'Emergency stop'))
-    } 'Missing automatic message or safety controls.'
+        $body -and !$body.Current.IsOffscreen -and $body.Current.BoundingRectangle.Width -gt 0
+    } 'Missing automatic message.'
     Assert-DashboardHidden
     Confirm-Step $Step
 }
@@ -142,11 +138,21 @@ Assert-Delivery 'before-cut'
 Confirm-Withdrawal 'narrowed'
 $null = Read-BrowserInput '^dismiss$'
 $reaction = Wait-GuestDelivery
-$heading = 'Reaction'
-if (!(Find-YoursRemotelyControl $heading ([System.Windows.Automation.ControlType]::Text) $reaction)) {
-    throw 'Expected only a reaction interaction.'
-}
-Invoke-YoursRemotelyButton 'Dismiss' $reaction
+# Passive effects carry only their content. Check the source and stop just this session in Playground.
+Restore-YoursRemotelyFromTray
+Wait-YoursRemotelyState { [Test.YoursRemotelyShell]::IsWindowVisible($main) } 'Dashboard did not restore.'
+Invoke-YoursRemotelyButton 'Playground' $main
+$summary = "Reaction $([char]0x00b7) Guest via Coffee break"
+Wait-YoursRemotelyState {
+    (Find-YoursRemotelyControl $summary ([System.Windows.Automation.ControlType]::Text) $main) -and
+        (Test-YoursRemotelyControls $main @("Stop $summary", 'Stop all', 'Emergency stop'))
+} 'Missing reaction origin or control.'
+Invoke-YoursRemotelyButton "Stop $summary" $main
+Wait-YoursRemotelyState { (Find-Delivery) -eq [IntPtr]::Zero } 'Reaction remained after local Stop.'
+Invoke-YoursRemotelyButton 'Dashboard' $main
+$app.Refresh()
+if (!$app.CloseMainWindow()) { throw 'Could not hide the dashboard after stopping the reaction.' }
+Wait-YoursRemotelyState { ![Test.YoursRemotelyShell]::IsWindowVisible($main) } 'Receiver did not hide.'
 Confirm-Withdrawal 'dismissed'
 Assert-Delivery 'before-loss'
 Confirm-Withdrawal 'offline'

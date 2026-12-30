@@ -19,9 +19,14 @@ internal sealed class AppHost
     internal string ShortcutConflict => L("That emergency shortcut is unavailable. Choose a different one in Settings.",
         "Ten skrót awaryjny jest niedostępny. Wybierz inny w Ustawieniach.");
 #endif
-    private readonly Dictionary<string, InteractionWindow> _remote = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, InteractionSession> _remote = new(StringComparer.Ordinal);
     private readonly DispatcherTimer _visibilityCheck = new() { Interval = TimeSpan.FromSeconds(4) };
-    private InteractionWindow? _preview;
+    private readonly List<InteractionSession> _previews = [];
+    private bool _updating, _refreshPending;
+    private readonly System.Diagnostics.Stopwatch _lastRemoteTab = new();
+    public const int PreviewLimit = 6;
+    public event Action? EffectsChanged;
+    private string _effectKey = "";
     private DeviceApi? _api;
     private bool _ready;
     private bool _revocationShown;
@@ -50,8 +55,9 @@ internal sealed class AppHost
     public bool Connected => Client?.Status == ConnectionStatus.Online;
     public AvailabilityMenu Availability => new(!Attached ? "offline" :
         Client!.Safety.Availability == "online" ? Client.Gate.ServerAvailability : Client.Safety.Availability, Prefs.Locale);
-    public IEnumerable<InteractionWindow> ActiveWindows => _preview == null ? _remote.Values : _remote.Values.Append(_preview);
-    public int Active => _remote.Count + (_preview == null ? 0 : 1);
+    public IEnumerable<InteractionSession> ActiveEffects => _remote.Values.Concat(_previews).Where(effect => !effect.Closed);
+    public IReadOnlyList<InteractionSession> Previews => _previews;
+    public int Active => ActiveEffects.Count();
     public string? Notice { get; private set; }
 
     private string L(string en, string pl) => Prefs.L(en, pl);
@@ -283,7 +289,7 @@ internal sealed class AppHost
     private void Attach(DeviceApi api, Enrollment device)
     {
         // Never carry private activity from Playground or a previous enrollment into another account.
-        _preview?.End();
+        StopPreviews();
         Receipts.Clear();
         _api = api;
         _revocationShown = false;
@@ -339,7 +345,7 @@ internal sealed class AppHost
         try
         {
             await Client.DisposeAsync();
-            _preview?.End();
+            StopPreviews();
             Receipts.Clear();
             Client = null;
             Device = null;
@@ -364,21 +370,40 @@ internal sealed class AppHost
         finally { api.Dispose(); _busy = false; }
     }
 
-    public void Preview(InteractionSpec spec)
+    public bool Preview(InteractionSpec spec)
     {
-        if (Paused || Exiting) return;
-        _preview?.End();
-        if (!Catalog.Validate(spec)) return;
-        _preview = new InteractionWindow(this, spec, null);
-        _preview.PlaceBeside(_remote.Values);
-        _preview.Show();
+        if (Paused || Exiting || _previews.Count >= PreviewLimit || !Catalog.Validate(spec)) return false;
+        if (Exclusive(spec.Kind) && ActiveEffects.Any(e => e.Kind == spec.Kind)) return false;
+        var session = new InteractionSession(this, spec, null);
+        _previews.Add(session);
+        session.Start();
         Update();
+        return true;
     }
 
-    public void Receipt(InteractionWindow window, string kind, ReceiptStatus result)
+    private static bool Exclusive(string kind) => kind is "keyboard_mess" or "image_overlay" or "sound";
+
+    public void StopAllEffects()
     {
-        bool local = _preview == window;
-        if (local) _preview = null;
+        foreach (var session in ActiveEffects.ToArray()) session.Cancel();
+    }
+
+    private void StopPreviews()
+    {
+        foreach (var session in _previews.ToArray()) session.End();
+    }
+
+    // Also cap handoffs on the receiving device, independently of server limits and reconnects.
+    public bool ReserveRemoteTab()
+    {
+        if (_lastRemoteTab.IsRunning && _lastRemoteTab.Elapsed < TimeSpan.FromMinutes(1)) return false;
+        _lastRemoteTab.Restart();
+        return true;
+    }
+
+    public void Receipt(InteractionSession session, string kind, ReceiptStatus result)
+    {
+        bool local = _previews.Remove(session);
         Receipts.Insert(0, new Receipt(kind, result, local, DateTimeOffset.Now));
         if (Receipts.Count > 10) Receipts.RemoveAt(10);
         if (!Exiting) Update();
@@ -387,7 +412,24 @@ internal sealed class AppHost
     private void Update()
     {
         if (Exiting) return;
-        if (Paused) _preview?.End();
+        // A session can finish during Start (e.g. unavailable sound) or synchronously dismiss
+        // a request. Reconcile from a fresh snapshot instead of iterating a stale one recursively.
+        if (_updating) { _refreshPending = true; return; }
+        _updating = true;
+        try
+        {
+            do
+            {
+                _refreshPending = false;
+                Reconcile();
+            } while (_refreshPending && !Exiting);
+        }
+        finally { _updating = false; }
+    }
+
+    private void Reconcile()
+    {
+        if (Paused) StopPreviews();
         var active = Client?.Running.ToArray() ?? [];
         foreach (var (id, window) in _remote.ToArray())
         {
@@ -416,11 +458,16 @@ internal sealed class AppHost
         foreach (var invite in active)
         {
             if (_remote.ContainsKey(invite.Request.Id)) continue;
-            var window = new InteractionWindow(this, invite.Request.Spec, invite);
-            window.PlaceBeside(ActiveWindows);
-            _remote[invite.Request.Id] = window;
-            window.Show();
-            if (Prefs.NotifyFor(invite.Request.Kind) && !Main.IsVisible)
+            var kind = invite.Request.Kind;
+            if (Exclusive(kind) && ActiveEffects.Any(e => e.Kind == kind))
+            {
+                Client?.Dismiss(invite.Request);
+                continue;
+            }
+            var session = new InteractionSession(this, invite.Request.Spec, invite);
+            _remote[invite.Request.Id] = session;
+            session.Start();
+            if (!session.Closed && kind is not ("sound" or "keyboard_mess") && Prefs.NotifyFor(kind) && !Main.IsVisible)
                 _tray.Notify(Brand.Name, L("An authorized interaction started.", "Rozpoczęto dozwoloną interakcję."));
         }
         var color = Paused || Availability.Current == "dnd" ? "paused" : Active > 0 ? "active" :
@@ -431,6 +478,12 @@ internal sealed class AppHost
             LinksOff ? L("Enable Open Links", "Włącz otwarte linki") : L("Disable Open Links", "Wyłącz otwarte linki"),
             L("Emergency stop", "Zatrzymaj wszystko"), L("Settings", "Ustawienia"), L("Exit application", "Zakończ aplikację"), Controls, Availability));
         if (_ready) Main.Refresh();
+        var key = string.Join(',', ActiveEffects.Select(e => e.ActivityKey));
+        if (key != _effectKey)
+        {
+            _effectKey = key;
+            EffectsChanged?.Invoke();
+        }
     }
 
     public void EmergencyStop()
@@ -491,7 +544,7 @@ internal sealed class AppHost
 
     public void BringForward()
     {
-        if (Active == 1) ActiveWindows.Single().ShowHere();
+        if (Active == 1) ActiveEffects.Single().ShowHere();
         else Show("safety");
     }
 
@@ -528,7 +581,7 @@ internal sealed class AppHost
         _visibilityCheck.Stop();
         Application.Current!.ActualThemeVariantChanged -= SystemAppearanceChanged;
         Program.SetLauncher(null);
-        _preview?.End();
+        StopPreviews();
         foreach (var window in _remote.Values.ToArray()) window.End();
         _remote.Clear();
 #if WINDOWS

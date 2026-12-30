@@ -107,21 +107,31 @@ internal sealed partial class ShellWindow
         var state = _host.Paused ? L("Interactions are paused.", "Interakcje wstrzymane.")
             : _host.Availability.Current is "dnd" or "offline" ? L("Incoming interactions are off.", "Odbieranie interakcji jest wyłączone.")
             : _host.EffectivePermissions.Length == 0 ? L("No one can start interactions here yet.", "Nikt jeszcze nie może uruchamiać tu interakcji.")
-            : L("Only interactions you allow can start here.", "Mogą się tu uruchamiać tylko dozwolone interakcje.");
-        var hero = _ui.Card(Stack(15,
-            ResponsiveColumns("*,Auto", 14, 540, Stack(5, _ui.Title(_host.Client?.Gate.ServerLabel ?? device.Label, 24),
-                _ui.Note(state)), AvailabilityPicker()),
-            Actions(_ui.Button(L("Invite a friend", "Zaproś znajomego"), () => NewInvitation(null), "primary", "people"),
-                _ui.Button(L("New Open Link", "Nowy otwarty link"), NewOpenLink, "accent", "link"),
-                _ui.Button(L("Review permissions", "Sprawdź uprawnienia"), () => Navigate("permissions"), "flat"))), 20, _ui.Tint);
-        var activity = Stack(10, ResponsiveColumns("*,Auto", 8, 460, _ui.Title(L("Happening now", "Teraz"), 17),
-            _ui.Button(L("Manage Open Links", "Zarządzaj linkami"), () => Navigate("links"), "accent")));
-        if (_host.Active == 0) activity.Children.Add(_ui.Note(L("No active interactions", "Brak aktywnych interakcji")));
-        foreach (var window in _host.ActiveWindows)
-            activity.Children.Add(ResponsiveColumns("*,Auto", 10, 490, Stack(4, _ui.Text(window.Summary), _ui.Note(window.Phase)),
-                Actions(_ui.Button(L("Show", "Pokaż"), window.ShowHere), _ui.Button(L("Dismiss", "Zamknij"), window.Cancel, "stop"))));
-
-        return Stack(14, hero, _ui.Card(activity, 18), AccountView(async (d, api, ct) =>
+            : _host.LinksOff ? L("Open Links suspended", "Otwarte linki wstrzymane")
+            : L("Open Links enabled", "Otwarte linki włączone");
+        var machine = Columns("Auto,*", 12, _ui.Icon("desktop", _ui.Muted, 22),
+            Stack(5, _ui.Title(_host.Client?.Gate.ServerLabel ?? device.Label, 19), _ui.Note(state)));
+        var setup = _host.EffectivePermissions.Length == 0;
+        var tools = Actions(
+            _ui.Button(L("Invite a friend", "Zaproś znajomego"), () => NewInvitation(null), "primary", "people"),
+            _ui.Button(L("New Open Link", "Nowy otwarty link"), NewOpenLink, "accent", "link"),
+            _ui.Button(L("Review permissions", "Sprawdź uprawnienia"), () => Navigate("permissions"), setup ? "accent" : "flat", "permissions"));
+        var home = Stack(18, ResponsiveColumns("*,Auto", 12, 482, machine, AvailabilityPicker()), tools);
+        if (_host.Active != 0)
+        {
+            var activity = Stack(9, _ui.Title(L("Happening now", "Teraz"), 17));
+            foreach (var effect in _host.ActiveEffects)
+            {
+                var actions = Actions();
+                if (effect.Kind == "keyboard_mess" || effect.Surface?.CanFocusEffect == true)
+                    actions.Children.Add(_ui.Button(L("Show", "Pokaż"), effect.ShowHere, "accent"));
+                actions.Children.Add(_ui.Button(L("Dismiss", "Zamknij"), effect.Cancel, "stop"));
+                activity.Children.Add(ResponsiveColumns("*,Auto", 9, 448,
+                    Columns("Auto,*", 10, _ui.Icon(Playground.IconFor(effect.Kind), _ui.Accent, 17), _ui.Text(effect.Summary)), actions));
+            }
+            home.Children.Add(_ui.Card(activity, 16));
+        }
+        home.Children.Add(AccountView(async (d, api, ct) =>
         {
             var contacts = api.ContactsAsync(d, ct);
             var groups = api.GroupsAsync(d, ct);
@@ -140,7 +150,8 @@ internal sealed partial class ShellWindow
             foreach (var group in list.Take(3))
                 team.Children.Add(_ui.Button(group.Label, () => GroupDetails(group.Id), "flat"));
             team.Children.Add(_ui.Button(L("Create group", "Utwórz grupę"), () => NewGroup(d), "accent"));
-            return ResponsiveColumns("*,*", 14, 520, _ui.Card(friends, 18), _ui.Card(team, 18));
+            return ResponsiveColumns("*,*", 18, 510, friends, team);
         }));
+        return home;
     }
 }

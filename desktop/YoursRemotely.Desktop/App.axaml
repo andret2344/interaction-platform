@@ -41,5 +41,28 @@
       <Setter Property="CornerRadius" Value="8"/>
       <Setter Property="MinHeight" Value="38"/>
     </Style>
+    <!-- Treat value and spinner as a single focus target. Design.Field draws the shared ring. -->
+    <Style Selector="NumericUpDown /template/ TextBox">
+      <Setter Property="CornerRadius" Value="8,0,0,8"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="FocusAdorner" Value="{x:Null}"/>
+      <Setter Property="MinHeight" Value="36"/>
+      <Setter Property="Padding" Value="10,6"/>
+    </Style>
+    <Style Selector="NumericUpDown /template/ TextBox /template/ Border#PART_BorderElement">
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="CornerRadius" Value="8,0,0,8"/>
+      <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="NumericUpDown /template/ TextBox:focus /template/ Border">
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="CornerRadius" Value="8,0,0,8"/>
+    </Style>
+    <Style Selector="Grid.spinner > Border.ring">
+      <Setter Property="IsVisible" Value="False"/>
+    </Style>
+    <Style Selector="Grid.spinner:focus-within > Border.ring">
+      <Setter Property="IsVisible" Value="True"/>
+    </Style>
   </Application.Styles>
 </Application>

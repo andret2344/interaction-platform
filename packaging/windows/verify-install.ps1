@@ -53,6 +53,13 @@ private static extern System.IntPtr FindWindowW(string className, string title);
 // Keep null as a true Win32 wildcard. Windows PowerShell can coerce null strings to "".
 public static System.IntPtr WindowByClass(string name) { return FindWindowW(name, null); }
 public static System.IntPtr WindowByTitle(string title) { return FindWindowW(null, title); }
+[System.Runtime.InteropServices.DllImport("user32.dll", ExactSpelling=true)]
+private static extern int GetWindowLongW(System.IntPtr window, int index);
+public static bool PassiveSurface(System.IntPtr window) {
+    // Layered, transparent to pointer targeting, non-activating and absent from the taskbar.
+    const int passive = 0x80000 | 0x20 | 0x08000000 | 0x80;
+    return (GetWindowLongW(window, -20) & passive) == passive;
+}
 [System.Runtime.InteropServices.DllImport("user32.dll")]
 public static extern bool ShowWindowAsync(System.IntPtr window, int command);
 [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -504,9 +511,9 @@ try {
         Write-Output 'Invoked the installed receiver menu via a simulated shell callback. Offline status, Pause, Resume, Settings and Open passed.'
     }
 
-    # Both buttons must work in the interaction window while the service is unreachable.
+    # All cancellation controls must work while the service is unreachable, without effect chrome.
     Invoke-YoursRemotelyButton 'Playground'
-    foreach ($action in 'Dismiss', 'Emergency stop') {
+    foreach ($action in 'Stop Message', 'Stop all', 'Emergency stop') {
         Invoke-YoursRemotelyButton 'Run preview' $main
         Wait-YoursRemotelyState {
             if ((Get-YoursRemotelyPreference).safety.paused) { throw 'Playground was still paused.' }
@@ -514,8 +521,14 @@ try {
         } "Missing local Message window for $action."
         $preview = Find-YoursRemotelyPreview
         if (![Test.YoursRemotelyShell]::IsPerMonitorV2($preview)) { throw 'Preview lacks Per-Monitor V2 DPI awareness.' }
-        Wait-YoursRemotelyState { Test-YoursRemotelyControls $preview @('Dismiss', 'Emergency stop') } 'Missing preview safety controls.'
-        Invoke-YoursRemotelyButton $action $preview
+        Wait-YoursRemotelyState { [Test.YoursRemotelyShell]::PassiveSurface($preview) } 'Preview could intercept input.'
+        Wait-YoursRemotelyState {
+            Test-YoursRemotelyControls $main @('Stop Message', 'Stop all', 'Emergency stop')
+        } 'Missing Playground safety controls.'
+        if (Find-YoursRemotelyControl 'Dismiss' ([System.Windows.Automation.ControlType]::Button) $preview) {
+            throw 'Unexpected button inside a passive message.'
+        }
+        Invoke-YoursRemotelyButton $action $main
         Wait-YoursRemotelyState { (Find-YoursRemotelyPreview) -eq [IntPtr]::Zero } 'Preview stayed open after cancellation.'
         if ($app.HasExited) { throw 'Dismissing a preview closed the receiver.' }
         Write-Output "Closed an active Message preview with $action."
@@ -527,7 +540,7 @@ try {
     Invoke-YoursRemotelyButton 'Resume' $main
     Wait-YoursRemotelyState { Test-YoursRemotelyControls $main @('Pause', 'Emergency stop') } 'UI did not resume after preview Stop.'
     Wait-YoursRemotelyState { (Get-YoursRemotelyPreference).safety.paused -eq $false } 'Resume after preview Stop was not persisted.'
-    Write-Output 'Offline Message, Dismiss and preview Stop passed.'
+    Write-Output 'Offline Message, individual stop, Stop all and Emergency stop passed.'
 
     Invoke-YoursRemotelyButton 'Settings'
     if ((Get-YoursRemotelyPreference).stopShortcut -ne 'off' -or ![Test.YoursRemotelyShell]::KeyFree(0x77)) {

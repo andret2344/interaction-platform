@@ -132,7 +132,7 @@ test('installed Windows receiver runs authorized browser interactions automatica
     expect(denied.status()).toBe(403)
     expect((await denied.json()).error).toBe('permission_denied')
     await button(limited.guest, 'Reaction').click()
-    await limited.guest.getByLabel('Duration in seconds').fill('6')
+    await limited.guest.getByLabel('Duration in seconds').fill('15')
     await button(limited.guest, 'Send request').click()
     await expect(limited.guest.getByText('In progress', { exact: true })).toBeVisible()
     await receiver.step('dismissed', 'dismiss')

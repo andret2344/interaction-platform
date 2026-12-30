@@ -45,7 +45,7 @@ with tempfile.TemporaryDirectory(prefix='yr-tray-') as name:
     test = subprocess.run([
         'xvfb-run', '-a', '-s', f'-screen 0 {size}x24 -nolisten tcp -noreset', 'dbus-run-session',
         '--', 'bash', '-ec', '''
-            xfwm4 --compositor=off > "$HOME/wm.log" 2>&1 &
+            xfwm4 --compositor=on > "$HOME/wm.log" 2>&1 &
             xfce4-panel --disable-wm-check > "$HOME/panel.log" 2>&1 &
             gdbus wait --session -t 10 org.kde.StatusNotifierWatcher
             exec "$@"

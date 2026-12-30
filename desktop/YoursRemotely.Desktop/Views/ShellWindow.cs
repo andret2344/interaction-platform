@@ -255,7 +255,7 @@ internal sealed partial class ShellWindow : Window
     {
         var permissions = $"{_host.Attached}|{_host.Client?.SavingPermissions}|{string.Join(',', _host.EffectivePermissions)}";
         var controls = _host.Controls;
-        var key = $"{permissions}|{_host.Client?.Gate.ServerLabel}|{_host.Status}|{controls}|{_host.PendingSafety}|{_host.Availability.Current}|{string.Join(',', _host.ActiveWindows.Select(w => w.ActivityKey))}|{_host.Receipts.FirstOrDefault()}|{_host.Device?.Id}";
+        var key = $"{permissions}|{_host.Client?.Gate.ServerLabel}|{_host.Status}|{controls}|{_host.PendingSafety}|{_host.Availability.Current}|{string.Join(',', _host.ActiveEffects.Select(w => w.ActivityKey))}|{_host.Receipts.FirstOrDefault()}|{_host.Device?.Id}";
         if (_lastState == key) return;
         ShowNotice();
         _status.Content = _ui.Badge("●  " + _host.Status, _host.Connected && !_host.Paused ? _ui.Success : _ui.Muted, _ui.Soft);
@@ -333,52 +333,46 @@ internal sealed partial class ShellWindow : Window
         }), "primary");
         submit.IsDefault = true;
         submit.HorizontalAlignment = HorizontalAlignment.Stretch;
-        var fields = Stack(12, _ui.Title(register ? L("Join ", "Dołącz do ") + Brand.Name :
-            L("Welcome back", "Witaj ponownie"), 22));
+        var language = _ui.Button(L("Polski", "English"), () =>
+        {
+            password.Clear();
+            _prefs.Locale = L("pl", "en");
+            _host.RefreshAppearance();
+        }, "flat");
+        var heading = _ui.Title(register ? L("Join ", "Dołącz do ") + Brand.Name : L("Welcome back", "Witaj ponownie"), 22);
+        var fields = Stack(14, ResponsiveColumns("*,Auto", 10, 342, heading, language));
         if (register) fields.Children.Add(_ui.Note(L("Use 3–32 letters (a–z), digits or underscores for your handle.",
             "Nazwa użytkownika może zawierać 3–32 litery (a–z), cyfry lub znaki podkreślenia.")));
         fields.Children.Add(_ui.Field(L("Handle", "Użytkownik"), handle));
         if (register) fields.Children.Add(_ui.Field(L("Recovery email (optional)", "E-mail do odzyskiwania konta (opcjonalnie)"), email));
         fields.Children.Add(_ui.Field(L("Password", "Hasło"), password));
         fields.Children.Add(submit);
-        if (!register) fields.Children.Add(_ui.Button(L("Forgot password?", "Nie pamiętasz hasła?"), () =>
-        {
-            password.Clear();
-            _host.Alert(null);
-            _body.Content = Recovery();
-        }, "flat"));
-        fields.Children.Add(_ui.Button(register ? L("I already have an account", "Mam już konto") :
+        var account = _ui.Button(register ? L("I already have an account", "Mam już konto") :
             L("Create an account", "Załóż konto"), () =>
         {
             password.Clear();
             _register = !register;
             _host.Alert(null);
             FillBody();
-        }, "flat"));
-        var login = _ui.Card(fields);
-        login.VerticalAlignment = VerticalAlignment.Top;
-        var welcome = Stack(19,
-            _ui.Badge(L("Welcome", "Witaj")),
-            _ui.Title(L("You choose what happens here.", "Ty decydujesz, co się dzieje."), 27),
-            Feature("shield", L("You’re in control", "Masz kontrolę"),
-                L("Your friends need your permission to send interactions. Emergency stop works offline.",
-                  "Znajomi potrzebują Twojej zgody na wysyłanie interakcji. Zatrzymanie działa offline.")),
-            Feature("desktop", L("Stays in your tray", "Działa w zasobniku"),
-                _host.TrayAvailable ?
-                    L("Close the window to stay connected. Choose Exit in the tray to quit.",
-                      "Zamknij okno, aby utrzymać połączenie. Wybierz Zakończ w zasobniku, aby wyjść.") :
-                    L("No tray detected. Closing will exit this app.", "Nie wykryto zasobnika. Zamknięcie zakończy aplikację.")),
-            _ui.Button(L("Try Playground offline", "Wypróbuj offline"), () => Navigate("play"), "accent", "play"),
-            _ui.Button(L("Polski", "English"), () => { _prefs.Locale = L("pl", "en"); _host.RefreshAppearance(); }, "flat"));
-        welcome.Margin = new Thickness(6, 14, 14, 0);
-        return ResponsiveColumns("0.92*,1.12*", 20, 650, welcome, login);
-    }
-
-    private Control Feature(string glyph, string title, string description)
-    {
-        var icon = _ui.Card(_ui.Icon(glyph), 11, _ui.Tint);
-        icon.VerticalAlignment = VerticalAlignment.Top;
-        return Columns("Auto,*", 14, icon, Stack(5, _ui.Title(title, 15), _ui.Note(description)));
+        }, "accent");
+        if (register) fields.Children.Add(account);
+        else fields.Children.Add(ResponsiveColumns("Auto,*", 8, 382, account,
+            _ui.Button(L("Forgot password?", "Nie pamiętasz hasła?"), () =>
+            {
+                password.Clear();
+                _host.Alert(null);
+                _body.Content = Recovery();
+            }, "flat")));
+        var login = _ui.Card(fields, 24);
+        var form = Stack(17, login, ResponsiveColumns("*,Auto", 8, 358,
+            _ui.Note(_host.TrayAvailable && _prefs.CloseToTray
+                ? L("Closing keeps the app in the tray. Choose Exit to quit.",
+                    "Po zamknięciu aplikacja działa w zasobniku. Wybierz Zakończ, aby wyjść.")
+                : L("Closing the window exits the app.", "Zamknięcie okna kończy działanie aplikacji.")),
+            _ui.Button(L("Try Playground offline", "Wypróbuj offline"), () => Navigate("play"), "flat", "play")));
+        form.MaxWidth = 474;
+        form.Margin = new Thickness(0, 24, 0, 12);
+        return form;
     }
 
     private Control AvailabilityPicker()

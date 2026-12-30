@@ -80,10 +80,10 @@ def run(scale):
 
             width, height = size(window)
             assert abs(width - px(1080)) <= 2 and abs(height - px(732)) <= 2, (scale, width, height)
-            label('welcome back', 630, 100, 380, 55)
+            label('welcome back', 424, 127, 289, 57)
             label('emergency stop', 884, 16, 186, 55)
-            click(716, 415)
-            label('join yours remotely', 627, 98, 385, 58)
+            click(505, 406)
+            label('join yours remotely', 424, 127, 345, 57)
             click(103, 262)
             label('settings', 228, 15, 188, 62)
             label('appearance', 242, 90, 321, 54)
@@ -104,25 +104,29 @@ def run(scale):
             # Locate the actual painted primary action, independent of platform text metrics.
             def button():
                 strip = sp.check_output([*capture, '-window', window, '-crop',
-                    f'1x{px(485)}+{px(510)}+{px(182)}', '-depth', '8', 'rgb:-'], timeout=5)
+                    f'1x{px(534)}+{px(496)}+{px(182)}', '-depth', '8', 'rgb:-'], timeout=5)
                 ys = [n // 3 for n in range(0, len(strip), 3) if strip[n:n+3] == bytes.fromhex('604bdb')]
                 return 182 + ys[len(ys)//2] / scale if len(ys) > px(18) else None
 
             click(525, wait(button, 'Run preview action was clipped'))
             target = wait(lambda: visible(preview), 'Preview did not open')
             sleep(.35)
-            assert abs(size(target)[0] - px(490)) <= 2
-            assert 'dismiss' in words(target)
+            assert abs(size(target)[0] - min(px(660), 2360 * .58)) <= 2, (scale, size(target))
+            assert 'thinking' in words(target) and 'dismiss' not in words(target)
             x('key', 'Escape')
-            wait(lambda: not visible(preview), 'Escape did not dismiss preview')
-            click(310, 187)
+            sleep(.12)
+            assert visible(preview) == target, 'Escape must not dismiss an effect'
+            click(995, 117)
+            wait(lambda: not visible(preview), 'Playground could not stop message')
+            click(310, 168)
             click(525, wait(button, 'Overlay action was clipped'))
             target = wait(lambda: visible(preview), 'Overlay did not open')
             sleep(.32)
-            assert abs(size(target)[0] - px(580)) <= 2
-            assert 'emergency stop' in words(target)
-            x('key', 'Escape')
-            wait(lambda: not visible(preview), 'Escape did not dismiss overlay')
+            assert abs(size(target)[0] - min(px(900), 2360 * .52)) <= 2, (scale, size(target))
+            assert 'emergency stop' not in words(target)
+            label('emergency stop', 884, 16, 186, 55)
+            click(995, 117)
+            wait(lambda: not visible(preview), 'Playground could not stop overlay')
             x('windowsize', '--sync', window, px(850), px(555))
             sleep(.3)
             x('windowminimize', window)
@@ -142,6 +146,8 @@ def run(scale):
             if app.poll() is None:
                 app.terminate()
     wait(lambda: not registered(), 'Previous tray item remained after Exit')
+    # A stationary pointer can trigger a tooltip over Exit while the compact sidebar is loading.
+    x('mousemove', 8, 8)
     with sp.Popen([exe, '--startup'], env=env) as app:
         try:
             wait(registered, 'Sign-in startup did not register a tray icon')
@@ -237,7 +243,7 @@ def clock_notice(language, offset, guidance, stop):
                 wait(registered, 'Tray unavailable')
                 sleep(.8)
                 x('windowactivate', '--sync', window)
-                for left, top in [(725, 188), (926, 260)]:
+                for left, top in [(602, 229), (611, 303)]:
                     x('mousemove', '--window', window, left, top, 'click', '1')
                     sp.run(['xdotool', 'type', '--delay', '13', '--file', '-'],
                            input=secrets.token_hex(10).encode(), check=True, timeout=5)

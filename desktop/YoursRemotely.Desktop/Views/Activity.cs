@@ -96,6 +96,7 @@ internal sealed partial class ShellWindow
         var checks = new List<Control>();
         foreach (var (kind, module) in _host.Catalog.Interactions)
         {
+            if (kind is "sound" or "keyboard_mess") continue;
             checks.Add(Setting(module.Title.In(_prefs.Locale), !_prefs.MutedKinds.Contains(kind), enabled =>
             {
                 if (enabled) _prefs.MutedKinds.Remove(kind);

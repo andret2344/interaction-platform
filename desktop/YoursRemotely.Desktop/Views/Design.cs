@@ -236,6 +236,20 @@ internal sealed class Design(Preferences prefs)
     public StackPanel Field(string title, Control input)
     {
         AutomationProperties.SetName(input, title);
+        if (input is NumericUpDown)
+        {
+            // Paint above both template parts so the editor's focus background cannot clip the ring.
+            input = new Grid
+            {
+                Classes = { "spinner" },
+                Children =
+                {
+                    input,
+                    new Border { Classes = { "ring" }, IsHitTestVisible = false, CornerRadius = new CornerRadius(8),
+                        BorderBrush = Accent, BorderThickness = new Thickness(2) },
+                },
+            };
+        }
         return Stack(5, Text(title, 13, Ink, FontWeight.SemiBold), input);
     }
 
@@ -269,6 +283,15 @@ internal sealed class Design(Preferences prefs)
             "arrow" => "M5 19 L19 5 M6 5 H19 V18",
             "check" => "M4 13 L10 19 21 5",
             "clock" => "M12 2 A10 10 0 1 1 11.99 2 M12 6 V12 L16 14",
+            "heart" => "M12 21 L3 12 C-2 4 7 0 12 6 C17 0 26 4 21 12 Z",
+            "image" => "M3 3 H21 V21 H3 Z M3 17 L9 11 L13 15 L16 12 L21 17 M15 7 A1 1 0 1 0 17 7 A1 1 0 1 0 15 7",
+            "keyboard" => "M2 5 H22 V19 H2 Z M6 9 H7 M11 9 H12 M16 9 H17 M6 12 H7 M11 12 H12 M16 12 H17 M8 15 H16",
+            "sound" => "M3 9 H7 L12 5 V19 L7 15 H3 Z M16 9 Q19 12 16 15 M19 6 Q25 12 19 18",
+            "shuffle" => "M3 6 H6 Q9 6 12 12 Q15 18 18 18 H21 M18 15 L21 18 L18 21 M3 18 H6 Q8 18 9 16 M15 8 Q16 6 18 6 H21 M18 3 L21 6 L18 9",
+            "pointer" => "M4 3 L20 11 L13 13 L11 20 Z M15 15 L21 21",
+            "quiz" => "M12 2 A10 10 0 1 1 11.99 2 M9 9 Q9 5 13 6 Q18 8 13 12 Q12 13 12 14 M12 17 V17.2",
+            "choice" => "M3 5 L5 7 L8 3 M11 6 H21 M3 12 H6 M11 12 H21 M3 18 H6 M11 18 H21",
+            "focus" => "M3 9 V3 H9 M15 3 H21 V9 M21 15 V21 H15 M9 21 H3 V15 M12 8 A4 4 0 1 0 12.01 8",
             "message" => "M4 3 H20 Q22 3 22 5 V16 Q22 18 20 18 H9 L3 22 V5 Q3 3 4 3 Z M7 9 H17 M7 13 H13",
             _ => "M12 3 V21 M3 12 H21",
         };

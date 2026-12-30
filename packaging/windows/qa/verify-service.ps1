@@ -93,7 +93,7 @@ password=$root
 ALTER USER 'root'@'localhost' IDENTIFIED BY '$root';
 CREATE DATABASE yoursremotely CHARACTER SET utf8mb4;
 CREATE USER 'yr_qa'@'127.0.0.1' IDENTIFIED BY '$password';
-GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON yoursremotely.* TO 'yr_qa'@'127.0.0.1';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES, DROP ON yoursremotely.* TO 'yr_qa'@'127.0.0.1';
 "@)
     $init = Start-YoursRemotelyService $mysql @("--defaults-file=$config", '--initialize-insecure', "--init-file=$sql")
     if (!$init.WaitForExit(90000) -or $init.ExitCode -ne 0) { throw 'Private MySQL initialization failed.' }

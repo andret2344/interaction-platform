@@ -33,6 +33,7 @@ internal sealed partial class ShellWindow
             checks[kind] = checkbox;
         }
         section.Children.Add(ResponsiveGrid("*,*", 18, 4, 412, checks.Values.ToArray()));
+        section.Children.Add(EffectWarnings(checks));
         var save = _ui.Button(L("Save permissions", "Zapisz uprawnienia"), () => _host.Run(async () =>
         {
             var selected = checks.Where(c => c.Value.IsChecked == true).Select(c => c.Key).ToArray();
@@ -76,11 +77,12 @@ internal sealed partial class ShellWindow
                 "Wstrzymanie interakcji lub linków kończy sesje gości. Wznowienie nie odtwarza próśb.")),
             Columns("*,Auto", 10, _ui.Title(L("Activity", "Aktywność"), 16),
                 _ui.Badge(L($"{_host.Active} active", $"Aktywne: {_host.Active}"))));
-        foreach (var window in _host.ActiveWindows)
+        foreach (var window in _host.ActiveEffects)
         {
             list.Children.Add(Columns("*,Auto,Auto", 10,
                 Stack(4, _ui.Text(window.Summary, 14), _ui.Note(window.Phase)),
-                _ui.Button(L("Show", "Pokaż"), window.ShowHere, "accent"),
+                window.Kind == "keyboard_mess" || window.Surface?.CanFocusEffect == true
+                    ? _ui.Button(L("Show", "Pokaż"), window.ShowHere, "accent") : new Border(),
                 _ui.Button(L("Dismiss", "Zamknij"), window.Cancel)));
         }
         list.Children.Add(_ui.Button(L("Manage sessions and blocks", "Zarządzaj sesjami i blokadami"), () => Web("/safety"), "accent", "arrow"));

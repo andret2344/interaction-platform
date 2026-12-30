@@ -6,6 +6,24 @@ namespace YoursRemotely.Desktop.Views;
 
 internal sealed partial class ShellWindow
 {
+    private Control EffectWarnings(Dictionary<string, CheckBox> options)
+    {
+        var warnings = Stack(6);
+        void Add(string kind, string note)
+        {
+            if (!options.TryGetValue(kind, out var option)) return;
+            var text = _ui.Note(note);
+            text.IsVisible = option.IsChecked == true;
+            option.IsCheckedChanged += (_, _) => text.IsVisible = option.IsChecked == true;
+            warnings.Children.Add(text);
+        }
+        Add("open_tab", L("Only allow people you trust. Websites open automatically and may see your IP address. Close tabs in the browser.",
+            "Zezwól tylko zaufanym osobom. Strony otwierają się automatycznie i mogą poznać Twój adres IP. Karty zamykasz w przeglądarce."));
+        Add("keyboard_mess", _host.Catalog.Interactions["keyboard_mess"].Description.In(_prefs.Locale));
+        Add("image_overlay", _host.Catalog.Interactions["image_overlay"].Description.In(_prefs.Locale));
+        return warnings;
+    }
+
     private sealed record ScopeForm(Control View, Func<string[]> Read);
 
     private ScopeForm ScopeEditor(IEnumerable<string> allowed, string[] previous, Preset[] templates)
@@ -36,6 +54,7 @@ internal sealed partial class ShellWindow
             content.Children.Add(feedback);
         }
         content.Children.Add(ResponsiveGrid("*,*", 15, 3, 395, options.Values.ToArray()));
+        content.Children.Add(EffectWarnings(options));
         return new ScopeForm(content, () =>
         {
             var types = Selected();
