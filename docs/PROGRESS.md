@@ -13,6 +13,8 @@ Branch `develop/interaction-platform` from `a6bbb8d`. Use `git log -1 --oneline`
 * Portable ZIP SHA-256 from both builds is `c4951998cb6b5b59552136f91103f68753fd7ee872e6404db76ccddb6b2a4a29`.
 * Service archive SHA-256 from the service job is `dd77b0969db4273d635eadbbc9fbcf4d9d1c24b111303b511a8abe68fc186301`. These hashes apply to files inside the Actions downloads.
 
+The [platform checks for `2d7c8c7`](https://github.com/andret2344/interaction-platform/actions/runs/52758499096) passed all six jobs. This revision includes the new release workflow and a browser deadline fix. Its desktop source and installer inputs are unchanged. The [updated service bundle](https://github.com/andret2344/interaction-platform/actions/runs/52758499096/artifacts/18243403501) has the same service contract. The local and hosted service builds produced SHA-256 `c6ee78b2a750cdb40944b1dd9f5cca987d7376f66f6e45f2b4de335875d06dbc`.
+
 ## 0.2.1 review history
 
 **Yours Remotely 0.2.1** was built from `28c7876`. The two Windows and six platform jobs passed. The repository and branch keep their existing names. No public service has been deployed.
@@ -1275,3 +1277,10 @@ Moved execution, time limits, cancellation and reporting into one session per au
 
 * In the browser, entering 600 in a selected typing deadline previously hid the field by selecting the internal safety limit. Keep the optional deadline visible and clamp to 599 seconds like the native control. The checkbox alone turns off the user deadline. Passed the web build, 65 unit tests and the mobile browser journey, including this boundary and all three new effects.
 * The isolated Linux job on 3eb9927 ran for over 12 minutes in a combined step that had previously taken under three. Split dependency setup, offline release tests, Playground and scaling. Bound the interactive checks and cleanup of a stuck test child so failures report the affected step. The other five platform jobs and both Windows jobs passed.
+
+## 150 · Confirm release separation and test the packaged service
+
+* On 3eb9927 the slow step was downloading Ubuntu packages. The next push superseded that job. The 2d7c8c7 branch push ran only the platform workflow. All six jobs passed. The previous successful Windows installer still matches the desktop sources. No tag or draft was requested for this verification.
+* Hosted checks passed 113 PHP tests with 13,287 assertions, PHPStan, dependency audits, 65 web unit tests, three protocol tests, six Chromium scenarios, four each in Firefox and WebKit, 33 Windows settings and DPAPI tests, five offline release tests and the installed-toolchain checks. The desktop offline run passed 107 with three live cases skipped. Compose passed 109 with only the private mailbox case skipped. Browser-to-tray delivery, forced disconnection, cache outage and gateway recovery also passed.
+* Independently extracted and verified the locally built service archive from 2d7c8c7. The digest matched the runner. Passed all 110 .NET tests including the mailbox, the Chromium-to-tray journey and the concurrency sample over private loopback HTTPS and WSS. During three simultaneous deliveries, nine visits and six competing requests, the last receiver observed Stop after 228.5 ms. This measures a local service snapshot, not an end-to-end performance guarantee.
+* Passed all five simulated scales and both clock warnings, the Chromium visit history and real rate limit retry, the database benchmark with 5,000 archived interactions, and the two-instance MySQL restore rehearsal with interrupted withdrawal and a repeat check. Removed stale references to a balance from the rehearsal output and guide. Test accounts were synthetic. The native Windows 10 and 11 matrix, physical monitor transitions, real browser dispatch and signing remain outstanding.

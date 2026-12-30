@@ -230,7 +230,7 @@ def rehearse(tmp, release):
         check(target.sql("SELECT COUNT(*) FROM audit WHERE event = 'service_restored'") == '4', 'Duplicate recovery events')
         target.php('app', 'prune.php', '--apply')
         target.php('app', 'verify', data=fixture, fixture=True)
-        print('Rejected old access. Confirmed deletion, block, password change, balance and cancelled work after a second run.')
+        print('Rejected old access. Confirmed deletion, block, password change and cancelled work after a second run.')
 
 
 def main():
