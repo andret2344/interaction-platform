@@ -18,6 +18,14 @@ function choose(key: string, value: string) {
   data.value.config[key] = value
   if (key === 'motion' && value !== 'solo') delete data.value.config.position
 }
+const maxDuration = computed(() => module.value.duration.max - (data.value.kind === 'typing' ? 1 : 0))
+const duration = computed({
+  get: () => data.value.duration,
+  set: (seconds: number) => {
+    // The full typing safety limit means no user deadline. Only the checkbox can select it.
+    data.value.duration = data.value.kind === 'typing' && seconds > maxDuration.value ? maxDuration.value : seconds
+  },
+})
 function deadline(enabled: boolean) {
   data.value.duration = enabled ? 60 : module.value.duration.default
 }
@@ -109,8 +117,8 @@ function remove(index: number) {
   <small v-if="data.kind === 'typing' && !showsDuration(data)">{{ t('Ends on completion. Safety stop after 10 minutes.', 'Kończy się po przepisaniu tekstu. Zabezpieczenie zatrzyma je po 10 minutach.') }}</small>
   <label v-if="showsDuration(data)" class="field">
     {{ t('Duration in seconds', 'Czas w sekundach') }}
-    <input v-model.number="data.duration" type="number" required step="1" :min="module.duration.min" :max="module.duration.max - (data.kind === 'typing' ? 1 : 0)" />
-    <small>{{ module.duration.min }}–{{ module.duration.max - (data.kind === 'typing' ? 1 : 0) }} {{ t('seconds', 'sekund') }}</small>
+    <input v-model.number="duration" type="number" required step="1" :min="module.duration.min" :max="maxDuration" />
+    <small>{{ module.duration.min }}–{{ maxDuration }} {{ t('seconds', 'sekund') }}</small>
   </label>
 </template>
 

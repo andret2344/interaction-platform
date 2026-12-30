@@ -164,6 +164,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
   desktop:
+    timeout-minutes: 18
     strategy:
       fail-fast: false
       matrix:
@@ -210,12 +211,17 @@ jobs:
         working-directory: .
         run: /usr/bin/python3 tests/windows_release.py
       - name: Verify the offline Playground with a private display and audio sink
+        timeout-minutes: 6
         if: runner.os == 'Linux'
         working-directory: .
         run: |
           dotnet build desktop/YoursRemotely.Desktop -f net10.0 -c Release --no-restore -p:YoursRemotelyReview=true
           YR_BUILD_CONFIGURATION=Release ./scripts/verify-tray --playground
-          YR_BUILD_CONFIGURATION=Release ./scripts/verify-tray --scaling
+      - name: Check five desktop scales, themes and tray restore
+        if: runner.os == 'Linux'
+        timeout-minutes: 6
+        working-directory: .
+        run: YR_BUILD_CONFIGURATION=Release ./scripts/verify-tray --scaling
   compose:
     runs-on: ubuntu-latest
     timeout-minutes: 18

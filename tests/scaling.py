@@ -57,6 +57,17 @@ def words(target, crop=None):
     return ' '.join(read.stdout.decode().lower().split())
 
 
+def stop_child(app):
+    # A failed assertion must not disappear behind Popen.__exit__ waiting on a stuck UI.
+    if app.poll() is not None:
+        return
+    app.terminate()
+    try:
+        app.wait(timeout=3)
+    except sp.TimeoutExpired:
+        app.kill()
+
+
 def run(scale):
     def px(value):
         return round(value * scale)
@@ -143,8 +154,7 @@ def run(scale):
             saved = json.loads(prefs.read_text(encoding='utf-8'))['mainWindow']
             assert abs(saved['width'] - 850) <= 2 and abs(saved['height'] - 555) <= 2
         finally:
-            if app.poll() is None:
-                app.terminate()
+            stop_child(app)
     wait(lambda: not registered(), 'Previous tray item remained after Exit')
     # A stationary pointer can trigger a tooltip over Exit while the compact sidebar is loading.
     x('mousemove', 8, 8)
@@ -164,8 +174,7 @@ def run(scale):
             click(36, 524)
             assert app.wait(timeout=5) == 0
         finally:
-            if app.poll() is None:
-                app.terminate()
+            stop_child(app)
     if scale == 1.5:
         # A partial but well-formed file must not start an unattended receiver.
         wait(lambda: not registered(), 'Previous tray item remained before recovery test')
@@ -185,8 +194,7 @@ def run(scale):
                 assert recovered['safety']['paused'] and recovered['safety']['linksOff']
                 assert not recovered['permissions'] and not recovered['encryptedDevice']
             finally:
-                if app.poll() is None:
-                    app.terminate()
+                stop_child(app)
         print('Passed visible, paused sign-in startup with incomplete safety state', flush=True)
     print(f'Passed {px(100)}% sign-in, registration, themes, preview, overlay, safety, tray and restart', flush=True)
 
@@ -265,8 +273,7 @@ def clock_notice(language, offset, guidance, stop):
                 x('mousemove', '--window', window, 36, 524, 'click', '1')
                 assert app.wait(timeout=6) == 0
             finally:
-                if app.poll() is None:
-                    app.terminate()
+                stop_child(app)
                 service.shutdown()
     wait(lambda: not registered(), 'Tray item remained after Exit')
     print(f'Passed {language} clock warning, retry, compact safety controls and Exit', flush=True)
