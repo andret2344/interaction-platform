@@ -2,6 +2,8 @@
 
 Start at the repository root. [Progress](PROGRESS.md) records executed commands, observed failures, fixes and results. A checklist below is a procedure, not evidence that a specific machine passed it.
 
+On Linux with `python3-yaml` installed, run `/usr/bin/python3 tests/windows_release.py -v`. It executes the release workflow's tag checks and draft shell step with temporary files, a local substitute for the GitHub CLI and no credentials. Check that bad tags, changed hashes, a moved tag and duplicate releases fail. These tests are separate from the [installed Windows checks](WINDOWS.md#hosted-windows-service-check) and creating a real draft. After the workflow change, a normal development push must run platform CI without the installer workflow.
+
 ## Test boundaries
 
 * Use a disposable checkout, generated credentials and a **separate, empty** MySQL database and Redis database. Do not use shared accounts, an existing production database, or a working gateway that serves other users. Tests create and delete synthetic data, exercise throttling, consume wakeups and intentionally interrupt sessions. Use a single gateway per database. Stop it before running PHP unit tests.
@@ -273,7 +275,7 @@ Perform the same eleven steps by hand on Windows. Use one synthetic owner, a new
 | 3 | After sign-in, open **Permissions**, select Message and save. Create the scoped Open Link. | Enabling a type grants nobody access by itself. The form explains automatic delivery. A complete URL is shown once with the selected scope and limits. |
 | 4 | Click **X**. | The main window vanishes. The icon and receiver remain reachable. The web device stays online. |
 | 5 | Open the URL in the private browser. | No registration or installation. The fragment disappears. Only Message is offered. |
-| 6 | Send a message with an unambiguous synthetic phrase. | It appears automatically in a visible interaction window. The dashboard stays hidden. The browser reports the active interaction. There is no approval prompt. |
+| 6 | Send a message with an unambiguous synthetic phrase. | It appears automatically on a translucent, borderless surface. The dashboard stays hidden. The browser reports the active interaction. There is no approval prompt. |
 | 7 | Open Playground and check the message source and time left. Stop its row, then send another message. | Only the first request is cancelled. The new effect starts under the same grant. Stop all and Emergency stop are reachable. |
 | 8 | Revoke the link while the request is executing. Repeat with another link and tray **Emergency stop**. | The relevant windows close and work is cancelled. Emergency also pauses the account and suspends links after service confirmation. |
 | 9 | Try the old guest session and URL again. | The old session cannot submit. A revoked URL is permanently invalid. The harness independently checks HTTP 410 for an ended visit. |
@@ -324,7 +326,7 @@ Use separate, fully patched x64 machines under a standard account. Include an el
 | Explicit Exit while receiving stops audio, closes active windows and ends the process. Verify network presence clears and no automatic restart occurs. | ☐ | ☐ |
 | Uninstall and verify the per-user files and startup entry are removed. Check portable removal separately. Revoke a retained device in web Settings. | ☐ | ☐ |
 
-The [hosted Windows job](WINDOWS.md#hosted-windows-service-check) tests setup, launch, close behavior, single-instance handoff, visible Stop, Pause and Exit in a compact window, offline Stop and resume, Dismiss and Stop in a live Playground preview, a deliberately blocked settings save with local Stop and automatic retry, optional startup registration and removal, accessible Exit and uninstall on an ephemeral runner. With a taskbar it also checks close-to-tray, minimize restoration, start minimized and close-to-exit. The test asks the public shell API for the first WinForms notification icon on the receiver's own UI thread and checks its rectangle after close, minimize and Exit. It uses simulated notification callbacks to restore and open the receiver's menu, then invokes real menu items offline and with a live guest.
+The [hosted Windows job](WINDOWS.md#hosted-windows-service-check) tests setup, launch, close behavior, single-instance handoff, visible Stop, Pause and Exit in a compact window, offline Stop and resume, individual Stop and Stop all controls in Playground, a deliberately blocked settings save with local Stop and automatic retry, optional startup registration and removal, accessible Exit and uninstall on an ephemeral runner. With a taskbar it also checks close-to-tray, minimize restoration, start minimized and close-to-exit. The test asks the public shell API for the first WinForms notification icon on the receiver's own UI thread and checks its rectangle after close, minimize and Exit. It uses simulated notification callbacks to restore and open the receiver's menu, then invokes real menu items offline and with a live guest.
 
 The live Windows test toggles session persistence off and on, confirms Stop, exits and resumes the account in a browser. The same device must reconnect after relaunch and deny new delivery until explicit local resume. Removing that device must clear the saved sign-in. A further relaunch must show the enrollment form with the local veto intact.
 

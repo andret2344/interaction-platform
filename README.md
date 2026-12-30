@@ -8,7 +8,7 @@ Share a message, a quiz or a short break with someone at their desktop. You choo
 
 [Try it locally](#start-the-local-service) · [Walkthrough](docs/WALKTHROUGH.md) · [Windows setup](docs/WINDOWS.md) · [Safety and privacy](docs/SECURITY.md) · [API](docs/API.md) · [Deployment](docs/DEPLOYMENT.md)
 
-See [current downloads and checksums](docs/PROGRESS.md#current-review-status) or open a successful GitHub Actions run on the development branch. **Check Yours Remotely for Windows** provides the installer and portable ZIP under `yours-remotely-windows-x64-unsigned`. **Check Yours Remotely** provides the [Debian service archive](docs/DEPLOYMENT.md#1-build-on-a-trusted-linux-machine) under `yours-remotely-service-bundle`. Both downloads expire after seven days. The local Compose setup builds the service directly from source.
+**Windows builds** are prepared [on demand or from a version tag](docs/WINDOWS.md#prepare-a-draft-release). The Windows x64 setup EXE, portable ZIP and both SHA-256 files go into a draft GitHub prerelease for review. The workflow never publishes a release. See [current review status](docs/PROGRESS.md#current-review-status) for tested revisions. Ordinary pushes to the development branch still provide the [Debian service archive](docs/DEPLOYMENT.md#1-build-on-a-trusted-linux-machine) under `yours-remotely-service-bundle` for seven days. The local Compose setup builds the service directly from source.
 
 ![A guest message is running on the connected desktop through the Coffee break link.](docs/screens/home.png)
 

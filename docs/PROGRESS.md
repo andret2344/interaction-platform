@@ -6,7 +6,12 @@ Branch `develop/interaction-platform` from `a6bbb8d`. Use `git log -1 --oneline`
 
 ## Current review status
 
-The 0.3.0 development build adds the desktop effects, Playground controls and a smaller dashboard. Use matching desktop and service builds. The earlier review artifacts below predate these changes. Hosting and signing remain pending.
+**Yours Remotely 0.3.0** · tested Windows review build from `3eb9927`. The [installed Windows run](https://github.com/andret2344/interaction-platform/actions/runs/52756182826) passed, including startup, reinstalls, the live guest journey, revocation after restart and removal. These are unsigned loopback review packages. No public release or service has been deployed.
+
+* [Windows setup EXE, portable ZIP and both checksums](https://github.com/andret2344/interaction-platform/actions/runs/52756182826/artifacts/18243677569) and the [matching service bundle](https://github.com/andret2344/interaction-platform/actions/runs/52756182829/artifacts/18243670827) are Actions downloads retained until 6 January 2027. Sign in to GitHub to download. See [how to prepare future builds](WINDOWS.md#prepare-a-draft-release) and the [manual Windows checklist](TESTING.md#windows-10-and-11-acceptance).
+* Setup EXE SHA-256 from the runner is `3a5797c9cb3e2306591e3e2507bcda74c23294d976a6932c0310128ad65b7a26`.
+* Portable ZIP SHA-256 from both builds is `c4951998cb6b5b59552136f91103f68753fd7ee872e6404db76ccddb6b2a4a29`.
+* Service archive SHA-256 from the service job is `dd77b0969db4273d635eadbbc9fbcf4d9d1c24b111303b511a8abe68fc186301`. These hashes apply to files inside the Actions downloads.
 
 ## 0.2.1 review history
 
@@ -1255,3 +1260,8 @@ Moved execution, time limits, cancellation and reporting into one session per au
 
 * In the hosted check for 2da45ac the service, Compose, browsers, web and Windows desktop jobs passed. The Windows package check passed 109 .NET tests with one mailbox-only test skipped. Delivery, revocation, reconnection and emergency stop passed. After reinstall the driver looked for a retired dashboard action. Assert the current **New Open Link** action together with **Resume**, **Emergency stop** and **Exit application**. Keep the subsequent veto, protected profile and account revocation checks.
 * The Linux Playground test used absolute desktop positions despite different window manager offsets. Use the same window-relative input as the scaling suite and keep checking the rendered selection. Passed the full isolated Playground scenario locally after this change. Hosted confirmation pending.
+
+## 147 · On-demand Windows draft releases
+
+* Ordinary branch and PR checks keep the Windows build and desktop tests. A version tag or manual run triggers the installer workflow, including the same platform checks, repeat ZIP build, installation and live browser delivery. Only the draft job has write permission. It rechecks the tag, commit, file names and SHA-256 values before attaching the two unsigned packages and both checksums. Existing drafts or releases block replacement. Manual dispatch can also build without a draft.
+* Passed actionlint 1.7.9 and five Linux tests that run the workflow shell steps offline against synthetic files and a substitute CLI. Covered a pushed candidate, manual targeting, malformed and mismatched tags, moved refs, duplicate releases and an altered EXE. The manual button requires the workflow on the default branch. Version-tag pushes work from this development branch. No tag or release was created, and no deployment, MSI, WinGet or signing change was made.

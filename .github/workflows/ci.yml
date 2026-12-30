@@ -1,5 +1,9 @@
 name: Check Yours Remotely
-on: [push, pull_request]
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_call:
 permissions:
   contents: read
 concurrency:
@@ -195,12 +199,20 @@ jobs:
         run: |
           dotnet test YoursRemotely.Tests --no-restore -c Debug --filter FullyQualifiedName~CompiledServiceUsesHttps
           dotnet test YoursRemotely.Tests --no-restore -c Release -p:YoursRemotelyReview=true --filter FullyQualifiedName~CompiledServiceUsesHttps
-      - name: Verify the offline Playground with a private display and audio sink
+      - name: Install Linux desktop and workflow test dependencies
         if: runner.os == 'Linux'
         working-directory: .
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends dbus-x11 xfwm4 xfce4-panel xvfb xauth xdotool imagemagick tesseract-ocr tesseract-ocr-eng pulseaudio pulseaudio-utils
+          sudo apt-get install -y --no-install-recommends dbus-x11 xfwm4 xfce4-panel xvfb xauth xdotool imagemagick tesseract-ocr tesseract-ocr-eng pulseaudio pulseaudio-utils python3-yaml
+      - name: Exercise draft releases offline
+        if: runner.os == 'Linux'
+        working-directory: .
+        run: /usr/bin/python3 tests/windows_release.py
+      - name: Verify the offline Playground with a private display and audio sink
+        if: runner.os == 'Linux'
+        working-directory: .
+        run: |
           dotnet build desktop/YoursRemotely.Desktop -f net10.0 -c Release --no-restore -p:YoursRemotelyReview=true
           YR_BUILD_CONFIGURATION=Release ./scripts/verify-tray --playground
           YR_BUILD_CONFIGURATION=Release ./scripts/verify-tray --scaling

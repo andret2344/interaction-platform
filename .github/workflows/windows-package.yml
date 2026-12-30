@@ -1,56 +1,54 @@
-name: Check Yours Remotely for Windows
+name: Prepare Yours Remotely for Windows
 on:
-  workflow_dispatch:
-  pull_request:
-    paths:
-      - 'desktop/**'
-      - 'contracts/catalog.v1.json'
-      - 'contracts/activity-events.v1.json'
-      - 'contracts/service-origin.txt'
-      - 'packaging/windows/**'
-      - 'web/e2e/windows.spec.ts'
-      - 'web/e2e/receiver.ts'
-      - 'web/e2e/support.ts'
-      - 'web/e2e/guestPrivacy.ts'
-      - 'web/e2e/origin.ts'
-      - 'web/e2e/reporter.ts'
-      - 'web/playwright.config.ts'
-      - 'scripts/package-windows.py'
-      - '.github/workflows/windows-package.yml'
   push:
-    branches: ['develop/**']
-    paths:
-      - 'desktop/**'
-      - 'contracts/catalog.v1.json'
-      - 'contracts/activity-events.v1.json'
-      - 'contracts/service-origin.txt'
-      - 'packaging/windows/**'
-      - 'web/e2e/windows.spec.ts'
-      - 'web/e2e/receiver.ts'
-      - 'web/e2e/support.ts'
-      - 'web/e2e/guestPrivacy.ts'
-      - 'web/e2e/origin.ts'
-      - 'web/e2e/reporter.ts'
-      - 'web/playwright.config.ts'
-      - 'scripts/package-windows.py'
-      - '.github/workflows/windows-package.yml'
+    tags: ['v[0-9]+.[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+']
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: Create a draft prerelease with the verified Windows files
+        type: boolean
+        default: true
+
 permissions:
   contents: read
 concurrency:
   group: windows-package-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 env:
   DOTNET_GENERATE_ASPNET_CERTIFICATE: 'false'
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
 
 jobs:
+  checks:
+    if: github.event_name == 'workflow_dispatch' || !github.event.deleted
+    uses: ./.github/workflows/ci.yml
+
   test-service:
+    if: github.event_name == 'workflow_dispatch' || !github.event.deleted
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
       digest: ${{ steps.build.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check the release tag against the desktop version
+        id: version
+        shell: bash
+        run: |
+          version=$(python3 -c 'import xml.etree.ElementTree as ET; print(ET.parse("desktop/YoursRemotely.Desktop/YoursRemotely.Desktop.csproj").findtext(".//Version"))')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          tag="v$version"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            if [[ "$GITHUB_REF_NAME" != "$tag" && ! "$GITHUB_REF_NAME" =~ ^"$tag"-rc\.[1-9][0-9]*$ ]]; then
+              echo "::error::Expected $tag or $tag-rc.N for this desktop version"
+              exit 1
+            fi
+            tag="$GITHUB_REF_NAME"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - name: Check the configured production host offline
         run: ./scripts/verify-debian --check-origin
       - name: Assemble an isolated Linux test service for the Windows worker
@@ -153,3 +151,62 @@ jobs:
               "| $($_.Name) | $hash |"
             }
           ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+
+  draft:
+    if: github.event_name == 'push' || inputs.draft
+    needs: [checks, test-service, package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency: windows-release-${{ needs.test-service.outputs.tag }}
+    env:
+      VERSION: ${{ needs.test-service.outputs.version }}
+      TAG: ${{ needs.test-service.outputs.tag }}
+    steps:
+      # No source checkout, build tools or executable from the artifact run with write access.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: yours-remotely-windows-x64-unsigned
+          path: windows
+      - name: Create an unsigned draft prerelease without replacing an existing release
+        shell: bash
+        working-directory: windows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          base="Yours-Remotely-$VERSION-win-x64-unsigned"
+          files=("$base-setup.exe" "$base.zip")
+          notes="$RUNNER_TEMP/notes.md"
+          {
+            echo 'Unsigned Windows x64 review build for the local service at `http://127.0.0.1:5173`.'
+            echo 'Setup runs per user. Startup in the tray at sign-in is enabled unless you opt out.'
+            echo
+            echo "Source commit $GITHUB_SHA"
+            echo
+            echo '| File | SHA-256 |'
+            echo '| --- | --- |'
+          } > "$notes"
+          for file in "${files[@]}"; do
+            test -s "$file"
+            hash=$(sha256sum "$file")
+            test "$(tr -d '\r' < "$file.sha256")" = "$hash"
+            echo "| $file | ${hash%% *} |" >> "$notes"
+          done
+
+          repo="repos/$GITHUB_REPOSITORY"
+          existing=$(gh api --paginate "$repo/releases?per_page=100" --jq '.[].tag_name')
+          if grep -Fxq "$TAG" <<< "$existing"; then
+            echo '::error::A draft or release already exists for this tag'
+            exit 1
+          fi
+          refs=$(gh api "$repo/git/matching-refs/tags/$TAG" --jq '.[].ref')
+          args=(--target "$GITHUB_SHA")
+          if [[ "$GITHUB_REF_TYPE" == tag ]] || grep -Fxq "refs/tags/$TAG" <<< "$refs"; then
+            test "$(gh api "$repo/commits/refs/tags/$TAG" --jq .sha)" = "$GITHUB_SHA"
+            args+=(--verify-tag)
+          fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" "${args[@]}" \
+            --draft --prerelease --latest=false --title "Yours Remotely $TAG · Windows x64 (unsigned)" \
+            --notes-file "$notes" "${files[@]}" "${files[@]/%/.sha256}"

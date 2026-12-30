@@ -1,8 +1,18 @@
 # Yours Remotely for Windows
 
-Target Windows 10 22H2 or Windows 11 x64 on a machine that receives security updates. Use the Windows-specific build. Its Windows Forms NotifyIcon supplies native double-click and balloon behavior, while Avalonia owns the main and interaction windows. Ordinary startup, operation, installation and removal are per user.
+Target Windows 10 22H2 or Windows 11 x64 on a machine that receives security updates. Use the Windows-specific build. Its Windows Forms NotifyIcon supplies native double-click and balloon behavior, while Avalonia owns the main window and borderless effects. Ordinary startup, operation, installation and removal are per user.
 
 Yours Remotely 0.3.0 uses the per-user installation identity introduced in 0.2.1. If you tested a build from 0.2.0 or earlier, exit and uninstall it before installing this one. The new installer does not claim that build's profile, saved credentials, startup entry or invitation scheme. Within the new identity, a reinstall preserves the profile and startup choice.
+
+## Prepare a draft release
+
+Routine pushes and pull requests run [platform checks](../.github/workflows/ci.yml) including desktop compilation, Windows DPAPI tests and the Linux tray scenarios. They do not package a Windows installer. [Prepare Yours Remotely for Windows](../.github/workflows/windows-package.yml) runs the platform suite for the selected revision, rebuilds the portable ZIP, tests setup, removal and the installed browser journey. Only the final job has permission to create a draft.
+
+* **Version tag.** A maintainer can push a tag on a reviewed commit containing the workflow. Use `vX.Y.Z` or `vX.Y.Z-rc.N`, with X.Y.Z matching the desktop project and N starting at 1. For example, `v0.3.0-rc.1` stages a candidate for version 0.3.0. Pushing a tag makes the tag visible on GitHub. It works before the workflow reaches the default branch. The tag must still point at the tested commit when the draft is created.
+* **Manual run.** Once the workflow is on the default branch, open **Actions → Prepare Yours Remotely for Windows → Run workflow** and select the source branch. Leave **Create a draft prerelease** checked to stage the project version at the selected commit. Clear it for an Actions download only. GitHub requires the workflow on the default branch to offer manual dispatch.
+* **Review.** Open **Releases** as a maintainer. The draft includes the unsigned EXE, portable ZIP and one SHA-256 file for each. Check the commit, hashes and [manual checklist](TESTING.md#windows-10-and-11-acceptance). The build targets the local review service. The workflow never publishes, marks a package as latest, replaces existing release assets or signs binaries. A draft can remain after an interrupted upload. Inspect any existing draft before retrying or select a fresh candidate number.
+
+A successful package job also keeps the files under **Artifacts → yours-remotely-windows-x64-unsigned** for seven days. The draft has its own copies. Approval of a public release, distribution terms and signing are separate owner decisions.
 
 ## Portable build
 
@@ -63,7 +73,7 @@ The harness simulates Explorer's double-click and context-menu callbacks for thi
 
 On an enrolled receiver, **Updating safety** means the desktop is waiting for its current policy. Resume and Enable require both a confirmed change and a fresh connection. Choose them only when ready. Pause, emergency Stop and Exit remain independent of that wait.
 
-The test checks for the app's public status when Explorer exposes it to UI Automation. If needed, the disposable runner invokes the standard overflow control when available. A missing accessibility entry is reported and leaves icon visibility for manual review. The workflow retains the unsigned packages for seven days after both the installation and live service checks pass. The machine is discarded. There is no release publishing step.
+The test checks for the app's public status when Explorer exposes it to UI Automation. If needed, the disposable runner invokes the standard overflow control when available. A missing accessibility entry is reported and leaves icon visibility for manual review. The workflow retains the unsigned packages for seven days after both the installation and live service checks pass. The machine is discarded. The separate draft job runs only after successful platform and package checks.
 
 ## Hosted Windows service check
 
@@ -84,7 +94,7 @@ The installed protocol checks exercise Explorer dispatch into a hidden receiver,
 
 1. **Playground** runs without a server. Register or sign in from the desktop or browser. A new computer starts with no permitted types. After sign-in, choose permitted types in **Permissions**, then explicitly grant access in **People** or **Links**. Authorized interactions start automatically.
 2. **X** and **Minimize** hide the window in the notification area by default. Windows may place its icon in the overflow area. If the taskbar or this receiver's registration cannot be confirmed, the receiver stays visible and closing exits. A hidden receiver reopens at the next four-second check if the icon is missing. It attempts to restore the icon and keeps the window open. Double-click the icon to restore a hidden dashboard. Change close behavior in Settings. You can turn off launch at Windows sign-in and remembered credentials separately.
-3. **Emergency stop** works in the app, the interaction window and the tray. A local-only notice means the service has yet to confirm the change. Check the browser Safety Center on a connected device before exiting, particularly during an outage. **Exit application** terminates the receiver. Closing to tray keeps receiving enabled.
+3. **Emergency stop** works in the main app and tray. Use **Playground** to stop one running interaction or all current effects. A local-only notice means the service has yet to confirm the change. Check the browser Safety Center on a connected device before exiting, particularly during an outage. **Exit application** terminates the receiver. Closing to tray keeps receiving enabled.
 4. To remove the app, disconnect the device or revoke it in web Settings. Choose Exit and uninstall in Windows Installed apps. The installer removes its own startup entry and the app's local preference files. For a portable copy, delete the extracted folder and remove the preference files in `%LOCALAPPDATA%\YoursRemotely` if desired. Portable and installed copies share this Windows user's profile. Local removal does not delete the service account.
 5. Check the [Windows acceptance checklist](TESTING.md#windows-10-and-11-acceptance) on both Windows versions. Desktop visibility, actual notification settings, audio devices and unexpected network loss require interactive verification.
 

@@ -14,6 +14,10 @@ The renamed Windows build has a distinct installer identity. No deployed clients
 
 Missing settings have a different meaning on the first launch and on a returning computer. A new profile can use constructor defaults because it has no credentials. An existing profile may still contain an encrypted live session. Without a complete local policy, restoration could discard an offline Stop or a pending withdrawal. Require every safety field, the permissions list and the sign-in choice. On error open visibly, keep the device paused with guest links off and skip restoration. A saved opt-out takes precedence over any leftover credentials.
 
+## Windows release cadence
+
+The owner wants installers for deliberate review builds. Keep desktop compilation and tests on ordinary branch CI. Use version tags and manual dispatch for the full installer suite. A tag works on a development branch while the workflow is absent from the default branch. Reuse platform checks for the same revision. A separate job with write access verifies the files and target again and creates only an unsigned draft prerelease. This keeps the Windows runtime and guest tests while avoiding an installer build per commit. Keep per-user Inno Setup. MSI, WinGet, signing, public distribution and updates are outside this change.
+
 ## Verifying review packages
 
 Record a digest for the installer and another for the portable build inside each Windows artifact. Normalize ZIP entry order, attributes and source timestamps, then build twice on the same runner. This catches accidental variation from cache or local clock metadata. Different toolchains can still change binaries. Check each separately and leave Authenticode signing to an authorized release process.
