@@ -205,7 +205,7 @@ Wait-YoursRemotelyState { $app.Refresh(); $app.MainWindowHandle -ne 0 } 'Missing
 $main = $app.MainWindowHandle
 Wait-YoursRemotelyState {
     (Test-YoursRemotelyControls $main @('Resume', 'Emergency stop', 'Exit application')) -and
-        (Find-YoursRemotelyControl 'Manage Open Links' ([System.Windows.Automation.ControlType]::Button) $main)
+        (Find-YoursRemotelyControl 'New Open Link' ([System.Windows.Automation.ControlType]::Button) $main)
 } 'A remembered, connected receiver must retain local Stop.'
 if ((Find-Delivery) -ne [IntPtr]::Zero) { throw 'Interaction replayed after relaunch.' }
 Confirm-Step 'remembered-restart'

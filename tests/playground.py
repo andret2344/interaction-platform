@@ -50,8 +50,7 @@ def wait(predicate, detail, seconds=4):
 
 
 def click(left, top, target=None, repeat=1):
-    options = ['--window', target] if target else []
-    x('mousemove', *options, left, top, 'click', '--repeat', repeat, '--delay', '90', '1', 'mousemove', 45, 70)
+    x('mousemove', '--window', target or window(main), left, top, 'click', '--repeat', repeat, '--delay', '90', '1', 'mousemove', 45, 70)
     sleep(.16)
 
 
@@ -63,9 +62,9 @@ def words(target, crop=None):
     return ' '.join(result.stdout.decode().lower().split())
 
 
-# Locations in the fixed-size private display. Verify the painted selection on every change.
-menu = dict(message=242, overlay=276, sound=310, reaction=344, open_tab=378, image_overlay=412,
-            typing=476, quiz=510, click=544, choice=578, keyboard_mess=612, countdown=676, task=710, focus=744)
+# Relative to the client area. Panel height and XFWM decorations vary by distribution.
+menu = dict(message=135, overlay=169, sound=203, reaction=237, open_tab=271, image_overlay=305,
+            typing=369, quiz=403, click=437, choice=471, keyboard_mess=505, countdown=569, task=603, focus=637)
 
 
 def pixels(area):
@@ -75,8 +74,8 @@ def pixels(area):
 
 def select(kind):
     y = menu[kind]
-    click(448, y)
-    wait(lambda: pixels(f'1x1+429+{y - 107}') == bytes.fromhex('eeebff'), f'Missing {kind} editor')
+    click(300, y)
+    wait(lambda: pixels(f'1x1+429+{y}') == bytes.fromhex('eeebff'), f'Missing {kind} editor')
     sleep(.22)
 
 
@@ -104,7 +103,7 @@ def geometry(target):
 
 
 def stop_all():
-    click(1145, 224)
+    click(997, 117)
     wait(lambda: not window(preview), 'Stop all did not close the active effects')
     sleep(.28)
 
@@ -129,7 +128,7 @@ def check_compact():
 
 def check_visuals():
     select('message')
-    click(707, 468)  # centered horizontally, aligned to the top
+    click(559, 361)  # centered horizontally, aligned to the top
     target = launch()
     require('thinking of you' in words(target), 'Missing message')
     require(geometry(target)[1] < 105, 'Explicit position ignored')
@@ -138,15 +137,15 @@ def check_visuals():
     select('reaction')
     single = launch()
     require(geometry(single)[2:] == (192, 192), 'Single reaction must only show an emoji')
-    click(1151, 272)
+    click(1003, 165)
     wait(lambda: window(preview) == single, 'Individual stop also cancelled another effect')
     select('message')
     launch()
     require(len(window(preview).splitlines()) == 2, 'Multiple previews did not coexist')
     stop_all()
     select('overlay')
-    for column, left in enumerate([758, 1047]):
-        click(left, 456)
+    for column, left in enumerate([610, 899]):
+        click(left, 349)
         effect = launch()
         require(geometry(effect)[2] > 685, 'Expected a large text overlay')
         color = sp.check_output([*capture, '-window', effect, '-crop', '1x1+44+40', '-depth', '8', 'rgb:-'])
@@ -155,9 +154,9 @@ def check_visuals():
         else:
             require(previous != color, 'Style selection did not change the overlay')
         stop_all()
-    for location in (898, 1092):
+    for location in (750, 944):
         select('reaction')
-        click(location, 455)
+        click(location, 348)
         target = launch()
         require(geometry(target)[2:] == (1366, 850), 'Animated emoji did not span the display')
         stop_all()
@@ -211,7 +210,7 @@ def check_audio():
     require('duration' not in words(window(main)), 'Sound should have no timer input')
     for clip in ('bell', 'pop', 'chime'):
         index = catalog['sound']['fields']['clip']['options'].index(clip)
-        click(713 + 183 * index, 377)
+        click(565 + 183 * index, 270)
         # Verify the selected effect by its purple outline, independently of localized text.
         def selected():
             line = pixels(f'90x6+{539 + 183 * index}+250')
@@ -221,7 +220,7 @@ def check_audio():
         wait(active_audio, 'Playback never reached the private audio sink', 2)
         require(not window(preview), 'Sound opened a window')
         if clip == 'chime':
-            click(1145, 224)
+            click(997, 117)
             wait(lambda: not active_audio(), 'Stop all did not interrupt audio', .9)
         else:
             wait(lambda: not active_audio(), f'{clip} did not finish in time', 3)
@@ -235,17 +234,17 @@ def check_extra():
     wait(lambda: 'practice field' in words(window(main), '535x52+485+176'), 'No local practice field')
     require(not window(preview), 'Keyboard mess showed an extra window')
     x('type', '--delay', '30', 'aaaaaaaa 12345678 + !!')
-    click(1151, 272)
+    click(1003, 165)
     wait(lambda: 'no active effects' in words(window(main), '245x51+477+85'), 'Practice session did not stop')
 
     select('open_tab')
     marker = home / 'browser-result'
-    click(686, 378)
+    click(538, 271)
     x('type', '--delay', '18', 'http://example.org/')
     trigger()
     wait(lambda: 'without a login' in words(window(main), '550x48+485+295'), 'Unsafe URL not rejected')
     require(not marker.exists(), 'Insecure URL reached the launcher')
-    click(686, 378)
+    click(538, 271)
     x('key', 'ctrl+a')
     x('type', '--delay', '18', 'https://example.org/')
     trigger()
@@ -254,7 +253,7 @@ def check_extra():
     require(marker.read_text() == 'ok' and not window(preview), 'Unexpected browser action or popup')
 
     select('image_overlay')
-    click(710, 377)
+    click(562, 270)
     image = Path(os.environ['YR_NATIVE']).parents[3] / 'Assets/app.png'
     require(image.is_file(), 'Missing image fixture')
     wait(lambda: x('getactivewindow') != window(main), 'Native file dialog did not open', 8)
@@ -278,7 +277,7 @@ def checks(app):
     require(x('getdisplaygeometry') == '1366 850', 'Unexpected display geometry')
     wait(lambda: window(main), 'Main window not shown', 18)
     wait(lambda: 'welcome back' in words(window(main)), 'Sign-in form not rendered', 10)
-    click(238, 270)
+    click(99, 165)
     wait(lambda: pixels('1x1+429+135') == bytes.fromhex('eeebff'), 'Playground did not load', 10)
     check_compact()
     check_visuals()
@@ -289,12 +288,12 @@ def checks(app):
     launch()
     select('message')
     launch()
-    click(1135, 150)
+    click(987, 43)
     wait(lambda: not window(preview), 'Emergency stop did not close all effects')
     sleep(.4)
     settings = json.loads((home / 'data/YoursRemotely/preferences.json').read_text(encoding='utf-8'))
     require(settings['safety']['paused'] and settings['safety']['linksOff'], 'Emergency stop did not persist')
-    click(249, 797)
+    click(101, 690)
     require(app.wait(timeout=6) == 0, 'Exit failed')
     print('Passed offline emergency stop and explicit Exit')
 
