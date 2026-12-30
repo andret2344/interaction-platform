@@ -1,6 +1,6 @@
 # Yours Remotely from first sign-in to a guest message
 
-Harper wants to receive a short note from someone with a browser. These captures use the running desktop on an isolated Linux display and the web app in Chromium. The account and message are synthetic. The test removes the link and account afterwards.
+Harper wants to receive a short note from someone with a browser. These captures use the running desktop on an isolated Linux display and the web app in Chromium. The account and message are synthetic. The test removes the synthetic accounts and their links afterwards.
 
 ## Sign in on the receiving computer
 
@@ -9,6 +9,10 @@ Use **Create an account** in either app. To sign in on desktop, enter your handl
 ![Desktop welcome page with handle and password, password recovery, account creation and offline Playground.](screens/onboarding.png)
 
 **Try Playground offline** opens local examples before sign-in. These previews need no account and create no grants. Select a color or emoji and optionally a position. Start several effects, stop one from the running list or choose **Stop all**. Emergency stop also pauses future work.
+
+![Two previews running at once, with separate Stop controls and the four selectable overlay colors.](screens/playground.png)
+
+After sign-in the dashboard shows the connection, current availability and shortcuts to invite people or create an Open Link. This example already has a friend and a group. Neither can send anything yet.
 
 ![Home after sign-in with a connected computer and no incoming permissions.](screens/desktop.png)
 
